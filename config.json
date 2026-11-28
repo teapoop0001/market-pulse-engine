@@ -1,0 +1,3644 @@
+{
+  "_readme": "Edit freely. 'focus' is primary or medium: primary themes get more headlines and always show every symbol; medium themes show only notable movers + top stories. Symbols are Yahoo Finance tickers.",
+  "timezone_note": "Reports are dated by this PC's local time.",
+  "claude_brief": true,
+  "claude_plans": true,
+  "claude_timeout_sec": 400,
+  "aliases": {
+    "GOOGL": [
+      "Alphabet",
+      "Google",
+      "Waymo",
+      "DeepMind"
+    ],
+    "AMZN": [
+      "Amazon",
+      "Zoox",
+      "AWS"
+    ],
+    "TSLA": [
+      "Tesla",
+      "Optimus",
+      "Cybercab"
+    ],
+    "META": [
+      "Meta Platforms"
+    ],
+    "MSFT": [
+      "Microsoft",
+      "Azure"
+    ],
+    "NVDA": [
+      "Nvidia"
+    ],
+    "TSM": [
+      "TSMC",
+      "Taiwan Semiconductor"
+    ],
+    "AVGO": [
+      "Broadcom"
+    ],
+    "MU": [
+      "Micron"
+    ],
+    "ARM": [
+      "Arm Holdings"
+    ],
+    "BIDU": [
+      "Baidu",
+      "Apollo Go"
+    ],
+    "XPEV": [
+      "XPeng",
+      "Xpeng"
+    ],
+    "PONY": [
+      "Pony.ai",
+      "Pony AI"
+    ],
+    "WRD": [
+      "WeRide"
+    ],
+    "AUR": [
+      "Aurora Innovation"
+    ],
+    "MBLY": [
+      "Mobileye"
+    ],
+    "FCX": [
+      "Freeport-McMoRan",
+      "Freeport",
+      "Grasberg"
+    ],
+    "SCCO": [
+      "Southern Copper",
+      "Grupo Mexico"
+    ],
+    "BHP": [
+      "BHP"
+    ],
+    "RIO": [
+      "Rio Tinto"
+    ],
+    "VALE": [
+      "Vale"
+    ],
+    "NEM": [
+      "Newmont"
+    ],
+    "AEM": [
+      "Agnico Eagle"
+    ],
+    "TECK": [
+      "Teck"
+    ],
+    "AA": [
+      "Alcoa"
+    ],
+    "MP": [
+      "MP Materials"
+    ],
+    "ALB": [
+      "Albemarle"
+    ],
+    "CCJ": [
+      "Cameco"
+    ],
+    "SERV": [
+      "Serve Robotics"
+    ],
+    "SYM": [
+      "Symbotic"
+    ],
+    "ISRG": [
+      "Intuitive Surgical",
+      "da Vinci"
+    ],
+    "AVAV": [
+      "AeroVironment"
+    ],
+    "JOBY": [
+      "Joby"
+    ],
+    "ACHR": [
+      "Archer Aviation"
+    ],
+    "UBER": [
+      "Uber"
+    ],
+    "LYFT": [
+      "Lyft"
+    ],
+    "ORCL": [
+      "Oracle"
+    ],
+    "PLTR": [
+      "Palantir"
+    ],
+    "AMD": [
+      "AMD"
+    ],
+    "ASML": [
+      "ASML"
+    ],
+    "RBLX": [
+      "Roblox"
+    ],
+    "U": [
+      "Unity Software",
+      "Unity Technologies"
+    ],
+    "TTWO": [
+      "Take-Two",
+      "Rockstar Games",
+      "Grand Theft Auto",
+      "GTA VI",
+      "GTA 6",
+      "GTA6",
+      "GTA Online",
+      "Zynga",
+      "2K Games",
+      "Strauss Zelnick"
+    ],
+    "EA": [
+      "Electronic Arts"
+    ],
+    "SONY": [
+      "Sony Group",
+      "PlayStation",
+      "Soneium"
+    ],
+    "GME": [
+      "GameStop"
+    ],
+    "COIN": [
+      "Coinbase"
+    ],
+    "GRVY": [
+      "Gravity Co",
+      "Ragnarok"
+    ],
+    "KDK": [
+      "Kodiak AI",
+      "Kodiak Robotics"
+    ],
+    "TMC": [
+      "The Metals Company",
+      "TMC the metals company"
+    ],
+    "OMEX": [
+      "Odyssey Marine"
+    ],
+    "OII": [
+      "Oceaneering"
+    ],
+    "RR": [
+      "Richtech Robotics"
+    ],
+    "RKLB": [
+      "Rocket Lab"
+    ],
+    "ASTS": [
+      "AST SpaceMobile"
+    ],
+    "LUNR": [
+      "Intuitive Machines"
+    ],
+    "PL": [
+      "Planet Labs"
+    ],
+    "OKLO": [
+      "Oklo"
+    ],
+    "SMR": [
+      "NuScale"
+    ],
+    "NNE": [
+      "NANO Nuclear"
+    ],
+    "IONQ": [
+      "IonQ"
+    ],
+    "RGTI": [
+      "Rigetti"
+    ],
+    "QBTS": [
+      "D-Wave"
+    ],
+    "RXRX": [
+      "Recursion Pharmaceuticals"
+    ],
+    "SDGR": [
+      "Schrodinger",
+      "Schrödinger"
+    ],
+    "TEM": [
+      "Tempus AI"
+    ],
+    "KTOS": [
+      "Kratos Defense"
+    ]
+  },
+  "sec_cik": {
+    "TSLA": 1318605,
+    "NVDA": 1045810,
+    "MSFT": 789019,
+    "GOOGL": 1652044,
+    "META": 1326801,
+    "AMZN": 1018724,
+    "AMD": 2488,
+    "AVGO": 1730168,
+    "TSM": 1046179,
+    "ASML": 937966,
+    "MU": 723125,
+    "ARM": 1973239,
+    "ORCL": 1341439,
+    "PLTR": 1321655,
+    "FCX": 831259,
+    "SCCO": 1001838,
+    "BHP": 811809,
+    "RIO": 863064,
+    "VALE": 917851,
+    "NEM": 1164727,
+    "AEM": 2809,
+    "TECK": 886986,
+    "AA": 1675149,
+    "MP": 1801368,
+    "ALB": 915913,
+    "CCJ": 1009001,
+    "UBER": 1543151,
+    "LYFT": 1759509,
+    "MBLY": 1910139,
+    "AUR": 1828108,
+    "PONY": 1969302,
+    "WRD": 1867729,
+    "BIDU": 1329099,
+    "XPEV": 1810997,
+    "SERV": 1832483,
+    "SYM": 1837240,
+    "ISRG": 1035267,
+    "AVAV": 1368622,
+    "JOBY": 1819848,
+    "ACHR": 1824502
+  },
+  "feeds": [
+    {
+      "name": "OilPrice.com",
+      "url": "https://oilprice.com/rss/main",
+      "theme": "commodities"
+    },
+    {
+      "name": "Rigzone",
+      "url": "https://www.rigzone.com/news/rss/rigzone_latest.aspx",
+      "theme": "commodities"
+    },
+    {
+      "name": "EIA Today in Energy",
+      "url": "https://www.eia.gov/rss/todayinenergy.xml",
+      "theme": "commodities"
+    },
+    {
+      "name": "Natural Gas Intelligence",
+      "url": "https://www.naturalgasintel.com/feed/",
+      "theme": "commodities"
+    },
+    {
+      "name": "LNG Prime",
+      "url": "https://www.lngprime.com/feed/",
+      "theme": "commodities"
+    },
+    {
+      "name": "Offshore Energy",
+      "url": "https://www.offshore-energy.biz/feed/",
+      "theme": "commodities",
+      "filter": true
+    },
+    {
+      "name": "Hellenic Shipping News",
+      "url": "https://www.hellenicshippingnews.com/feed/",
+      "theme": "commodities",
+      "filter": true
+    },
+    {
+      "name": "MetalMiner",
+      "url": "https://agmetalminer.com/feed/",
+      "theme": "commodities"
+    },
+    {
+      "name": "The Silver Institute",
+      "url": "https://www.silverinstitute.org/feed/",
+      "theme": "commodities"
+    },
+    {
+      "name": "World Gold Council",
+      "url": "https://www.gold.org/rss.xml",
+      "theme": "commodities"
+    },
+    {
+      "name": "World Grain",
+      "url": "https://www.world-grain.com/rss/articles",
+      "theme": "commodities"
+    },
+    {
+      "name": "farmdoc daily",
+      "url": "https://farmdocdaily.illinois.edu/feed",
+      "theme": "commodities"
+    },
+    {
+      "name": "Investing.com Commodities",
+      "url": "https://www.investing.com/rss/commodities.rss",
+      "theme": "commodities"
+    },
+    {
+      "name": "FXStreet",
+      "url": "https://www.fxstreet.com/rss/news",
+      "theme": "commodities",
+      "filter": true
+    },
+    {
+      "name": "Canary Media",
+      "url": "https://www.canarymedia.com/rss.rss",
+      "theme": "commodities",
+      "filter": true
+    },
+    {
+      "name": "Energy-Storage.news",
+      "url": "https://www.energy-storage.news/feed/",
+      "theme": "commodities",
+      "filter": true
+    },
+    {
+      "name": "MINING.COM",
+      "url": "https://www.mining.com/feed/",
+      "theme": "metals_cos"
+    },
+    {
+      "name": "The Northern Miner",
+      "url": "https://www.northernminer.com/feed/",
+      "theme": "metals_cos"
+    },
+    {
+      "name": "Mining Technology",
+      "url": "https://www.mining-technology.com/feed/",
+      "theme": "metals_cos"
+    },
+    {
+      "name": "International Mining",
+      "url": "https://im-mining.com/feed/",
+      "theme": "metals_cos"
+    },
+    {
+      "name": "Australian Mining",
+      "url": "https://www.australianmining.com.au/feed/",
+      "theme": "metals_cos"
+    },
+    {
+      "name": "Canadian Mining Journal",
+      "url": "https://www.canadianminingjournal.com/feed/",
+      "theme": "metals_cos"
+    },
+    {
+      "name": "Resource World",
+      "url": "https://www.resourceworld.com/feed/",
+      "theme": "metals_cos"
+    },
+    {
+      "name": "Investing News Network",
+      "url": "https://investingnews.com/feed/",
+      "theme": "metals_cos",
+      "filter": true
+    },
+    {
+      "name": "The Decoder",
+      "url": "https://the-decoder.com/feed/",
+      "theme": "ai"
+    },
+    {
+      "name": "MarkTechPost",
+      "url": "https://www.marktechpost.com/feed/",
+      "theme": "ai"
+    },
+    {
+      "name": "Import AI",
+      "url": "https://jack-clark.net/feed/",
+      "theme": "ai"
+    },
+    {
+      "name": "SemiAnalysis",
+      "url": "https://newsletter.semianalysis.com/feed",
+      "theme": "ai"
+    },
+    {
+      "name": "Interconnects",
+      "url": "https://www.interconnects.ai/feed",
+      "theme": "ai"
+    },
+    {
+      "name": "Understanding AI",
+      "url": "https://www.understandingai.org/feed",
+      "theme": "ai"
+    },
+    {
+      "name": "AI as Normal Technology",
+      "url": "https://aisnakeoil.substack.com/feed",
+      "theme": "ai"
+    },
+    {
+      "name": "Simon Willison",
+      "url": "https://simonwillison.net/atom/everything/",
+      "theme": "ai",
+      "filter": true
+    },
+    {
+      "name": "The Next Platform",
+      "url": "https://www.nextplatform.com/feed/",
+      "theme": "ai"
+    },
+    {
+      "name": "DatacenterDynamics",
+      "url": "https://www.datacenterdynamics.com/en/rss/",
+      "theme": "ai"
+    },
+    {
+      "name": "Data Center Knowledge",
+      "url": "https://www.datacenterknowledge.com/rss.xml",
+      "theme": "ai"
+    },
+    {
+      "name": "ServeTheHome",
+      "url": "https://www.servethehome.com/feed/",
+      "theme": "ai",
+      "filter": true
+    },
+    {
+      "name": "TechCrunch AI",
+      "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+      "theme": "ai"
+    },
+    {
+      "name": "Tom's Hardware",
+      "url": "https://www.tomshardware.com/feeds/all",
+      "theme": "ai",
+      "filter": true
+    },
+    {
+      "name": "The Register",
+      "url": "https://www.theregister.com/headlines.atom",
+      "theme": "ai",
+      "filter": true
+    },
+    {
+      "name": "DIGITIMES",
+      "url": "https://www.digitimes.com/rss/daily.xml",
+      "theme": "ai",
+      "filter": true
+    },
+    {
+      "name": "EE Times",
+      "url": "https://www.eetimes.com/feed/",
+      "theme": "ai",
+      "filter": true
+    },
+    {
+      "name": "SemiWiki",
+      "url": "https://semiwiki.com/feed/",
+      "theme": "ai"
+    },
+    {
+      "name": "Electrek",
+      "url": "https://electrek.co/feed/",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "Teslarati",
+      "url": "https://www.teslarati.com/feed/",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "Not a Tesla App",
+      "url": "https://www.notateslaapp.com/rss",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "FreightWaves",
+      "url": "https://www.freightwaves.com/news/feed",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "CnEVPost",
+      "url": "https://cnevpost.com/feed/",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "CarNewsChina",
+      "url": "https://carnewschina.com/feed/",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "The Last Driver License Holder",
+      "url": "https://thelastdriverlicenseholder.com/feed/",
+      "theme": "autonomous_driving"
+    },
+    {
+      "name": "ADAS & Autonomous Vehicle Intl",
+      "url": "https://www.autonomousvehicleinternational.com/feed",
+      "theme": "autonomous_driving"
+    },
+    {
+      "name": "InsideEVs",
+      "url": "https://insideevs.com/rss/news/all/",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "electrive",
+      "url": "https://www.electrive.com/feed/",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "The Drive",
+      "url": "https://www.thedrive.com/feed",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "Automotive World",
+      "url": "https://www.automotiveworld.com/feed/",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "Transport Topics",
+      "url": "https://www.ttnews.com/rss.xml",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "CleanTechnica",
+      "url": "https://www.cleantechnica.com/feed/",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "Repairer Driven News",
+      "url": "https://www.repairerdrivennews.com/feed/",
+      "theme": "autonomous_driving",
+      "filter": true
+    },
+    {
+      "name": "The Robot Report",
+      "url": "https://www.therobotreport.com/feed/",
+      "theme": "autonomous_services"
+    },
+    {
+      "name": "IEEE Spectrum Robotics",
+      "url": "https://spectrum.ieee.org/feeds/topic/robotics.rss",
+      "theme": "autonomous_services"
+    },
+    {
+      "name": "Robotics & Automation News",
+      "url": "https://roboticsandautomationnews.com/feed/",
+      "theme": "autonomous_services"
+    },
+    {
+      "name": "DRONELIFE",
+      "url": "https://dronelife.com/feed/",
+      "theme": "autonomous_services"
+    },
+    {
+      "name": "DroneDJ",
+      "url": "https://dronedj.com/feed/",
+      "theme": "autonomous_services"
+    },
+    {
+      "name": "DroneXL",
+      "url": "https://www.dronexl.co/feed/",
+      "theme": "autonomous_services"
+    },
+    {
+      "name": "sUAS News",
+      "url": "https://www.suasnews.com/feed/",
+      "theme": "autonomous_services"
+    },
+    {
+      "name": "Unmanned Airspace",
+      "url": "https://www.unmannedairspace.info/feed/",
+      "theme": "autonomous_services"
+    },
+    {
+      "name": "eVTOL Insights",
+      "url": "https://evtolinsights.com/feed/",
+      "theme": "autonomous_services"
+    },
+    {
+      "name": "BlockchainGamer.biz",
+      "url": "https://www.blockchaingamer.biz/feed/",
+      "theme": "crypto_gaming"
+    },
+    {
+      "name": "Decrypt",
+      "url": "https://decrypt.co/feed",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "CoinDesk",
+      "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "Cointelegraph",
+      "url": "https://cointelegraph.com/rss",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "The Block",
+      "url": "https://www.theblock.co/rss.xml",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "GamesIndustry.biz",
+      "url": "https://www.gamesindustry.biz/feed",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "PocketGamer.biz",
+      "url": "https://www.pocketgamer.biz/rss/",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "Naavik",
+      "url": "https://naavik.co/feed/",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "NFT Evening",
+      "url": "https://nftevening.com/feed/",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "CoinGape",
+      "url": "https://coingape.com/feed/",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "Game Developer",
+      "url": "https://www.gamedeveloper.com/rss.xml",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "BeInCrypto",
+      "url": "https://beincrypto.com/feed/",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "The Defiant",
+      "url": "https://thedefiant.io/api/feed",
+      "theme": "crypto_gaming",
+      "filter": true
+    },
+    {
+      "name": "IGN",
+      "url": "https://feeds.feedburner.com/ign/all",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "Kotaku",
+      "url": "https://kotaku.com/rss",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "GameSpot",
+      "url": "https://www.gamespot.com/feeds/mashup/",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "VGC",
+      "url": "https://www.videogameschronicle.com/feed/",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "Eurogamer",
+      "url": "https://www.eurogamer.net/feed",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "Insider Gaming",
+      "url": "https://insider-gaming.com/feed/",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "PC Gamer",
+      "url": "https://www.pcgamer.com/rss/",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "Polygon",
+      "url": "https://www.polygon.com/rss/index.xml",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "GamesRadar+",
+      "url": "https://www.gamesradar.com/rss/",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "Push Square",
+      "url": "https://www.pushsquare.com/feeds/latest",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "The Verge",
+      "url": "https://www.theverge.com/rss/games/index.xml",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "License Global",
+      "url": "https://www.licenseglobal.com/rss.xml",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "Marketing Dive",
+      "url": "https://www.marketingdive.com/feeds/news/",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "Restaurant Dive",
+      "url": "https://www.restaurantdive.com/feeds/news/",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "GamesIndustry.biz",
+      "url": "https://www.gamesindustry.biz/feed",
+      "theme": "take_two",
+      "filter": true
+    },
+    {
+      "name": "SpaceNews",
+      "url": "https://spacenews.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "World Nuclear News",
+      "url": "https://www.world-nuclear-news.org/rss",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "ANS Nuclear Newswire",
+      "url": "https://www.ans.org/news/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "The Quantum Insider",
+      "url": "https://thequantuminsider.com/feed/",
+      "theme": "quantum",
+      "filter": false
+    },
+    {
+      "name": "Quantum Computing Report",
+      "url": "https://quantumcomputingreport.com/feed/",
+      "theme": "quantum",
+      "filter": true
+    },
+    {
+      "name": "Endpoints News",
+      "url": "https://endpts.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "IEEE Spectrum",
+      "url": "https://spectrum.ieee.org/feeds/feed.rss",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "TechCrunch Robotics",
+      "url": "https://techcrunch.com/category/robotics/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "MIT Technology Review",
+      "url": "https://www.technologyreview.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Payload",
+      "url": "https://payloadspace.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Offshore Engineer",
+      "url": "https://www.oedigital.com/rss",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "The Robot Report",
+      "url": "https://www.therobotreport.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Mining Technology",
+      "url": "https://www.mining-technology.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Hydro International",
+      "url": "https://www.hydro-international.com/rss.xml",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Marine Technology News",
+      "url": "https://www.marinetechnologynews.com/rss",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "NextBigFuture",
+      "url": "https://www.nextbigfuture.com/feed",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Mongabay",
+      "url": "https://news.mongabay.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Ocean News & Technology",
+      "url": "https://www.oceannews.com/rss",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Robotics & Automation News",
+      "url": "https://roboticsandautomationnews.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Robohub",
+      "url": "https://robohub.org/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Transport Topics",
+      "url": "https://www.ttnews.com/rss.xml",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "TruckingInfo",
+      "url": "https://www.truckinginfo.com/rss",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "CCJ",
+      "url": "https://www.ccjdigital.com/rss",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "NASASpaceflight",
+      "url": "https://www.nasaspaceflight.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Spaceflight Now",
+      "url": "https://spaceflightnow.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "SpacePolicyOnline",
+      "url": "https://spacepolicyonline.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Via Satellite",
+      "url": "https://www.satellitetoday.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "European Spaceflight",
+      "url": "https://europeanspaceflight.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Utility Dive",
+      "url": "https://www.utilitydive.com/feeds/news/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "POWER Magazine",
+      "url": "https://www.powermag.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Neutron Bytes",
+      "url": "https://neutronbytes.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "HPCwire",
+      "url": "https://www.hpcwire.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Quantum Zeitgeist",
+      "url": "https://quantumzeitgeist.com/feed/",
+      "theme": "quantum",
+      "filter": true
+    },
+    {
+      "name": "Physics World",
+      "url": "https://physicsworld.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "STAT News",
+      "url": "https://www.statnews.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "BioPharma Dive",
+      "url": "https://www.biopharmadive.com/feeds/news/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "GEN",
+      "url": "https://www.genengnews.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Ars Technica",
+      "url": "https://feeds.arstechnica.com/arstechnica/index",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Breaking Defense",
+      "url": "https://breakingdefense.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "The War Zone",
+      "url": "https://www.twz.com/feed",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "DefenseScoop",
+      "url": "https://defensescoop.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Electrek",
+      "url": "https://electrek.co/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "CleanTechnica",
+      "url": "https://cleantechnica.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "DatacenterDynamics",
+      "url": "https://www.datacenterdynamics.com/en/rss/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "The Next Platform",
+      "url": "https://www.nextplatform.com/feed/",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Import AI",
+      "url": "https://importai.substack.com/feed",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Interconnects",
+      "url": "https://www.interconnects.ai/feed",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "Not Boring",
+      "url": "https://www.notboring.co/feed",
+      "theme": "frontier",
+      "filter": true
+    },
+    {
+      "name": "KrebsOnSecurity",
+      "url": "https://krebsonsecurity.com/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "The Record",
+      "url": "https://therecord.media/feed",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "BleepingComputer",
+      "url": "https://www.bleepingcomputer.com/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "The Hacker News",
+      "url": "https://feeds.feedburner.com/TheHackersNews",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "SecurityWeek",
+      "url": "https://www.securityweek.com/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "Dark Reading",
+      "url": "https://www.darkreading.com/rss.xml",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "DataBreaches.net",
+      "url": "https://databreaches.net/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "CyberScoop",
+      "url": "https://cyberscoop.com/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "Schneier on Security",
+      "url": "https://www.schneier.com/feed/atom/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "HIPAA Journal",
+      "url": "https://www.hipaajournal.com/feed/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Help Net Security",
+      "url": "https://www.helpnetsecurity.com/feed/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Infosecurity Magazine",
+      "url": "https://www.infosecurity-magazine.com/rss/news/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "The Register Security",
+      "url": "https://www.theregister.com/security/headlines.atom",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Wired Security",
+      "url": "https://www.wired.com/feed/category/security/latest/rss",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Ars Technica Security",
+      "url": "https://arstechnica.com/security/feed/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Unit 42",
+      "url": "https://unit42.paloaltonetworks.com/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "Microsoft Security Blog",
+      "url": "https://www.microsoft.com/en-us/security/blog/feed/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Cisco Talos",
+      "url": "https://blog.talosintelligence.com/rss/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "The DFIR Report",
+      "url": "https://thedfirreport.com/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "Ransomware.live",
+      "url": "https://www.ransomware.live/rss.xml",
+      "theme": "cyber",
+      "filter": false,
+      "max_items": 25
+    },
+    {
+      "name": "Have I Been Pwned",
+      "url": "https://feeds.feedburner.com/HaveIBeenPwnedLatestBreaches",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "UK NCSC",
+      "url": "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "SANS ISC",
+      "url": "https://isc.sans.edu/rssfeed_full.xml",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Nextgov Cybersecurity",
+      "url": "https://www.nextgov.com/rss/cybersecurity/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "HackRead",
+      "url": "https://www.hackread.com/feed/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Cybernews",
+      "url": "https://cybernews.com/feed/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Security Affairs",
+      "url": "https://securityaffairs.com/feed",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "Risky Business News",
+      "url": "https://risky.biz/feeds/risky-business-news/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Federal News Network Cyber",
+      "url": "https://federalnewsnetwork.com/category/technology-main/cybersecurity/feed/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Recorded Future Blog",
+      "url": "https://www.recordedfuture.com/feed",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Phys.org Quantum",
+      "url": "https://phys.org/rss-feed/physics-news/quantum-physics/",
+      "theme": "quantum",
+      "filter": true
+    },
+    {
+      "name": "ScienceDaily Quantum Computers",
+      "url": "https://www.sciencedaily.com/rss/computers_math/quantum_computers.xml",
+      "theme": "quantum",
+      "filter": false
+    },
+    {
+      "name": "Inside Quantum Technology",
+      "url": "https://www.insidequantumtechnology.com/feed/",
+      "theme": "quantum",
+      "filter": false
+    },
+    {
+      "name": "NIST News",
+      "url": "https://www.nist.gov/news-events/news/rss.xml",
+      "theme": "quantum",
+      "filter": true
+    },
+    {
+      "name": "Google Research & Tech Blog",
+      "url": "https://blog.google/technology/research/rss/",
+      "theme": "quantum",
+      "filter": true
+    },
+    {
+      "name": "Quanta Magazine",
+      "url": "https://api.quantamagazine.org/feed/",
+      "theme": "quantum",
+      "filter": true
+    },
+    {
+      "name": "PQShield Blog",
+      "url": "https://pqshield.com/feed/",
+      "theme": "quantum",
+      "filter": true
+    },
+    {
+      "name": "Cloudflare Blog",
+      "url": "https://blog.cloudflare.com/rss/",
+      "theme": "quantum",
+      "filter": true
+    },
+    {
+      "name": "Shtetl-Optimized (Scott Aaronson)",
+      "url": "https://scottaaronson.blog/?feed=rss2",
+      "theme": "quantum",
+      "filter": true
+    },
+    {
+      "name": "Quantum Frontiers (Caltech)",
+      "url": "https://quantumfrontiers.com/feed/",
+      "theme": "quantum",
+      "filter": false
+    },
+    {
+      "name": "Quantum (journal)",
+      "url": "https://quantum-journal.org/feed/",
+      "theme": "quantum",
+      "filter": false,
+      "max_items": 15
+    },
+    {
+      "name": "MIT News Quantum",
+      "url": "https://news.mit.edu/rss/topic/quantum-computing",
+      "theme": "quantum",
+      "filter": true
+    },
+    {
+      "name": "eeNews Europe",
+      "url": "https://www.eenewseurope.com/en/feed/",
+      "theme": "quantum",
+      "filter": true
+    },
+    {
+      "name": "Cybersecurity Dive",
+      "url": "https://www.cybersecuritydive.com/feeds/news/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "Industrial Cyber",
+      "url": "https://industrialcyber.co/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "The Cyber Express",
+      "url": "https://thecyberexpress.com/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "Malwarebytes Labs",
+      "url": "https://www.malwarebytes.com/blog/feed/index.xml",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "ESET WeLiveSecurity",
+      "url": "https://feeds.feedburner.com/eset/blog",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Check Point Research",
+      "url": "https://research.checkpoint.com/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "Citizen Lab",
+      "url": "https://citizenlab.ca/feed/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "TechCrunch Security",
+      "url": "https://techcrunch.com/category/security/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "SiliconANGLE Security",
+      "url": "https://siliconangle.com/category/security/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "Huntress Blog",
+      "url": "https://www.huntress.com/blog/rss.xml",
+      "theme": "cyber",
+      "filter": true,
+      "max_items": 15
+    },
+    {
+      "name": "Rapid7 Blog",
+      "url": "https://blog.rapid7.com/rss/",
+      "theme": "cyber",
+      "filter": true
+    },
+    {
+      "name": "Volexity",
+      "url": "https://www.volexity.com/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "Cyble",
+      "url": "https://cyble.com/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "SOCRadar",
+      "url": "https://socradar.io/feed/",
+      "theme": "cyber",
+      "filter": false
+    },
+    {
+      "name": "PR Newswire M&A",
+      "url": "https://www.prnewswire.com/rss/financial-services-latest-news/acquisitions-mergers-and-takeovers-list.rss",
+      "theme": "deals",
+      "filter": false
+    },
+    {
+      "name": "PR Newswire Joint Ventures",
+      "url": "https://www.prnewswire.com/rss/financial-services-latest-news/joint-ventures-list.rss",
+      "theme": "deals",
+      "filter": false
+    },
+    {
+      "name": "Crunchbase News",
+      "url": "https://news.crunchbase.com/feed/",
+      "theme": "deals",
+      "filter": true
+    },
+    {
+      "name": "FDIC News",
+      "url": "https://www.fdic.gov/rss.xml",
+      "theme": "banks",
+      "filter": true
+    },
+    {
+      "name": "Federal Reserve press releases",
+      "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "theme": "banks",
+      "filter": true
+    },
+    {
+      "name": "Federal Reserve enforcement actions",
+      "url": "https://www.federalreserve.gov/feeds/press_enforcement.xml",
+      "theme": "banks",
+      "filter": false
+    },
+    {
+      "name": "Federal Reserve bank mergers & orders",
+      "url": "https://www.federalreserve.gov/feeds/press_orders.xml",
+      "theme": "banks",
+      "filter": false
+    },
+    {
+      "name": "OCC News",
+      "url": "https://www.occ.gov/rss/occ_news.xml",
+      "theme": "banks",
+      "filter": true
+    },
+    {
+      "name": "Bank of England",
+      "url": "https://www.bankofengland.co.uk/rss/news",
+      "theme": "banks",
+      "filter": true
+    },
+    {
+      "name": "Financial Stability Board",
+      "url": "https://www.fsb.org/feed/",
+      "theme": "banks",
+      "filter": false
+    },
+    {
+      "name": "European Banking Authority",
+      "url": "https://www.eba.europa.eu/rss.xml",
+      "theme": "banks",
+      "filter": true
+    },
+    {
+      "name": "Banking Dive",
+      "url": "https://www.bankingdive.com/feeds/news/",
+      "theme": "banks",
+      "filter": false
+    },
+    {
+      "name": "Payments Dive",
+      "url": "https://www.paymentsdive.com/feeds/news/",
+      "theme": "banks",
+      "filter": true
+    },
+    {
+      "name": "ABA Banking Journal",
+      "url": "https://bankingjournal.aba.com/feed/",
+      "theme": "banks",
+      "filter": true
+    },
+    {
+      "name": "Euromoney",
+      "url": "https://www.euromoney.com/rss",
+      "theme": "banks",
+      "filter": true
+    },
+    {
+      "name": "Wall Street on Parade",
+      "url": "https://wallstreetonparade.com/feed/",
+      "theme": "banks",
+      "filter": false
+    },
+    {
+      "name": "NY Fed Liberty Street Economics",
+      "url": "https://libertystreeteconomics.newyorkfed.org/feed/",
+      "theme": "banks",
+      "filter": true
+    },
+    {
+      "name": "SEC press releases",
+      "url": "https://www.sec.gov/news/pressreleases.rss",
+      "theme": "banks",
+      "filter": true
+    }
+  ],
+  "move_rules": {
+    "z_score_flag": 2.0,
+    "near_52w_pct": 1.0,
+    "volume_spike_ratio": 2.5
+  },
+  "themes": [
+    {
+      "id": "commodities",
+      "keywords": [
+        "commodit",
+        "oil",
+        "crude",
+        "Brent",
+        "WTI",
+        "OPEC",
+        "natural gas",
+        "LNG",
+        "gasoline",
+        "diesel",
+        "refiner",
+        "gold",
+        "silver",
+        "platinum",
+        "palladium",
+        "copper",
+        "aluminum",
+        "aluminium",
+        "nickel",
+        "zinc",
+        "lithium",
+        "uranium",
+        "cobalt",
+        "rare earth",
+        "iron ore",
+        "steel",
+        "wheat",
+        "corn",
+        "soybean",
+        "cocoa",
+        "coffee",
+        "sugar",
+        "cotton",
+        "fertilizer",
+        "futures",
+        "tariff",
+        "bullion",
+        "barrel"
+      ],
+      "name": "Commodity Indices & Commodities",
+      "focus": "primary",
+      "groups": [
+        {
+          "name": "Broad commodity indices",
+          "symbols": {
+            "^SPGSCI": "S&P GSCI",
+            "BCI": "Bloomberg All Commodity ETF (BCI)",
+            "CMDY": "Bloomberg Roll Select Commodity ETF (CMDY)",
+            "DBC": "Invesco DB Commodity Index ETF",
+            "GSG": "iShares S&P GSCI Commodity ETF",
+            "PDBC": "Invesco Optimum Yield Diversified Commodity ETF",
+            "COMT": "iShares GSCI Commodity Dynamic Roll ETF"
+          }
+        },
+        {
+          "name": "Energy",
+          "symbols": {
+            "CL=F": "WTI Crude Oil",
+            "BZ=F": "Brent Crude Oil",
+            "NG=F": "Natural Gas",
+            "RB=F": "RBOB Gasoline"
+          }
+        },
+        {
+          "name": "Precious metals",
+          "symbols": {
+            "GC=F": "Gold",
+            "SI=F": "Silver",
+            "PL=F": "Platinum",
+            "PA=F": "Palladium"
+          }
+        },
+        {
+          "name": "Industrial & battery metals",
+          "symbols": {
+            "HG=F": "Copper (COMEX)",
+            "ALI=F": "Aluminum (COMEX)",
+            "URA": "Uranium ETF (URA)",
+            "LIT": "Lithium & Battery Tech ETF (LIT)",
+            "REMX": "Rare Earth/Strategic Metals ETF"
+          }
+        },
+        {
+          "name": "Agriculture",
+          "symbols": {
+            "ZC=F": "Corn",
+            "ZW=F": "Wheat",
+            "ZS=F": "Soybeans",
+            "KC=F": "Coffee",
+            "SB=F": "Sugar",
+            "CC=F": "Cocoa"
+          }
+        },
+        {
+          "name": "Macro drivers",
+          "symbols": {
+            "DX-Y.NYB": "US Dollar Index",
+            "^TNX": "US 10Y Yield",
+            "^GSPC": "S&P 500"
+          }
+        }
+      ],
+      "news_queries": [
+        "commodity index OR \"commodity prices\" OR \"Bloomberg Commodity Index\" OR \"S&P GSCI\"",
+        "oil prices OR OPEC OR crude",
+        "gold prices OR silver prices OR platinum",
+        "copper prices OR aluminum prices OR \"base metals\"",
+        "lithium OR uranium OR \"rare earths\" prices",
+        "wheat OR corn OR soybeans OR cocoa OR coffee prices futures"
+      ],
+      "borrow_themes": [
+        "deals"
+      ]
+    },
+    {
+      "id": "metals_cos",
+      "keywords": [
+        "mining",
+        "miner",
+        "mine ",
+        "smelter",
+        "critical mineral",
+        "copper",
+        "lithium",
+        "rare earth",
+        "gold producer",
+        "Glencore",
+        "Anglo American",
+        "Barrick"
+      ],
+      "name": "Metals & Mining Companies",
+      "focus": "medium",
+      "groups": [
+        {
+          "name": "Miners",
+          "symbols": {
+            "FCX": "Freeport-McMoRan",
+            "SCCO": "Southern Copper",
+            "BHP": "BHP Group",
+            "RIO": "Rio Tinto",
+            "VALE": "Vale",
+            "NEM": "Newmont",
+            "AEM": "Agnico Eagle",
+            "TECK": "Teck Resources",
+            "AA": "Alcoa",
+            "MP": "MP Materials",
+            "ALB": "Albemarle",
+            "CCJ": "Cameco"
+          }
+        }
+      ],
+      "news_queries": [
+        "Freeport OR \"Southern Copper\" OR BHP OR \"Rio Tinto\" OR Glencore OR Anglo American mining",
+        "Newmont OR Barrick OR \"Agnico Eagle\" gold miner",
+        "\"MP Materials\" OR Albemarle OR Cameco OR \"critical minerals\"",
+        "mining merger OR acquisition OR mine strike OR export ban metals"
+      ],
+      "borrow_themes": [
+        "deals"
+      ]
+    },
+    {
+      "id": "ai",
+      "keywords": [
+        "AI",
+        "artificial intelligence",
+        "LLM",
+        "GPU",
+        "data center",
+        "datacenter",
+        "OpenAI",
+        "Anthropic",
+        "DeepMind",
+        "xAI",
+        "Gemini",
+        "ChatGPT",
+        "Claude",
+        "inference",
+        "HBM",
+        "semiconductor",
+        "chipmaker",
+        "accelerator",
+        "hyperscaler"
+      ],
+      "name": "AI Space",
+      "focus": "medium",
+      "groups": [
+        {
+          "name": "AI compute & platforms",
+          "symbols": {
+            "NVDA": "NVIDIA",
+            "AMD": "AMD",
+            "AVGO": "Broadcom",
+            "TSM": "TSMC",
+            "ASML": "ASML",
+            "MU": "Micron",
+            "ARM": "Arm Holdings",
+            "MSFT": "Microsoft",
+            "GOOGL": "Alphabet",
+            "META": "Meta",
+            "AMZN": "Amazon",
+            "ORCL": "Oracle",
+            "PLTR": "Palantir",
+            "SMH": "Semiconductor ETF (SMH)"
+          }
+        }
+      ],
+      "news_queries": [
+        "artificial intelligence Nvidia OR OpenAI OR Anthropic OR \"Google DeepMind\"",
+        "AI data center OR AI chips OR \"AI infrastructure\" deal",
+        "AI regulation OR AI export controls chips"
+      ],
+      "borrow_themes": [
+        "deals"
+      ]
+    },
+    {
+      "id": "autonomous_driving",
+      "keywords": [
+        "autonomous",
+        "self-driving",
+        "driverless",
+        "robotaxi",
+        "robo-taxi",
+        "FSD",
+        "Autopilot",
+        "Waymo",
+        "Zoox",
+        "Cybercab",
+        "lidar",
+        "ADAS",
+        "Level 4",
+        "Level 3",
+        "Mobileye",
+        "Aurora",
+        "Kodiak",
+        "Wayve",
+        "Nuro",
+        "Pony.ai",
+        "WeRide",
+        "Apollo Go",
+        "NHTSA"
+      ],
+      "name": "Self-Driving & Robotaxis",
+      "focus": "medium",
+      "groups": [
+        {
+          "name": "Autonomous driving",
+          "symbols": {
+            "TSLA": "Tesla",
+            "UBER": "Uber",
+            "LYFT": "Lyft",
+            "MBLY": "Mobileye",
+            "AUR": "Aurora Innovation",
+            "PONY": "Pony AI",
+            "WRD": "WeRide",
+            "BIDU": "Baidu (Apollo Go)",
+            "XPEV": "XPeng"
+          }
+        }
+      ],
+      "news_queries": [
+        "robotaxi OR \"self-driving\" OR \"autonomous vehicle\"",
+        "Waymo OR Zoox OR \"Tesla robotaxi\" OR \"Tesla FSD\"",
+        "\"Aurora Innovation\" OR \"autonomous trucking\" OR Kodiak OR Mobileye",
+        "\"Pony.ai\" OR WeRide OR \"Apollo Go\" robotaxi"
+      ],
+      "borrow_themes": [
+        "deals"
+      ]
+    },
+    {
+      "id": "autonomous_services",
+      "keywords": [
+        "robot",
+        "robotic",
+        "humanoid",
+        "drone",
+        "UAV",
+        "eVTOL",
+        "air taxi",
+        "BVLOS",
+        "autonomous delivery",
+        "Optimus",
+        "Figure AI",
+        "Zipline",
+        "unmanned"
+      ],
+      "name": "Other Autonomous Services (robots, drones, air taxis)",
+      "focus": "medium",
+      "groups": [
+        {
+          "name": "Robotics, drones & eVTOL",
+          "symbols": {
+            "SERV": "Serve Robotics",
+            "SYM": "Symbotic",
+            "ISRG": "Intuitive Surgical",
+            "AVAV": "AeroVironment",
+            "JOBY": "Joby Aviation",
+            "ACHR": "Archer Aviation",
+            "BOTZ": "Robotics & AI ETF (BOTZ)"
+          }
+        }
+      ],
+      "news_queries": [
+        "humanoid robot OR \"Figure AI\" OR \"Tesla Optimus\" OR \"Boston Dynamics\"",
+        "delivery robot OR \"drone delivery\" OR \"Zipline\" OR \"Wing\" autonomous",
+        "eVTOL OR \"air taxi\" Joby OR Archer OR FAA certification",
+        "autonomous warehouse OR robotics startup funding"
+      ],
+      "borrow_themes": [
+        "deals"
+      ]
+    },
+    {
+      "id": "crypto_gaming",
+      "section": "crypto_gaming",
+      "focus": "primary",
+      "name": "Crypto Gaming (gaming companies x crypto projects)",
+      "_note": "Separate section with its own folder/PDFs. Stories count if they mention a core term, or BOTH a crypto word and a gaming word.",
+      "core_terms": [
+        "Immutable",
+        "Immutable X",
+        "Immutable zkEVM",
+        "Sky Mavis",
+        "Ronin Network",
+        "Ronin chain",
+        "Axie Infinity",
+        "Gala Games",
+        "The Sandbox",
+        "Animoca",
+        "WEMIX",
+        "Wemade",
+        "MapleStory Universe",
+        "Nexpace",
+        "XPLA",
+        "Merit Circle",
+        "Onbeam",
+        "Illuvium",
+        "Enjin",
+        "Treasure DAO",
+        "Yield Guild",
+        "Echelon Prime",
+        "Parallel TCG",
+        "Off The Grid",
+        "Gunzilla",
+        "GUNZ",
+        "Mythical Games",
+        "Pudgy Party",
+        "Pudgy Penguins",
+        "Xai Games",
+        "Oasys",
+        "Soneium",
+        "Sorare",
+        "Decentraland",
+        "ApeCoin",
+        "Otherside",
+        "Shrapnel",
+        "Web3 game",
+        "Web3 games",
+        "Web3 gaming",
+        "blockchain game",
+        "blockchain games",
+        "blockchain gaming",
+        "crypto game",
+        "crypto games",
+        "crypto gaming",
+        "GameFi",
+        "play-to-earn",
+        "play to earn",
+        "NFT game",
+        "NFT games",
+        "on-chain game",
+        "onchain game",
+        "gaming token",
+        "gaming chain",
+        "Pixels",
+        "SuperVerse",
+        "Gods Unchained",
+        "My Neighbor Alice",
+        "Vulcan Forged",
+        "Smooth Love Potion",
+        "STEPN",
+        "WAX",
+        "Aavegotchi",
+        "Alien Worlds",
+        "Catizen",
+        "Hamster Kombat",
+        "Heroes of Mavia",
+        "Sophon",
+        "Nakamoto Games",
+        "MOBOX",
+        "Aurory",
+        "Star Atlas",
+        "Splinterlands",
+        "DeFi Kingdoms",
+        "Voxies"
+      ],
+      "match_all": [
+        [
+          "crypto",
+          "cryptocurrency",
+          "blockchain",
+          "Web3",
+          "NFT",
+          "NFTs",
+          "token",
+          "tokens",
+          "stablecoin",
+          "Bitcoin",
+          "Ethereum",
+          "Solana",
+          "Polygon",
+          "on-chain",
+          "onchain",
+          "wallet",
+          "airdrop",
+          "Coinbase",
+          "digital asset",
+          "digital assets"
+        ],
+        [
+          "game",
+          "games",
+          "gaming",
+          "gamer",
+          "gamers",
+          "video game",
+          "publisher",
+          "game studio",
+          "esports",
+          "metaverse",
+          "Roblox",
+          "Ubisoft",
+          "Square Enix",
+          "Nexon",
+          "Sega",
+          "Konami",
+          "Krafton",
+          "Netmarble",
+          "Com2uS",
+          "NCSoft",
+          "Take-Two",
+          "Electronic Arts",
+          "Epic Games",
+          "PlayStation",
+          "Xbox",
+          "Nintendo",
+          "Steam",
+          "GameStop",
+          "GREE"
+        ]
+      ],
+      "keywords": [],
+      "groups": [
+        {
+          "name": "Gaming tokens & chains (vs BTC/ETH/SOL)",
+          "symbols": {
+            "BTC-USD": "Bitcoin",
+            "ETH-USD": "Ethereum",
+            "SOL-USD": "Solana",
+            "IMX10603-USD": "Immutable (IMX)",
+            "RON14101-USD": "Ronin (RON)",
+            "AXS-USD": "Axie Infinity (AXS)",
+            "GALA-USD": "Gala (GALA)",
+            "SAND-USD": "The Sandbox (SAND)",
+            "MANA-USD": "Decentraland (MANA)",
+            "APE18876-USD": "ApeCoin (APE)",
+            "BEAM28298-USD": "Beam (BEAM)",
+            "ILV-USD": "Illuvium (ILV)",
+            "ENJ-USD": "Enjin (ENJ)",
+            "PRIME23711-USD": "Echelon Prime (PRIME)",
+            "MAGIC14783-USD": "Treasure (MAGIC)",
+            "YGG-USD": "Yield Guild Games (YGG)",
+            "WEMIX-USD": "WEMIX",
+            "FLOW-USD": "Flow (FLOW)",
+            "POL28321-USD": "Polygon (POL)"
+          }
+        },
+        {
+          "name": "More gaming tokens",
+          "symbols": {
+            "PIXEL29335-USD": "Pixels (PIXEL)",
+            "BIGTIME-USD": "Big Time (BIGTIME)",
+            "XAI28933-USD": "Xai (XAI)",
+            "SUPER8290-USD": "SuperVerse (SUPER)",
+            "UOS-USD": "Ultra (UOS)",
+            "GODS-USD": "Gods Unchained (GODS)",
+            "ALICE-USD": "My Neighbor Alice (ALICE)",
+            "PYR-USD": "Vulcan Forged (PYR)",
+            "SLP-USD": "Smooth Love Potion (SLP)",
+            "GMT18069-USD": "STEPN (GMT)",
+            "WAXP-USD": "WAX (WAXP)",
+            "GHST-USD": "Aavegotchi (GHST)",
+            "TLM-USD": "Alien Worlds (TLM)",
+            "NOT-USD": "Notcoin (NOT)",
+            "CATI-USD": "Catizen (CATI)",
+            "HMSTR-USD": "Hamster Kombat (HMSTR)",
+            "SHRAP28363-USD": "Shrapnel (SHRAP)",
+            "MAVIA-USD": "Heroes of Mavia (MAVIA)",
+            "PORTAL29555-USD": "Portal (PORTAL)",
+            "GUN-USD": "GUNZ (GUN)",
+            "SOPH32087-USD": "Sophon (SOPH)",
+            "NAKA-USD": "Nakamoto Games (NAKA)",
+            "MBOX-USD": "MOBOX (MBOX)",
+            "AURY-USD": "Aurory (AURY)",
+            "ATLAS-USD": "Star Atlas (ATLAS)",
+            "SPS-USD": "Splinterlands (SPS)",
+            "JEWEL-USD": "DeFi Kingdoms (JEWEL)",
+            "OAS-USD": "Oasys (OAS)",
+            "PENGU34466-USD": "Pudgy Penguins (PENGU)",
+            "VOXEL-USD": "Voxies (VOXEL)"
+          }
+        },
+        {
+          "name": "Gaming companies with crypto / Web3 ties",
+          "symbols": {
+            "RBLX": "Roblox",
+            "U": "Unity Software",
+            "TTWO": "Take-Two Interactive",
+            "EA": "Electronic Arts",
+            "SONY": "Sony (PlayStation, Soneium)",
+            "GME": "GameStop",
+            "COIN": "Coinbase",
+            "GRVY": "Gravity (Ragnarok)",
+            "UBI.PA": "Ubisoft",
+            "9684.T": "Square Enix",
+            "3659.T": "Nexon",
+            "6460.T": "Sega Sammy",
+            "9766.T": "Konami",
+            "3632.T": "GREE",
+            "112040.KQ": "Wemade (WEMIX)",
+            "078340.KQ": "Com2uS (XPLA)",
+            "251270.KS": "Netmarble (Marblex)",
+            "259960.KS": "Krafton",
+            "036570.KS": "NCSoft"
+          }
+        }
+      ],
+      "news_queries": [
+        "\"web3 game\" OR \"blockchain game\" OR \"crypto gaming\" OR GameFi partnership OR launch OR funding",
+        "Immutable OR \"Sky Mavis\" OR \"Ronin Network\" OR \"Animoca Brands\" gaming",
+        "(Ubisoft OR \"Square Enix\" OR Sega OR Nexon OR Konami OR Krafton OR Netmarble OR Com2uS OR Wemade) blockchain OR NFT OR token OR web3",
+        "(Sony OR Soneium OR Roblox OR \"Epic Games\" OR GameStop OR \"Take-Two\" OR \"Electronic Arts\") crypto OR blockchain OR NFT OR stablecoin",
+        "gaming token OR \"play-to-earn\" OR \"gaming chain\" investment OR raises OR partners"
+      ],
+      "borrow_themes": [
+        "deals"
+      ]
+    },
+    {
+      "id": "take_two",
+      "section": "take_two",
+      "focus": "primary",
+      "plan_tickers": [
+        "TTWO"
+      ],
+      "name": "Take-Two & GTA VI (expansion, deals, collaborations)",
+      "_note": "Own folder. Stories from gaming outlets count only if they name Take-Two/Rockstar/GTA AND a business word; guides are dropped.",
+      "core_terms": [
+        "Take-Two Interactive",
+        "Strauss Zelnick",
+        "Take-Two earnings",
+        "Take-Two shares",
+        "Take-Two stock",
+        "GTA 6 sales",
+        "GTA VI sales",
+        "GTA 6 revenue",
+        "GTA VI revenue",
+        "GTA 6 partnership",
+        "GTA VI partnership"
+      ],
+      "match_all": [
+        [
+          "Take-Two",
+          "Take Two Interactive",
+          "Rockstar Games",
+          "Rockstar",
+          "Grand Theft Auto",
+          "GTA 6",
+          "GTA VI",
+          "GTA6",
+          "GTA Online",
+          "GTA V",
+          "GTA 5",
+          "GTA+",
+          "Strauss Zelnick",
+          "Zelnick",
+          "Zynga",
+          "2K Games",
+          "Red Dead"
+        ],
+        [
+          "sales",
+          "sold",
+          "units",
+          "revenue",
+          "bookings",
+          "record",
+          "records",
+          "deal",
+          "deals",
+          "partner",
+          "partners",
+          "partnership",
+          "collab",
+          "collaboration",
+          "brand",
+          "brands",
+          "sponsor",
+          "sponsorship",
+          "licensing",
+          "license",
+          "merch",
+          "merchandise",
+          "restaurant",
+          "restaurants",
+          "McDonald's",
+          "Taco Bell",
+          "Burger King",
+          "Pizza Hut",
+          "Domino's",
+          "Wendy's",
+          "KFC",
+          "Monster Energy",
+          "Red Bull",
+          "Coca-Cola",
+          "Pepsi",
+          "Nike",
+          "Adidas",
+          "Puma",
+          "promotion",
+          "crypto",
+          "token",
+          "NFT",
+          "blockchain",
+          "Web3",
+          "stablecoin",
+          "acquire",
+          "acquisition",
+          "merger",
+          "invest",
+          "investment",
+          "stake",
+          "DLC",
+          "expansion",
+          "GTA Online",
+          "PC version",
+          "PC release",
+          "PC port",
+          "Switch 2",
+          "film",
+          "movie",
+          "TV series",
+          "Netflix",
+          "Amazon",
+          "price",
+          "pricing",
+          "$70",
+          "$80",
+          "subscription",
+          "player count",
+          "concurrent",
+          "shares",
+          "stock",
+          "earnings",
+          "guidance",
+          "forecast",
+          "Zelnick",
+          "lawsuit",
+          "layoffs",
+          "union",
+          "rating",
+          "banned",
+          "ban",
+          "tariff",
+          "Sony",
+          "PlayStation",
+          "Xbox",
+          "Microsoft",
+          "bundle",
+          "marketing",
+          "advertising",
+          "ads",
+          "in-game ads",
+          "music",
+          "soundtrack",
+          "radio station",
+          "label",
+          "car brand",
+          "sells",
+          "sell",
+          "selling",
+          "copies",
+          "million",
+          "billion",
+          "best-selling",
+          "fastest-selling",
+          "launch sales",
+          "preorders",
+          "pre-orders"
+        ]
+      ],
+      "exclude_terms": [
+        "how to",
+        "guide",
+        "where to find",
+        "all locations",
+        "best weapons",
+        "best cars",
+        "tips",
+        "cheats",
+        "walkthrough",
+        "easter egg",
+        "easter eggs",
+        "explained",
+        "ranked",
+        "every mission",
+        "trophy list",
+        "achievement list",
+        "beginner",
+        "should you",
+        "quiz"
+      ],
+      "keywords": [],
+      "groups": [
+        {
+          "name": "Take-Two",
+          "symbols": {
+            "TTWO": "Take-Two Interactive"
+          }
+        },
+        {
+          "name": "Platforms & peers (context)",
+          "symbols": {
+            "SONY": "Sony (PlayStation)",
+            "MSFT": "Microsoft (Xbox)",
+            "NTDOY": "Nintendo (ADR)",
+            "EA": "Electronic Arts",
+            "UBI.PA": "Ubisoft",
+            "RBLX": "Roblox",
+            "^GSPC": "S&P 500"
+          }
+        }
+      ],
+      "news_queries": [
+        "\"GTA 6\" OR \"GTA VI\" partnership OR collaboration OR brand OR sponsor OR licensing",
+        "\"GTA 6\" OR \"GTA VI\" OR \"Rockstar Games\" restaurant OR food OR drink OR promotion OR merch",
+        "\"GTA 6\" OR \"GTA VI\" OR \"Rockstar Games\" crypto OR NFT OR blockchain OR token",
+        "\"Take-Two\" acquisition OR merger OR deal OR stake OR investment",
+        "\"GTA 6\" OR \"GTA VI\" sales OR revenue OR record OR \"GTA Online\" OR DLC OR \"PC version\"",
+        "\"Take-Two Interactive\" Zelnick OR guidance OR earnings OR bookings"
+      ],
+      "borrow_themes": [
+        "deals"
+      ]
+    },
+    {
+      "id": "frontier",
+      "section": "frontier",
+      "focus": "primary",
+      "name": "Frontier Innovation 2027-2030 (AI-driven frontier tech)",
+      "_note": "Own folder (weekly + monthly). Stories count if they name a tracked company/private leader or a frontier-tech term.",
+      "core_terms": [
+        "Aurora Innovation",
+        "Kodiak Robotics",
+        "Kodiak AI",
+        "Plus Automation",
+        "Waabi",
+        "Einride",
+        "Gatik",
+        "Bot Auto",
+        "The Metals Company",
+        "TMC the metals company",
+        "Odyssey Marine",
+        "Kraken Robotics",
+        "Impossible Metals",
+        "Oceaneering",
+        "Loke Marine",
+        "Allseas",
+        "Figure AI",
+        "Agility Robotics",
+        "Apptronik",
+        "1X Technologies",
+        "Unitree",
+        "UBTech",
+        "Boston Dynamics",
+        "Physical Intelligence",
+        "Skild AI",
+        "Richtech Robotics",
+        "Rocket Lab",
+        "AST SpaceMobile",
+        "Intuitive Machines",
+        "Planet Labs",
+        "Starcloud",
+        "Oklo",
+        "NuScale",
+        "NANO Nuclear",
+        "Kairos Power",
+        "X-energy",
+        "TerraPower",
+        "Commonwealth Fusion",
+        "Helion",
+        "IonQ",
+        "Rigetti",
+        "D-Wave",
+        "PsiQuantum",
+        "Quantinuum",
+        "Recursion Pharmaceuticals",
+        "Schrodinger",
+        "Tempus AI",
+        "Isomorphic Labs",
+        "Xaira",
+        "Kratos",
+        "Anduril"
+      ],
+      "match_all": [
+        [
+          "autonomous truck",
+          "autonomous trucks",
+          "autonomous trucking",
+          "driverless truck",
+          "driverless trucks",
+          "self-driving truck",
+          "autonomous freight",
+          "deep-sea mining",
+          "deep sea mining",
+          "seabed mining",
+          "seafloor mining",
+          "polymetallic nodules",
+          "nodule collection",
+          "International Seabed Authority",
+          "ISA",
+          "subsea robot",
+          "underwater robot",
+          "underwater drone",
+          "autonomous underwater vehicle",
+          "AUV",
+          "ROV",
+          "humanoid",
+          "humanoid robot",
+          "humanoid robots",
+          "general-purpose robot",
+          "embodied AI",
+          "robot foundation model",
+          "small modular reactor",
+          "small modular reactors",
+          "SMR",
+          "microreactor",
+          "microreactors",
+          "advanced reactor",
+          "fusion power",
+          "fusion energy",
+          "quantum computer",
+          "quantum computing",
+          "logical qubits",
+          "fault-tolerant",
+          "quantum advantage",
+          "AI drug discovery",
+          "AI-designed drug",
+          "lunar lander",
+          "direct-to-cell",
+          "space-based data center",
+          "orbital data center",
+          "satellite constellation",
+          "reusable rocket",
+          "Neutron rocket"
+        ]
+      ],
+      "keywords": [],
+      "groups": [
+        {
+          "name": "Autonomous freight & logistics",
+          "symbols": {
+            "AUR": "Aurora Innovation",
+            "KDK": "Kodiak AI"
+          }
+        },
+        {
+          "name": "Deep-sea mining & ocean robotics",
+          "symbols": {
+            "TMC": "The Metals Company",
+            "OMEX": "Odyssey Marine Exploration",
+            "PNG.V": "Kraken Robotics",
+            "OII": "Oceaneering (subsea robotics)"
+          }
+        },
+        {
+          "name": "Humanoid & general-purpose robots",
+          "symbols": {
+            "9880.HK": "UBTech Robotics",
+            "RR": "Richtech Robotics"
+          }
+        },
+        {
+          "name": "Space & orbital AI",
+          "symbols": {
+            "RKLB": "Rocket Lab",
+            "ASTS": "AST SpaceMobile",
+            "LUNR": "Intuitive Machines",
+            "PL": "Planet Labs"
+          }
+        },
+        {
+          "name": "Nuclear for AI (SMRs & microreactors)",
+          "symbols": {
+            "OKLO": "Oklo",
+            "SMR": "NuScale Power",
+            "NNE": "NANO Nuclear Energy"
+          }
+        },
+        {
+          "name": "Quantum computing",
+          "symbols": {
+            "IONQ": "IonQ",
+            "RGTI": "Rigetti Computing",
+            "QBTS": "D-Wave Quantum"
+          }
+        },
+        {
+          "name": "AI-driven biotech",
+          "symbols": {
+            "RXRX": "Recursion Pharmaceuticals",
+            "SDGR": "Schrodinger",
+            "TEM": "Tempus AI"
+          }
+        },
+        {
+          "name": "Autonomous defense",
+          "symbols": {
+            "KTOS": "Kratos Defense (drones)"
+          }
+        }
+      ],
+      "news_queries": [
+        "\"Aurora Innovation\" OR \"Kodiak AI\" OR \"autonomous trucking\" OR \"driverless trucks\" 2027 OR expansion OR launch",
+        "\"deep-sea mining\" OR \"seabed mining\" OR \"The Metals Company\" OR \"Impossible Metals\" OR \"polymetallic nodules\"",
+        "\"Odyssey Marine\" OR \"Kraken Robotics\" OR \"underwater robot\" OR \"subsea robotics\" contract OR deal",
+        "humanoid robot Figure OR Apptronik OR Agility OR \"1X\" OR UBTech production OR funding OR deployment",
+        "\"small modular reactor\" OR microreactor Oklo OR NuScale OR \"Kairos\" OR \"X-energy\" data center OR NRC",
+        "quantum computing IonQ OR Rigetti OR D-Wave OR PsiQuantum OR Quantinuum roadmap OR contract OR 2027",
+        "\"Rocket Lab\" OR \"AST SpaceMobile\" OR \"Intuitive Machines\" OR \"orbital data center\" launch OR contract",
+        "\"AI drug discovery\" OR Recursion OR \"Isomorphic Labs\" OR \"Tempus AI\" trial OR partnership OR milestone"
+      ],
+      "borrow_themes": [
+        "quantum",
+        "deals"
+      ]
+    },
+    {
+      "id": "magnets",
+      "section": "magnets",
+      "focus": "primary",
+      "name": "Magnets & Rare Earths (permanent-magnet supply chain)",
+      "_note": "Own folder (daily + monthly) with a growth watchlist. A story counts if it names a tracked magnet / rare-earth company (public or private) or a magnet / rare-earth term.",
+      "core_terms": [
+        "MP Materials",
+        "USA Rare Earth",
+        "Neo Performance Materials",
+        "JL Mag",
+        "Ningbo Yunsheng",
+        "Shin-Etsu",
+        "TDK",
+        "Lynas",
+        "Iluka",
+        "Arafura",
+        "Energy Fuels",
+        "China Northern Rare Earth",
+        "Aclara Resources",
+        "Ucore",
+        "Rare Element Resources",
+        "American Rare Earths",
+        "NioCorp",
+        "American Superconductor",
+        "Proterial",
+        "Vulcan Elements",
+        "Niron Magnetics",
+        "Noveon Magnetics",
+        "Vacuumschmelze",
+        "eVAC Magnetics",
+        "Arnold Magnetic",
+        "ReElement Technologies",
+        "Phoenix Tailings",
+        "Permag",
+        "Cyclic Materials",
+        "Ionic Rare Earths",
+        "Solvay rare earth"
+      ],
+      "match_all": [
+        [
+          "rare earth magnet",
+          "rare earth magnets",
+          "rare-earth magnet",
+          "rare-earth magnets",
+          "permanent magnet",
+          "permanent magnets",
+          "NdFeB",
+          "neodymium",
+          "praseodymium",
+          "NdPr",
+          "dysprosium",
+          "terbium",
+          "samarium",
+          "samarium cobalt",
+          "iron nitride",
+          "heavy rare earth",
+          "heavy rare earths",
+          "rare earth",
+          "rare earths",
+          "rare-earth",
+          "magnet plant",
+          "magnet factory",
+          "magnet manufacturing",
+          "magnet production",
+          "magnet supply",
+          "magnet recycling",
+          "superconducting magnet",
+          "superconducting magnets"
+        ]
+      ],
+      "exclude_terms": [
+        "magnet school",
+        "magnet schools",
+        "fridge magnet",
+        "chick magnet",
+        "magnet fishing"
+      ],
+      "keywords": [],
+      "groups": [
+        {
+          "name": "Magnet makers",
+          "symbols": {
+            "MP": "MP Materials (mine-to-magnet)",
+            "USAR": "USA Rare Earth (magnet plant)",
+            "NEO.TO": "Neo Performance Materials",
+            "300748.SZ": "JL Mag Rare-Earth",
+            "600366.SS": "Ningbo Yunsheng",
+            "6762.T": "TDK",
+            "4063.T": "Shin-Etsu Chemical"
+          }
+        },
+        {
+          "name": "Rare-earth mining & processing",
+          "symbols": {
+            "LYC.AX": "Lynas Rare Earths",
+            "ILU.AX": "Iluka Resources",
+            "ARU.AX": "Arafura Rare Earths",
+            "UUUU": "Energy Fuels",
+            "600111.SS": "China Northern Rare Earth",
+            "ARA.TO": "Aclara Resources",
+            "UCU.V": "Ucore Rare Metals",
+            "REEMF": "Rare Element Resources",
+            "ARR.AX": "American Rare Earths",
+            "NB": "NioCorp Developments"
+          }
+        },
+        {
+          "name": "Superconducting magnets & sector ETF",
+          "symbols": {
+            "AMSC": "American Superconductor",
+            "REMX": "VanEck Rare Earth & Strategic Metals ETF"
+          }
+        }
+      ],
+      "news_queries": [
+        "\"rare earth magnet\" OR \"permanent magnet\" OR NdFeB plant OR factory OR production OR supply",
+        "\"MP Materials\" OR \"USA Rare Earth\" OR \"Vulcan Elements\" OR \"Niron Magnetics\" OR \"Noveon Magnetics\"",
+        "\"Lynas\" OR \"Iluka\" OR \"Arafura\" OR \"Neo Performance\" OR \"Energy Fuels\" rare earths",
+        "rare earth export controls OR dysprosium OR terbium OR NdPr price China",
+        "magnet Pentagon OR \"Defense Department\" OR DOE rare earth contract OR loan OR offtake",
+        "\"JL Mag\" OR \"Ningbo Yunsheng\" OR \"China Northern Rare Earth\" OR \"Shin-Etsu\" magnet"
+      ],
+      "borrow_themes": [
+        "deals"
+      ]
+    },
+    {
+      "id": "cyber",
+      "section": "cyber",
+      "focus": "primary",
+      "name": "Cybersecurity & Breaches (hacks, data breaches, security testing)",
+      "_note": "Own folder (daily + weekly) with a growth watchlist. A story counts if it names a tracked security company / threat group / agency, or uses a breach / attack / security-testing term. Ransomware leak-site claims (Ransomware.live) are attacker claims: capped at 25 per fetch and labelled unconfirmed in the brief.",
+      "core_terms": [
+        "CrowdStrike",
+        "Palo Alto Networks",
+        "Fortinet",
+        "Zscaler",
+        "Cloudflare",
+        "Okta",
+        "SentinelOne",
+        "Check Point",
+        "Qualys",
+        "Tenable",
+        "Rapid7",
+        "Varonis",
+        "Rubrik",
+        "Gen Digital",
+        "Akamai",
+        "SailPoint",
+        "Netskope",
+        "CyberArk",
+        "Booz Allen",
+        "Leidos",
+        "CACI",
+        "Mandiant",
+        "Google Threat Intelligence",
+        "Wiz",
+        "Recorded Future",
+        "Proofpoint",
+        "Arctic Wolf",
+        "Snyk",
+        "Chainalysis",
+        "Huntress",
+        "Sophos",
+        "Trellix",
+        "Darktrace",
+        "Armis",
+        "Claroty",
+        "Dragos",
+        "CISA",
+        "NCSC",
+        "ENISA",
+        "Cyber Command",
+        "NSA cybersecurity",
+        "FBI cyber",
+        "Europol",
+        "Interpol cyber",
+        "Salt Typhoon",
+        "Volt Typhoon",
+        "Flax Typhoon",
+        "Lazarus Group",
+        "Scattered Spider",
+        "ShinyHunters",
+        "LockBit",
+        "BlackCat",
+        "ALPHV",
+        "Cl0p",
+        "Clop ransomware",
+        "Akira ransomware",
+        "Qilin",
+        "Play ransomware",
+        "RansomHub",
+        "Black Basta",
+        "Medusa ransomware",
+        "APT28",
+        "APT29",
+        "Sandworm",
+        "Fancy Bear",
+        "Cozy Bear",
+        "Hack the Pentagon",
+        "Pwn2Own",
+        "Locked Shields",
+        "Cyber Storm",
+        "Cyber Europe",
+        "Cyber Flag",
+        "Cyber Shield",
+        "DEF CON",
+        "Black Hat",
+        "AIxCC",
+        "Have I Been Pwned"
+      ],
+      "match_all": [
+        [
+          "data breach",
+          "data breaches",
+          "breached",
+          "hacked",
+          "hackers",
+          "hacker",
+          "hacking",
+          "cyberattack",
+          "cyberattacks",
+          "cyber attack",
+          "cyber-attack",
+          "cyber attacks",
+          "cyber incident",
+          "security incident",
+          "ransomware",
+          "malware",
+          "spyware",
+          "infostealer",
+          "zero-day",
+          "zero day",
+          "0-day",
+          "exploited",
+          "vulnerability",
+          "vulnerabilities",
+          "CVE",
+          "backdoor",
+          "phishing",
+          "DDoS",
+          "data leak",
+          "leaked data",
+          "stolen data",
+          "exposed records",
+          "exposed data",
+          "credentials",
+          "threat actor",
+          "threat actors",
+          "nation-state",
+          "state-sponsored",
+          "APT",
+          "espionage campaign",
+          "cybersecurity",
+          "cyber security",
+          "cyber defense",
+          "cyber defence",
+          "infosec",
+          "red team",
+          "red-team",
+          "penetration test",
+          "penetration testing",
+          "pen test",
+          "bug bounty",
+          "cyber exercise",
+          "cyber drill",
+          "security audit"
+        ]
+      ],
+      "exclude_terms": [
+        "life hack",
+        "life hacks",
+        "hackathon",
+        "growth hacking",
+        "breach of contract",
+        "breach of duty",
+        "hack-and-slash"
+      ],
+      "keywords": [],
+      "groups": [
+        {
+          "name": "Security platforms",
+          "symbols": {
+            "CRWD": "CrowdStrike",
+            "PANW": "Palo Alto Networks (owns CyberArk)",
+            "FTNT": "Fortinet",
+            "ZS": "Zscaler",
+            "NET": "Cloudflare",
+            "OKTA": "Okta",
+            "S": "SentinelOne",
+            "CHKP": "Check Point Software",
+            "NTSK": "Netskope"
+          }
+        },
+        {
+          "name": "Data security, identity & vulnerability management",
+          "symbols": {
+            "RBRK": "Rubrik",
+            "VRNS": "Varonis",
+            "SAIL": "SailPoint",
+            "TENB": "Tenable",
+            "QLYS": "Qualys",
+            "RPD": "Rapid7",
+            "AKAM": "Akamai",
+            "GEN": "Gen Digital (Norton/Avast)"
+          }
+        },
+        {
+          "name": "Government & defense cyber contractors",
+          "symbols": {
+            "BAH": "Booz Allen Hamilton",
+            "LDOS": "Leidos",
+            "CACI": "CACI International",
+            "SAIC": "Science Applications (SAIC)",
+            "PSN": "Parsons"
+          }
+        },
+        {
+          "name": "Cybersecurity ETFs",
+          "symbols": {
+            "CIBR": "First Trust Cybersecurity ETF",
+            "HACK": "Amplify Cybersecurity ETF",
+            "BUG": "Global X Cybersecurity ETF"
+          }
+        }
+      ],
+      "news_queries": [
+        "\"data breach\" OR hacked OR cyberattack bank OR hospital OR government OR airline OR telecom OR university",
+        "ransomware attack claims OR \"leak site\" OR \"stolen data\"",
+        "CISA OR NSA OR \"Cyber Command\" OR NCSC advisory OR exercise OR \"red team\" OR \"security test\"",
+        "\"Salt Typhoon\" OR \"Volt Typhoon\" OR Lazarus OR \"Scattered Spider\" OR ShinyHunters OR nation-state hackers",
+        "\"zero-day\" exploited Microsoft OR Google OR Apple OR Cisco OR Fortinet OR Ivanti",
+        "SWIFT OR \"Federal Reserve\" OR \"power grid\" OR \"critical infrastructure\" cyber OR hack OR \"stress test\" OR drill",
+        "CrowdStrike OR \"Palo Alto Networks\" OR Zscaler OR Fortinet OR SentinelOne OR Cloudflare acquisition OR contract OR earnings",
+        "\"Hack the Pentagon\" OR \"bug bounty\" OR Pwn2Own OR \"Locked Shields\" OR \"Cyber Storm\" OR \"cyber exercise\"",
+        "cybersecurity partnership OR collaboration OR alliance OR \"teams up\" OR MOU",
+        "cybersecurity company acquires OR acquisition OR merger OR \"to acquire\" OR \"take private\""
+      ],
+      "borrow_themes": [
+        "ai",
+        "frontier",
+        "deals",
+        "banks"
+      ]
+    },
+    {
+      "id": "quantum",
+      "section": "quantum",
+      "focus": "primary",
+      "name": "Quantum Computing & Post-Quantum Security",
+      "_note": "Own folder (weekly + monthly) with a growth watchlist. Covers quantum hardware/software companies and the defensive side: post-quantum cryptography (PQC), quantum key distribution (QKD), quantum random number generators, harvest-now-decrypt-later and Q-Day timelines.",
+      "core_terms": [
+        "IonQ",
+        "Rigetti",
+        "D-Wave",
+        "Quantum Computing Inc",
+        "Infleqtion",
+        "Xanadu",
+        "Quantinuum",
+        "PsiQuantum",
+        "Atom Computing",
+        "Pasqal",
+        "QuEra",
+        "Alice & Bob",
+        "Oxford Ionics",
+        "IQM",
+        "Quantum Motion",
+        "Diraq",
+        "Silicon Quantum Computing",
+        "Photonic Inc",
+        "Nord Quantique",
+        "Q-CTRL",
+        "Classiq",
+        "Riverlane",
+        "Google Quantum AI",
+        "IBM Quantum",
+        "Microsoft Quantum",
+        "Majorana 1",
+        "AWS Ocelot",
+        "Willow chip",
+        "Amazon Braket",
+        "CUDA-Q",
+        "NVQLink",
+        "Arqit",
+        "SEALSQ",
+        "BTQ Technologies",
+        "Quantum eMotion",
+        "01 Quantum",
+        "01 Communique",
+        "PQShield",
+        "SandboxAQ",
+        "ID Quantique",
+        "QuSecure",
+        "Quantum Benchmarking Initiative",
+        "National Quantum Initiative",
+        "Quantum Act",
+        "Horizon Quantum",
+        "ExxonMobil quantum",
+        "Aramco quantum",
+        "EDF quantum",
+        "E.ON quantum",
+        "TotalEnergies quantum"
+      ],
+      "match_all": [
+        [
+          "quantum computer",
+          "quantum computers",
+          "quantum computing",
+          "quantum processor",
+          "quantum chip",
+          "qubit",
+          "qubits",
+          "logical qubit",
+          "logical qubits",
+          "quantum error correction",
+          "fault-tolerant quantum",
+          "quantum advantage",
+          "quantum supremacy",
+          "quantum networking",
+          "quantum network",
+          "quantum internet",
+          "quantum sensing",
+          "quantum annealing",
+          "trapped ion",
+          "neutral atom",
+          "superconducting qubit",
+          "photonic quantum",
+          "post-quantum",
+          "post quantum",
+          "quantum-safe",
+          "quantum safe",
+          "quantum-resistant",
+          "PQC",
+          "ML-KEM",
+          "ML-DSA",
+          "SLH-DSA",
+          "Kyber",
+          "Dilithium",
+          "quantum key distribution",
+          "QKD",
+          "Q-Day",
+          "harvest now",
+          "cryptographically relevant",
+          "Shor's algorithm",
+          "quantum random number",
+          "QRNG",
+          "quantum cryptography",
+          "quantum encryption",
+          "quantum battery",
+          "quantum batteries",
+          "quantum sensor",
+          "quantum sensors",
+          "quantum materials simulation",
+          "quantum chemistry",
+          "quantum optimization"
+        ]
+      ],
+      "exclude_terms": [
+        "quantum leap",
+        "Quantum Corp",
+        "Quantum Corporation",
+        "quantum of solace",
+        "quantum realm",
+        "quantum fund",
+        "Quantum Health",
+        "Quantum Space",
+        "Quantum Fintech",
+        "Quantum-Si",
+        "Quantum Biopharma",
+        "Quantum BioPharma"
+      ],
+      "keywords": [],
+      "groups": [
+        {
+          "name": "Pure-play quantum computing",
+          "symbols": {
+            "IONQ": "IonQ (trapped ion; owns ID Quantique, Oxford Ionics)",
+            "RGTI": "Rigetti Computing (superconducting)",
+            "QBTS": "D-Wave Quantum (annealing + gate model)",
+            "QUBT": "Quantum Computing Inc (photonic)",
+            "INFQ": "Infleqtion (neutral atom)",
+            "XNDU": "Xanadu Quantum Technologies (photonic)",
+            "PSQL": "Pasqal (neutral atom)",
+            "IQMX": "IQM Quantum Computers (superconducting)",
+            "HQ": "Horizon Quantum (quantum software)"
+          }
+        },
+        {
+          "name": "Post-quantum & quantum-safe security",
+          "symbols": {
+            "ARQQ": "Arqit Quantum (quantum-safe encryption)",
+            "LAES": "SEALSQ (post-quantum chips)",
+            "BTQ": "BTQ Technologies (post-quantum)",
+            "QNC.V": "Quantum eMotion (QRNG)",
+            "ONE.V": "01 Quantum (PQC)",
+            "HO.PA": "Thales (HSMs, PQC)"
+          }
+        },
+        {
+          "name": "Big-tech quantum programs",
+          "symbols": {
+            "IBM": "IBM (Quantum roadmap)",
+            "GOOGL": "Alphabet (Google Quantum AI)",
+            "MSFT": "Microsoft (Majorana / Azure Quantum)",
+            "HON": "Honeywell (majority owner of Quantinuum)",
+            "NVDA": "NVIDIA (CUDA-Q, NVQLink)"
+          }
+        },
+        {
+          "name": "Quantum ETF",
+          "symbols": {
+            "QTUM": "Defiance Quantum ETF"
+          }
+        }
+      ],
+      "news_queries": [
+        "IonQ OR Rigetti OR \"D-Wave\" OR Infleqtion OR Xanadu OR \"Quantum Computing Inc\" quantum",
+        "Quantinuum OR PsiQuantum OR \"Atom Computing\" OR QuEra OR Pasqal OR IQM funding OR IPO OR contract",
+        "\"logical qubits\" OR \"error correction\" OR \"fault-tolerant\" quantum breakthrough OR milestone OR roadmap",
+        "\"post-quantum\" OR \"quantum-safe\" OR PQC migration OR NIST OR NSA OR CISA",
+        "\"Q-Day\" OR \"harvest now, decrypt later\" OR \"quantum threat\" encryption OR bitcoin OR banks",
+        "IBM OR Google OR Microsoft OR Amazon OR NVIDIA quantum computer announcement",
+        "quantum DARPA OR \"Department of Energy\" OR \"National Quantum Initiative\" OR \"Quantum Act\" funding OR award",
+        "quantum computing partnership OR collaboration OR \"teams up\" OR MOU OR \"joint venture\"",
+        "quantum company acquires OR acquisition OR merger OR \"to acquire\"",
+        "quantum computing energy OR grid OR utility OR battery OR fusion OR nuclear OR \"power plant\"",
+        "quantum ExxonMobil OR Aramco OR EDF OR \"E.ON\" OR TotalEnergies OR Shell OR BP OR Chevron OR \"National Grid\" OR \"Siemens Energy\"",
+        "\"quantum battery\" OR \"quantum sensing\" energy OR mining OR oil OR grid"
+      ],
+      "borrow_themes": [
+        "frontier",
+        "ai",
+        "commodities",
+        "deals"
+      ]
+    },
+    {
+      "id": "deals",
+      "section": "deals_wire",
+      "focus": "medium",
+      "name": "Deals wire (mergers, partnerships, funding)",
+      "_note": "Not a report of its own. A shared pool of deal news (PR Newswire M&A and joint-venture wires, Crunchbase News, Google News mega-deal searches). Every section lists it in borrow_themes and keeps only the stories that fit it; the main report also lists $1B+ deals from any sector.",
+      "core_terms": [],
+      "match_all": [
+        [
+          "acquire",
+          "acquires",
+          "acquired",
+          "acquisition",
+          "merger",
+          "merge",
+          "merges",
+          "takeover",
+          "buyout",
+          "partnership",
+          "partners with",
+          "collaboration",
+          "joint venture",
+          "alliance",
+          "strategic investment",
+          "definitive agreement",
+          "letter of intent",
+          "funding round",
+          "raises",
+          "IPO",
+          "SPAC",
+          "business combination"
+        ]
+      ],
+      "keywords": [],
+      "groups": [],
+      "news_queries": [
+        "\"definitive agreement\" acquire billion",
+        "merger OR acquisition \"billion\" deal announced",
+        "\"strategic partnership\" OR \"strategic collaboration\" billion OR global",
+        "\"joint venture\" OR \"strategic alliance\" announced technology OR energy"
+      ]
+    },
+    {
+      "id": "banks",
+      "section": "banks",
+      "focus": "primary",
+      "name": "Banks: Collapses & Breaches (banks and money managers with $5B+)",
+      "_note": "Own folder (daily + weekly), in the email digest. A story counts if it names a tracked bank / money manager (incl. every US bank with $5B+ in assets from the FDIC list in data/banks_5b_names.json) or pairs a bank word with a failure / stress / breach / enforcement word. Ownership and tiers are a separate report (Bank Ownership & Tiers folder, not emailed).",
+      "core_terms_file": "data/banks_5b_names.json",
+      "core_terms": [
+        "JPMorgan",
+        "JP Morgan",
+        "Bank of America",
+        "Citigroup",
+        "Citibank",
+        "Wells Fargo",
+        "Goldman Sachs",
+        "Morgan Stanley",
+        "BNY Mellon",
+        "State Street",
+        "U.S. Bancorp",
+        "PNC",
+        "Truist",
+        "Capital One",
+        "Charles Schwab",
+        "Citizens Financial",
+        "Fifth Third",
+        "KeyCorp",
+        "KeyBank",
+        "Regions Financial",
+        "M&T Bank",
+        "Huntington Bancshares",
+        "Zions",
+        "Western Alliance",
+        "Flagstar",
+        "New York Community",
+        "East West Bank",
+        "Pinnacle Financial",
+        "Popular Inc",
+        "HSBC",
+        "Barclays",
+        "UBS",
+        "Credit Suisse",
+        "Deutsche Bank",
+        "Commerzbank",
+        "ING",
+        "Santander",
+        "BBVA",
+        "Lloyds",
+        "NatWest",
+        "BNP Paribas",
+        "Credit Agricole",
+        "Crédit Agricole",
+        "Societe Generale",
+        "Société Générale",
+        "BPCE",
+        "Standard Chartered",
+        "UniCredit",
+        "Intesa Sanpaolo",
+        "Mitsubishi UFJ",
+        "MUFG",
+        "Sumitomo Mitsui",
+        "Mizuho",
+        "Royal Bank of Canada",
+        "Toronto-Dominion",
+        "TD Bank",
+        "Bank of Montreal",
+        "Scotiabank",
+        "ICBC",
+        "Industrial and Commercial Bank of China",
+        "Bank of China",
+        "China Construction Bank",
+        "Agricultural Bank of China",
+        "Bank of Communications",
+        "BlackRock",
+        "Blackstone",
+        "KKR",
+        "Apollo Global",
+        "Ares Management",
+        "Vanguard",
+        "Fidelity Investments",
+        "PIMCO",
+        "Silicon Valley Bank",
+        "Signature Bank",
+        "First Republic",
+        "FDIC",
+        "bank run",
+        "bank failure",
+        "failed bank",
+        "bank collapse"
+      ],
+      "match_all": [
+        [
+          "bank",
+          "banks",
+          "banking",
+          "lender",
+          "lenders",
+          "credit union",
+          "asset manager",
+          "fund manager",
+          "money manager",
+          "hedge fund",
+          "private credit",
+          "brokerage",
+          "broker-dealer",
+          "custodian",
+          "payments firm",
+          "neobank",
+          "trust company"
+        ],
+        [
+          "failure",
+          "failed",
+          "fails",
+          "collapse",
+          "collapsed",
+          "collapses",
+          "bank run",
+          "run on",
+          "insolvent",
+          "insolvency",
+          "receivership",
+          "seized",
+          "shut down",
+          "shuts",
+          "closed by",
+          "bailout",
+          "bailed out",
+          "rescue",
+          "rescued",
+          "emergency",
+          "liquidity",
+          "deposit outflows",
+          "deposits fled",
+          "withdrawals",
+          "downgrade",
+          "downgraded",
+          "writedown",
+          "write-down",
+          "losses",
+          "default",
+          "defaults",
+          "fraud",
+          "breach",
+          "breached",
+          "hacked",
+          "hackers",
+          "cyberattack",
+          "cyber attack",
+          "data breach",
+          "ransomware",
+          "outage",
+          "consent order",
+          "enforcement action",
+          "cease and desist",
+          "fined",
+          "penalty",
+          "sanctioned",
+          "stress test",
+          "capital shortfall",
+          "capital raise",
+          "unrealized losses",
+          "commercial real estate",
+          "bad loans",
+          "nonperforming",
+          "non-performing",
+          "short seller",
+          "probe",
+          "investigation",
+          "charged",
+          "money laundering",
+          "AML",
+          "merger",
+          "acquire",
+          "acquisition",
+          "earnings",
+          "profit",
+          "layoffs",
+          "job cuts",
+          "redemptions",
+          "gated",
+          "gates"
+        ]
+      ],
+      "exclude_terms": [
+        "food bank",
+        "food banks",
+        "blood bank",
+        "river bank",
+        "riverbank",
+        "West Bank",
+        "piggy bank",
+        "seed bank",
+        "memory bank",
+        "power bank",
+        "sperm bank",
+        "bank holiday weekend",
+        "World Bank"
+      ],
+      "keywords": [],
+      "borrow_themes": [
+        "cyber",
+        "deals",
+        "commodities",
+        "ai"
+      ],
+      "groups": [
+        {
+          "name": "US G-SIBs",
+          "symbols": {
+            "JPM": "JPMorgan Chase",
+            "BAC": "Bank of America",
+            "C": "Citigroup",
+            "WFC": "Wells Fargo",
+            "GS": "Goldman Sachs",
+            "MS": "Morgan Stanley",
+            "BNY": "BNY (Bank of New York Mellon)",
+            "STT": "State Street"
+          }
+        },
+        {
+          "name": "US large & regional banks",
+          "symbols": {
+            "USB": "U.S. Bancorp",
+            "PNC": "PNC Financial",
+            "TFC": "Truist Financial",
+            "COF": "Capital One",
+            "SCHW": "Charles Schwab",
+            "CFG": "Citizens Financial",
+            "FITB": "Fifth Third",
+            "KEY": "KeyCorp",
+            "RF": "Regions Financial",
+            "MTB": "M&T Bank",
+            "HBAN": "Huntington Bancshares",
+            "ZION": "Zions",
+            "WAL": "Western Alliance",
+            "FLG": "Flagstar Bank",
+            "EWBC": "East West Bancorp",
+            "PNFP": "Pinnacle Financial",
+            "BPOP": "Popular"
+          }
+        },
+        {
+          "name": "Europe, UK & Switzerland",
+          "symbols": {
+            "HSBC": "HSBC",
+            "BCS": "Barclays",
+            "UBS": "UBS Group",
+            "DB": "Deutsche Bank",
+            "ING": "ING Groep",
+            "SAN": "Banco Santander",
+            "BBVA": "BBVA",
+            "LYG": "Lloyds Banking Group",
+            "NWG": "NatWest Group",
+            "BNP.PA": "BNP Paribas",
+            "ACA.PA": "Credit Agricole",
+            "GLE.PA": "Societe Generale",
+            "STAN.L": "Standard Chartered"
+          }
+        },
+        {
+          "name": "Asia & Canada",
+          "symbols": {
+            "MUFG": "Mitsubishi UFJ",
+            "SMFG": "Sumitomo Mitsui",
+            "MFG": "Mizuho",
+            "RY": "Royal Bank of Canada",
+            "TD": "Toronto-Dominion",
+            "BMO": "Bank of Montreal",
+            "BNS": "Bank of Nova Scotia",
+            "1398.HK": "ICBC",
+            "3988.HK": "Bank of China",
+            "0939.HK": "China Construction Bank",
+            "1288.HK": "Agricultural Bank of China",
+            "3328.HK": "Bank of Communications"
+          }
+        },
+        {
+          "name": "Asset managers & private credit",
+          "symbols": {
+            "BLK": "BlackRock",
+            "BX": "Blackstone",
+            "KKR": "KKR",
+            "APO": "Apollo Global",
+            "ARES": "Ares Management"
+          }
+        },
+        {
+          "name": "Bank ETFs",
+          "symbols": {
+            "KRE": "Regional Banking ETF",
+            "KBE": "Bank ETF",
+            "XLF": "Financials ETF",
+            "EUFN": "Europe Financials ETF"
+          }
+        }
+      ],
+      "news_queries": [
+        "bank failure OR \"bank collapse\" OR \"closed by regulators\" OR receivership FDIC",
+        "\"bank run\" OR \"deposit outflows\" OR \"deposit flight\" OR \"liquidity crisis\" bank",
+        "bank \"data breach\" OR hacked OR cyberattack OR outage customers",
+        "bank \"consent order\" OR \"enforcement action\" OR fined OR \"cease and desist\" OCC OR Fed OR FDIC",
+        "regional bank losses OR \"commercial real estate\" OR \"bad loans\" OR downgrade",
+        "bank rescue OR bailout OR \"emergency funding\" OR \"capital raise\" Europe OR Asia OR China",
+        "\"private credit\" OR \"hedge fund\" OR \"asset manager\" collapse OR losses OR redemptions OR gated",
+        "ECB OR \"Bank of England\" OR FINMA OR \"European Banking Authority\" bank supervision warning OR fine",
+        "bank merger OR acquisition OR \"to acquire\" regional bank deal"
+      ]
+    }
+  ],
+  "source_tiers": {
+    "1": [
+      "Reuters",
+      "Bloomberg",
+      "The Wall Street Journal",
+      "WSJ",
+      "Financial Times",
+      "Associated Press",
+      "AP News",
+      "Barron's"
+    ],
+    "2": [
+      "CNBC",
+      "MarketWatch",
+      "Yahoo Finance",
+      "Investing.com",
+      "Kitco",
+      "Mining.com",
+      "MINING.COM",
+      "Fortune",
+      "Forbes",
+      "TechCrunch",
+      "The Verge",
+      "The Information",
+      "Axios",
+      "Business Insider",
+      "Nikkei Asia",
+      "S&P Global",
+      "Argus Media",
+      "Fastmarkets",
+      "Electrek"
+    ]
+  },
+  "source_blocklist": [
+    "LinkedIn",
+    "Substack",
+    "Medium",
+    "Reddit",
+    "YouTube",
+    "Facebook",
+    "X.com",
+    "TradingView",
+    "Seeking Alpha",
+    "Motley Fool",
+    "Benzinga",
+    "MSN",
+    "AOL"
+  ],
+  "big_move_keywords": {
+    "record": 3,
+    "all-time high": 4,
+    "surge": 2,
+    "soar": 2,
+    "plunge": 3,
+    "crash": 3,
+    "tumble": 2,
+    "slump": 2,
+    "rally": 1,
+    "acquire": 3,
+    "acquisition": 3,
+    "merger": 3,
+    "buyout": 3,
+    "deal": 1,
+    "takeover": 3,
+    "approval": 2,
+    "approved": 2,
+    "permit": 2,
+    "launch": 2,
+    "launches": 2,
+    "expands": 2,
+    "expansion": 1,
+    "first": 1,
+    "tariff": 2,
+    "sanction": 2,
+    "ban": 2,
+    "export control": 3,
+    "opec": 2,
+    "cut": 1,
+    "strike": 2,
+    "shortage": 2,
+    "deficit": 1,
+    "recall": 3,
+    "investigation": 2,
+    "nhtsa": 3,
+    "lawsuit": 2,
+    "earnings": 1,
+    "guidance": 2,
+    "beats": 1,
+    "misses": 1,
+    "ipo": 3,
+    "funding": 2,
+    "raises": 1,
+    "billion": 2,
+    "robotaxi": 1,
+    "driverless": 1,
+    "fed": 1,
+    "rate cut": 2,
+    "partnership": 2,
+    "partners with": 2,
+    "token launch": 2,
+    "airdrop": 1,
+    "mainnet": 2
+  },
+  "crypto_gaming_snapshot": {
+    "BTC-USD": "Bitcoin",
+    "ETH-USD": "Ethereum",
+    "SOL-USD": "Solana",
+    "IMX10603-USD": "Immutable (IMX)",
+    "RON14101-USD": "Ronin (RON)",
+    "AXS-USD": "Axie Infinity (AXS)",
+    "GALA-USD": "Gala (GALA)",
+    "SAND-USD": "The Sandbox (SAND)",
+    "MANA-USD": "Decentraland (MANA)",
+    "APE18876-USD": "ApeCoin (APE)",
+    "BEAM28298-USD": "Beam (BEAM)",
+    "ILV-USD": "Illuvium (ILV)",
+    "ENJ-USD": "Enjin (ENJ)",
+    "PRIME23711-USD": "Echelon Prime (PRIME)",
+    "MAGIC14783-USD": "Treasure (MAGIC)",
+    "YGG-USD": "Yield Guild Games (YGG)",
+    "WEMIX-USD": "WEMIX",
+    "FLOW-USD": "Flow (FLOW)",
+    "POL28321-USD": "Polygon (POL)",
+    "PIXEL29335-USD": "Pixels (PIXEL)",
+    "BIGTIME-USD": "Big Time (BIGTIME)",
+    "XAI28933-USD": "Xai (XAI)",
+    "SUPER8290-USD": "SuperVerse (SUPER)",
+    "UOS-USD": "Ultra (UOS)",
+    "GODS-USD": "Gods Unchained (GODS)",
+    "ALICE-USD": "My Neighbor Alice (ALICE)",
+    "PYR-USD": "Vulcan Forged (PYR)",
+    "SLP-USD": "Smooth Love Potion (SLP)",
+    "GMT18069-USD": "STEPN (GMT)",
+    "WAXP-USD": "WAX (WAXP)",
+    "GHST-USD": "Aavegotchi (GHST)",
+    "TLM-USD": "Alien Worlds (TLM)",
+    "NOT-USD": "Notcoin (NOT)",
+    "CATI-USD": "Catizen (CATI)",
+    "HMSTR-USD": "Hamster Kombat (HMSTR)",
+    "SHRAP28363-USD": "Shrapnel (SHRAP)",
+    "MAVIA-USD": "Heroes of Mavia (MAVIA)",
+    "PORTAL29555-USD": "Portal (PORTAL)",
+    "GUN-USD": "GUNZ (GUN)",
+    "SOPH32087-USD": "Sophon (SOPH)",
+    "NAKA-USD": "Nakamoto Games (NAKA)",
+    "MBOX-USD": "MOBOX (MBOX)",
+    "AURY-USD": "Aurory (AURY)",
+    "ATLAS-USD": "Star Atlas (ATLAS)",
+    "SPS-USD": "Splinterlands (SPS)",
+    "JEWEL-USD": "DeFi Kingdoms (JEWEL)",
+    "OAS-USD": "Oasys (OAS)",
+    "PENGU34466-USD": "Pudgy Penguins (PENGU)",
+    "VOXEL-USD": "Voxies (VOXEL)",
+    "RBLX": "Roblox",
+    "COIN": "Coinbase",
+    "GME": "GameStop",
+    "SONY": "Sony"
+  },
+  "take_two_snapshot": {
+    "TTWO": "Take-Two",
+    "SONY": "Sony",
+    "MSFT": "Microsoft",
+    "NTDOY": "Nintendo",
+    "EA": "Electronic Arts",
+    "^GSPC": "S&P 500"
+  },
+  "frontier_snapshot": {
+    "AUR": "Aurora",
+    "KDK": "Kodiak",
+    "TMC": "The Metals Company",
+    "OMEX": "Odyssey Marine",
+    "RKLB": "Rocket Lab",
+    "OKLO": "Oklo",
+    "IONQ": "IonQ",
+    "RXRX": "Recursion",
+    "ARKK": "ARK Innovation ETF",
+    "^IXIC": "Nasdaq"
+  },
+  "rumor_share": 0.01,
+  "_rumor_note": "Fluff (hype like 'could soar', 'next Nvidia', 'stocks to buy') is dropped. Rumours from individuals (leaks, X posts, tipsters, unnamed insiders outside established outlets) are marked unverified, ranked low and capped at rumor_share of each list (0.01 = 1%).",
+  "magnets_snapshot": {
+    "MP": "MP Materials",
+    "USAR": "USA Rare Earth",
+    "LYC.AX": "Lynas",
+    "NEO.TO": "Neo Performance",
+    "UUUU": "Energy Fuels",
+    "300748.SZ": "JL Mag",
+    "AMSC": "American Superconductor",
+    "REMX": "Rare-earth ETF"
+  },
+  "cyber_snapshot": {
+    "CRWD": "CrowdStrike",
+    "PANW": "Palo Alto",
+    "ZS": "Zscaler",
+    "NET": "Cloudflare",
+    "FTNT": "Fortinet",
+    "BAH": "Booz Allen",
+    "CIBR": "Cyber ETF",
+    "^IXIC": "Nasdaq"
+  },
+  "quantum_snapshot": {
+    "IONQ": "IonQ",
+    "RGTI": "Rigetti",
+    "QBTS": "D-Wave",
+    "INFQ": "Infleqtion",
+    "ARQQ": "Arqit",
+    "LAES": "SEALSQ",
+    "QTUM": "Quantum ETF",
+    "^IXIC": "Nasdaq"
+  },
+  "banks_snapshot": {
+    "JPM": "JPMorgan",
+    "BAC": "Bank of America",
+    "C": "Citigroup",
+    "WFC": "Wells Fargo",
+    "KRE": "Regional banks ETF",
+    "HSBC": "HSBC",
+    "UBS": "UBS",
+    "DB": "Deutsche Bank",
+    "XLF": "Financials ETF"
+  },
+  "_crypto_watch_note": "Major coins for the app's Invest > Crypto screen; every token in the crypto_gaming theme is added automatically (tagged gaming).",
+  "crypto_watch": {
+    "BTC-USD": "Bitcoin",
+    "ETH-USD": "Ethereum",
+    "SOL-USD": "Solana",
+    "XRP-USD": "XRP",
+    "BNB-USD": "BNB",
+    "ADA-USD": "Cardano",
+    "DOGE-USD": "Dogecoin",
+    "AVAX-USD": "Avalanche",
+    "LINK-USD": "Chainlink",
+    "DOT-USD": "Polkadot",
+    "TRX-USD": "TRON",
+    "TON11419-USD": "Toncoin",
+    "SUI20947-USD": "Sui",
+    "LTC-USD": "Litecoin",
+    "HBAR-USD": "Hedera",
+    "NEAR-USD": "NEAR Protocol",
+    "XLM-USD": "Stellar",
+    "BCH-USD": "Bitcoin Cash",
+    "UNI7083-USD": "Uniswap",
+    "ATOM-USD": "Cosmos",
+    "HYPE32196-USD": "Hyperliquid"
+  },
+  "app_site": {
+    "enabled": false,
+    "repo": "teapoop0001/market-pulse"
+  }
+}

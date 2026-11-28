@@ -1,0 +1,191 @@
+"""Data feed for the Market Pulse app (app/ folder): one JSON file with everything the app shows.
+
+Written after every collect run (every 30 minutes) and after every report, to app/data/feed.json:
+  live      top stories right now (balanced across sections) + the newest 150 stories of the last 24 hours
+  sections  for each report section: latest brief per period (Markdown), live quotes, top stories of the last 3 days,
+            and the 90-day partnerships / mergers / contracts / funding tracker
+The app is a static page, so any web host can serve the app folder; publishing it is a separate step.
+"""
+import datetime as dt
+import json
+import re
+
+from . import REPORTS, ROOT, db, docs
+from .analysis import rank_stories
+from .sources import Matcher, fetch_live_quotes
+from .util import iso, log, utcnow
+
+APP_DATA = ROOT / "app" / "data"
+SUBTITLES = {
+    "main": "Commodities first, metals & mining, AI, self-driving and autonomy",
+    "cyber": "Breaches and hacks, threat actors, zero-days, government security testing",
+    "quantum": "Quantum computing advances, post-quantum security, quantum & energy",
+    "magnets": "Permanent-magnet supply chain, rare earths, growth watchlist",
+    "frontier": "AI-driven frontier tech with 2027-2030 milestones",
+    "crypto_gaming": "Gaming companies x crypto projects",
+    "take_two": "Take-Two Interactive and GTA VI",
+    "banks": "Bank failures, runs, rescues, breaches and enforcement ($5B+ banks and money managers)",
+}
+
+
+def _section_of(cfg: dict) -> dict:
+    return {t["id"]: t.get("section", "main") for t in cfg["themes"]}
+
+
+def _story(s: dict, sec_of: dict) -> dict:
+    pub = s.get("published")
+    summ = (s.get("summary") or "") if s.get("origin") == "niche" else ""
+    return {"t": s["title"], "u": s.get("link") or s.get("url") or "", "s": s.get("source", ""),
+            "sec": sec_of.get(s.get("theme"), "main"), "p": iso(pub) if pub else None, "n": s.get("coverage", 1),
+            "niche": s.get("origin") == "niche", "rumor": bool(s.get("rumor")), "tk": (s.get("tickers") or [])[:4],
+            "sum": summ[:240]}
+
+
+def _latest_briefs(section: str) -> dict:
+    """Newest saved brief (reports/<date>-<slug>-<period>.md) for each of the section's periods."""
+    out = {}
+    slug = "" if section == "main" else section.replace("_", "-") + "-"
+    for period in docs.SECTIONS[section]["periods"]:
+        files = sorted(REPORTS.glob(f"????-??-??-{slug}{period}.md"), reverse=True)
+        if not files:
+            continue
+        md = files[0].read_text(encoding="utf-8", errors="replace")
+        md = re.sub(r"\A#[^\n]*Market Pulse[^\n]*\n+", "", md)   # drop the file's own title line; the app shows its own
+        out[period] = {"title": docs.SECTIONS[section]["label"] + (" " if section != "main" else "") + period.title(),
+                       "date": files[0].name[:10], "md": md}
+    return out
+
+
+SHARDS = 40
+
+
+class _Skip(Exception):
+    pass
+
+
+def shard_of(key: str) -> int:
+    """Same small hash as the app (app.js shardOf): sum of character codes times position, mod SHARDS."""
+    h = 0
+    for i, ch in enumerate(key):
+        h = (h + (i + 1) * ord(ch)) % 100003
+    return h % SHARDS
+
+
+def write_search(con, generated: str, stocks: list[dict], coins: list[dict]) -> None:
+    """Search for the phone in two steps: data/search-index.json (symbol, name, rating, score: small, loaded when the
+    search box is used) and data/s/<0-39>.json (full report cards, loaded only for the result someone opens)."""
+    plans: dict = {}
+    for p in con.execute("SELECT ticker, plan, target, status, source_url FROM plans WHERE status NOT IN ('achieved','cancelled') "
+                         "ORDER BY updated DESC"):
+        if len(plans.setdefault(p["ticker"], [])) < 6:
+            plans[p["ticker"]].append({"plan": p["plan"], "target": p["target"], "status": p["status"], "url": p["source_url"]})
+    shards = [dict() for _ in range(SHARDS)]
+    idx_s, idx_c = [], []
+    for r in stocks:
+        key = "s:" + r["t"]
+        if r["t"] in plans:
+            r["plans"] = plans[r["t"]]
+        shards[shard_of(key)][key] = r
+        idx_s.append([r["t"], r["name"], r["verdict"]["label"], 1 if r["verdict"]["strong"] else 0, round(r["score"]),
+                      1 if r["secs"] else 0])
+    for r in coins:
+        key = "c:" + r["t"]
+        shards[shard_of(key)][key] = r
+        idx_c.append([r["t"], r["tk"], r["name"], r["verdict"]["label"], 1 if r["verdict"]["strong"] else 0, round(r["score"]),
+                      r.get("rank") or 0])
+    dump = lambda obj: json.dumps(obj, ensure_ascii=False, separators=(",", ":"), default=str)
+    (APP_DATA / "s").mkdir(parents=True, exist_ok=True)
+    for i, sh in enumerate(shards):
+        (APP_DATA / "s" / f"{i}.json").write_text(dump(sh), encoding="utf-8")
+    (APP_DATA / "search-index.json").write_text(dump({"generated": generated, "shards": SHARDS, "stocks": idx_s, "coins": idx_c}),
+                                                encoding="utf-8")
+    old = APP_DATA / "search.json"
+    if old.exists():
+        old.unlink()
+    log(f"app feed: search index {len(idx_s)} stocks, {len(idx_c)} coins")
+
+
+def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> None:
+    """carry = the last published feed (cloud runs): briefs, quotes and the Invest screen are taken from it when this
+    machine has none of its own. invest=False skips the heavy Invest screen and search files and carries them over."""
+    carry = carry or {}
+    prev = {s["id"]: s for s in carry.get("sections", [])}
+    from . import tracker   # imported here: tracker imports render, which the collect path doesn't otherwise need
+    t0 = utcnow()
+    sec_of = _section_of(cfg)
+    since_iso = iso(utcnow() - dt.timedelta(hours=24))
+    ranked = rank_stories(db.articles_since(con, since_iso), cfg, 1.0)
+    ranked = [s for s in ranked if sec_of.get(s.get("theme")) != "deals_wire"]
+    stream = sorted(ranked, key=lambda s: s["published"] or utcnow(), reverse=True)
+    top, per = [], {}
+    for s in ranked:                                     # balanced: at most 5 per section
+        sec = sec_of.get(s["theme"], "main")
+        if per.get(sec, 0) < 5:
+            top.append(s)
+            per[sec] = per.get(sec, 0) + 1
+        if len(top) >= 30:
+            break
+
+    sections = []
+    for sec, meta in docs.SECTIONS.items():
+        scfg = docs.section_cfg(cfg, sec)
+        if not scfg["themes"]:
+            continue
+        matcher = Matcher(scfg)
+        start = iso(utcnow() - dt.timedelta(days=3))
+        items = []
+        for t in scfg["themes"]:
+            items += [dict(a) for a in db.articles_since(con, start, t["id"])]
+        stories = rank_stories(items, cfg, 3.0)[:20]
+        try:
+            deals_ctx, _ = tracker.build(con, scfg, matcher, sec, per_type=40) if sec != "take_two" else ([], "")
+        except Exception as e:  # noqa: BLE001
+            log(f"app feed: tracker failed for {sec}: {e}")
+            deals_ctx = []
+        try:
+            quotes = [{"symbol": q["symbol"], "name": q["name"], "last": q["last"],
+                       "chg": None if q["chg_day"] is None else round(q["chg_day"] * 100, 2)}
+                      for q in docs.snapshot_quotes(cfg, sec)]
+        except Exception as e:  # noqa: BLE001
+            log(f"app feed: quotes failed for {sec}: {e}")
+            quotes = []
+        p = prev.get(sec, {})
+        if not any(q["last"] is not None for q in quotes) and p.get("quotes"):
+            quotes = p["quotes"]
+        briefs = {**p.get("briefs", {}), **_latest_briefs(sec)}
+        entry = {"id": sec, "label": meta["label"] or "Markets", "subtitle": SUBTITLES.get(sec, ""),
+                 "periods": list(meta["periods"]), "briefs": briefs, "quotes": quotes,
+                 "stories": [_story(s, sec_of) for s in stories], "deals": deals_ctx}
+        if sec == "banks":
+            try:
+                from . import bankmoney
+                entry["money"] = bankmoney.get()
+            except Exception as e:  # noqa: BLE001
+                log(f"app feed: bank money tracker failed: {e}")
+                if p.get("money"):
+                    entry["money"] = p["money"]
+        sections.append(entry)
+
+    feed = {"generated": iso(utcnow()), "version": 1,
+            "live": {"top": [_story(s, sec_of) for s in top], "stream": [_story(s, sec_of) for s in stream[:150]]},
+            "sections": sections}
+    if not invest and carry.get("invest"):
+        feed["invest"] = carry["invest"]
+    try:
+        if not invest:
+            raise _Skip
+        from . import invest as inv
+        feed["invest"] = inv.build(con, cfg, sections)
+        coins = inv.build_crypto(con, cfg)
+        feed["invest"]["crypto"] = [c for c in coins if c.get("tracked") or (c.get("mcap") or 0) >= 250e6][:150]
+        write_search(con, feed["generated"], feed["invest"].pop("search_stocks"), coins)
+    except _Skip:
+        pass
+    except Exception as e:  # noqa: BLE001
+        log(f"app feed: invest screen failed: {e}")
+    APP_DATA.mkdir(parents=True, exist_ok=True)
+    tmp = APP_DATA / "feed.json.tmp"
+    tmp.write_text(json.dumps(feed, ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
+    tmp.replace(APP_DATA / "feed.json")
+    log(f"app feed: {len(feed['live']['stream'])} live stories, {len(sections)} sections "
+        f"({(utcnow() - t0).total_seconds():.0f}s)")

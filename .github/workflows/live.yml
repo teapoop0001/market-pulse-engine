@@ -1,0 +1,74 @@
+name: Live updates
+# Keeps the public Market Pulse app fresh every 30 minutes, day and night, even when the home PC is off.
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: live
+  cancel-in-progress: false
+permissions:
+  contents: write
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Restore archive
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/pulse.db
+            data/bankmoney.json
+            data/13f
+          key: archive-${{ github.run_id }}
+          restore-keys: archive-
+      - name: Seed archive on first run
+        run: |
+          mkdir -p data
+          [ -f data/pulse.db ] || gunzip -c seed/pulse.db.gz > data/pulse.db
+          cp -n seed/data/*.json data/ || true
+      - name: Check out the site
+        env:
+          SITE_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh && printf '%s\n' "$SITE_KEY" > ~/.ssh/site && chmod 600 ~/.ssh/site
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/site" git clone -q --depth 1 git@github.com:teapoop0001/market-pulse.git site
+      - name: Collect news and build the feed
+        id: build
+        run: |
+          set +e
+          python market_pulse.py cloud site
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Publish
+        if: steps.build.outputs.code == '0'
+        run: |
+          cd site
+          git checkout -q --orphan fresh
+          git add -A
+          git -c user.name="Market Pulse" -c user.email="actions@users.noreply.github.com" commit -q -m "Market Pulse update $(date -u +'%Y-%m-%d %H:%M') UTC (cloud)"
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/site" git push -q -f origin fresh:main
+      - name: Save archive
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/pulse.db
+            data/bankmoney.json
+            data/13f
+          key: archive-${{ github.run_id }}
+      - name: Keep the schedule alive
+        # GitHub pauses schedules in repos with no commits for 60 days: touch a file once a month
+        if: github.event_name == 'schedule'
+        run: |
+          f=.github/keepalive; m=$(date -u +%Y-%m)
+          if [ "$(cat $f 2>/dev/null)" != "$m" ]; then
+            echo "$m" > $f && git add $f
+            git -c user.name="Market Pulse" -c user.email="actions@users.noreply.github.com" commit -q -m "keepalive $m"
+            git push -q || true
+          fi

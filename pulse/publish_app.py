@@ -1,0 +1,66 @@
+"""Publishes the Market Pulse app (app/ + its data files) to GitHub Pages so phones can open it anywhere.
+
+Config (config.json):  "app_site": {"enabled": true, "repo": "teapoop0001/market-pulse"}
+Site: https://<owner>.github.io/<repo>/   (public: the app and news data only, nothing personal)
+
+Called after every app-feed build (every collect run, ~30 minutes) and throttled to one push per 20 minutes. Each push
+is a single fresh commit force-pushed over the last one, so the repo never piles up hundreds of old data snapshots.
+Git uses the GitHub CLI's stored login (gh auth setup-git).
+"""
+import datetime as dt
+import shutil
+import subprocess
+import time
+
+from . import DATA, ROOT, db
+from .util import log
+
+SITE = DATA / "app-site"
+APP = ROOT / "app"
+FILES = ["index.html", "app.css", "app.js", "sw.js", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png",
+         "icon-512.png", "data/feed.json", "data/search-index.json"]
+MIN_INTERVAL = 20 * 60
+
+
+def _git(*args, cwd=SITE, timeout=180):
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    if r.returncode:
+        raise RuntimeError(f"git {args[0]} failed: {(r.stderr or r.stdout).strip()[:300]}")
+    return r.stdout
+
+
+def publish(cfg: dict, con, force: bool = False) -> bool:
+    site = cfg.get("app_site") or {}
+    if not site.get("enabled") or not site.get("repo"):
+        return False
+    last = db.get_state(con, "app_published_at") or 0
+    if not force and time.time() - last < MIN_INTERVAL:
+        return False
+    try:
+        if SITE.exists():
+            shutil.rmtree(SITE / ".git", ignore_errors=True)
+        (SITE / "data").mkdir(parents=True, exist_ok=True)
+        for f in FILES:
+            src = APP / f
+            if src.exists():
+                shutil.copyfile(src, SITE / f)
+        if (APP / "data" / "s").exists():                # search detail shards; overwrite in place (Drive can lock folders)
+            shutil.copytree(APP / "data" / "s", SITE / "data" / "s", dirs_exist_ok=True)
+        (SITE / "data" / "search.json").unlink(missing_ok=True)
+        (SITE / ".nojekyll").write_text("", encoding="utf-8")
+        owner, name = site["repo"].split("/", 1)
+        (SITE / "README.md").write_text(
+            f"# Market Pulse\n\nLive market, cybersecurity, quantum, banking and deals news, refreshed about every 30 minutes.\n\n"
+            f"Open: https://{owner}.github.io/{name}/  (on iPhone: Safari > Share > Add to Home Screen)\n\n"
+            "A research tool, not investment advice.\n", encoding="utf-8")
+        _git("init", "-q", "-b", "main")
+        _git("add", "-A")
+        _git("-c", f"user.name={owner}", "-c", f"user.email={owner}@users.noreply.github.com",
+             "commit", "-q", "-m", f"Market Pulse update {dt.datetime.now():%Y-%m-%d %H:%M}")
+        _git("push", "-q", "-f", f"https://github.com/{site['repo']}.git", "main")
+        db.set_state(con, "app_published_at", time.time())
+        log(f"app site: published to https://{owner}.github.io/{name}/")
+        return True
+    except Exception as e:  # noqa: BLE001  (publishing must never break a collect or report run)
+        log(f"app site: publish failed: {e}")
+        return False

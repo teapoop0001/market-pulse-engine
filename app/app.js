@@ -1,0 +1,798 @@
+/* Market Pulse app: reads data/feed.json (written by market_pulse.py every 30 minutes) and shows four views:
+   Live (top + newest stories), Sections (each report's latest brief, stories and deals), Deals (partnerships, mergers,
+   contracts, funding across all sections) and Markets (live quotes). Refreshes itself every 5 minutes. */
+(function () {
+  "use strict";
+  var FEED_URL = "data/feed.json";
+  var REFRESH_MS = 5 * 60 * 1000;
+  var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
+                     funding: "Funding & listings", other: "Other deals" };
+  var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
+  var S = { feed: null, error: null, loading: false, view: "live", sec: null, period: null, liveSec: "all",
+            dealType: "all", dealSec: "all", subTab: {}, liveShown: 40, openTypes: {}, investList: "ideas" };
+  var app = document.getElementById("app");
+
+  // ---------- helpers
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function ago(iso) {
+    if (!iso) return "";
+    var m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (m < 1) return "just now"; if (m < 60) return m + " min ago";
+    var h = Math.round(m / 60); if (h < 24) return h + " h ago";
+    var d = Math.round(h / 24); return d < 30 ? d + " d ago" : new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" });
+  }
+  function clock(iso) { return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  function secById(id) { return (S.feed && S.feed.sections.filter(function (s) { return s.id === id; })[0]) || null; }
+  function secLabel(id) { var s = secById(id); return s ? s.label : (id === "main" ? "Markets" : id); }
+  function secTag(id) { return '<span class="sec-tag"><span class="dot" style="--sec:var(--sec-' + esc(id) + ')"></span>' + esc(secLabel(id)) + "</span>"; }
+  function pct(v) {
+    if (v == null) return '<span class="flat">–</span>';
+    var cls = v > 0 ? "up" : v < 0 ? "down" : "flat", arrow = v > 0 ? "▲" : v < 0 ? "▼" : "";
+    return '<span class="' + cls + '">' + arrow + " " + Math.abs(v).toFixed(2) + "%</span>";
+  }
+  function price(v) {
+    if (v == null) return "–";
+    var a = Math.abs(v);
+    if (a === 0) return "0";
+    if (a >= 1000) return v.toLocaleString(undefined, { maximumFractionDigits: 0 });
+    if (a >= 1) return v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    var dec = Math.min(14, Math.max(2, 3 - Math.floor(Math.log10(a))));   // 4 significant digits under $1
+    return v.toFixed(dec).replace(/(\.\d*?[1-9])0+$/, "$1");
+  }
+
+  // ---------- brief markdown (headings, lists, tables, bold, links, status tags)
+  function inline(s) {
+    s = esc(s);
+    s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    s = s.replace(/\[(confirmed[^\]]*|reported[^\]]*|claimed[^\]]*)\]/gi, function (m, t) {
+      var k = /^confirmed/i.test(t) ? "confirmed" : /^claimed/i.test(t) ? "claimed" : "reported";
+      return '<span class="st ' + k + '">' + t + "</span>"; });
+    s = s.replace(/^(Speculation|Claimed|Unverified|Unconfirmed):/, '<span class="lab">$1:</span>');
+    return s;
+  }
+  function md(text) {
+    var out = [], list = null, table = [];
+    function closeList() { if (list) { out.push("</" + list + ">"); list = null; } }
+    function flushTable() {
+      var rows = table.filter(function (r) { return !/^\|?[\s:|-]+\|?$/.test(r); });
+      if (rows.length) {
+        var cells = rows.map(function (r) { return r.trim().replace(/^\||\|$/g, "").split("|").map(function (c) { return inline(c.trim()); }); });
+        out.push('<div class="tbl"><table><tr>' + cells[0].map(function (c) { return "<th>" + c + "</th>"; }).join("") + "</tr>" +
+          cells.slice(1).map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</table></div>");
+      }
+      table = [];
+    }
+    String(text || "").split(/\r?\n/).forEach(function (line) {
+      var t = line.trim(), m;
+      if (/^\|/.test(t)) { closeList(); table.push(t); return; }
+      if (table.length) flushTable();
+      if ((m = t.match(/^(#{1,4})\s+(.*)/))) {
+        closeList();
+        if (m[1].length === 1) return;                       // the brief's own title; the view has one
+        out.push(m[1].length === 2 ? "<h3>" + inline(m[2]) + "</h3>" : "<h4>" + inline(m[2]) + "</h4>"); return;
+      }
+      if ((m = t.match(/^[-*]\s+(.*)/)) || (m = t.match(/^\d+[.)]\s+(.*)/))) {
+        var kind = /^\d/.test(t) ? "ol" : "ul";
+        if (list !== kind) { closeList(); out.push("<" + kind + ">"); list = kind; }
+        out.push("<li>" + inline(m[1]) + "</li>"); return;
+      }
+      closeList();
+      if (t) out.push("<p>" + inline(t) + "</p>");
+    });
+    if (table.length) flushTable();
+    closeList();
+    return out.join("");
+  }
+
+  // ---------- pieces
+  function storyLi(s, showSec) {
+    var meta = [];
+    if (showSec) meta.push(secTag(s.sec));
+    (s.tk || []).forEach(function (t) { meta.push('<span class="tk">' + esc(t) + "</span>"); });
+    meta.push("<span>" + esc(s.s) + "</span>");
+    if (s.p) meta.push("<span>" + ago(s.p) + "</span>");
+    if (s.n > 1) meta.push("<span>" + s.n + " outlets</span>");
+    if (s.niche) meta.push('<span class="badge niche">niche</span>');
+    if (s.rumor) meta.push('<span class="badge rumor">unverified</span>');
+    return '<li><a class="story-t" href="' + esc(s.u) + '" target="_blank" rel="noopener">' + esc(s.t) + "</a>" +
+      (s.sum ? '<div class="story-sum">' + esc(s.sum) + "</div>" : "") + '<div class="meta">' + meta.join("") + "</div></li>";
+  }
+  function dealLi(d, secId) {
+    var meta = [];
+    if (secId) meta.push(secTag(secId));
+    meta.push('<span class="badge ' + (d.kind === "talk" ? "talk" : "deal") + '">' + (d.kind === "talk" ? "TALK" : "DEAL") + "</span>");
+    meta.push('<span class="type">' + esc(TYPE_SHORT[d.type] || d.type) + "</span>");
+    (d.tickers || []).slice(0, 3).forEach(function (t) { meta.push('<span class="tk">' + esc(t) + "</span>"); });
+    meta.push("<span>" + esc(d.source) + "</span>");
+    if (d.date) meta.push("<span>" + esc(new Date(d.date + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric" })) + "</span>");
+    if (d.outlets > 1) meta.push("<span>" + d.outlets + " outlets</span>");
+    var title = d.link ? '<a class="story-t" href="' + esc(d.link) + '" target="_blank" rel="noopener">' + esc(d.title) + "</a>"
+                       : '<span class="story-t">' + esc(d.title) + "</span>";
+    return '<li class="deal-row">' + title + '<div class="meta">' + meta.join("") + "</div></li>";
+  }
+  function chip(key, label, pressed, extra, n) {
+    return '<button type="button" class="chip-btn" data-' + key + '="' + esc(extra) + '" aria-pressed="' + pressed + '">' + label +
+      (n != null ? ' <span class="n">' + n + "</span>" : "") + "</button>";
+  }
+
+  // ---------- category ring (3D carousel: drag / swipe to rotate, the front card pops out, the rest fade around the back;
+  // tap a side card to bring it forward, tap the front card to open that section). Cards come from the feed's
+  // sections, so a new Market Pulse section appears on the ring automatically.
+  var WHEEL_SHORT = { main: "Markets", crypto_gaming: "Crypto Gaming", take_two: "Take-Two", frontier: "Frontier",
+                      magnets: "Magnets", cyber: "Cyber", quantum: "Quantum", banks: "Banks" };
+  var CARD_W = 118;
+  var W = { angle: 0, vel: 0, raf: 0, spinning: false, drag: null };
+  function investCounts() {
+    var c = {}, v = S.feed && S.feed.invest;
+    (v && v.all || []).forEach(function (r) { (r.secs || [r.sec]).forEach(function (x) { c[x] = (c[x] || 0) + 1; }); });
+    if (v && v.crypto && v.crypto.length) c.crypto = v.crypto.length;
+    return c;
+  }
+  function ringMode() { return S.view === "invest" ? "invest" : "live"; }
+  function ringSel() { return ringMode() === "invest" ? (S.investSec || "all") : (S.liveSec || "all"); }
+  function wheelItems() {
+    var inv = ringMode() === "invest", counts = inv ? investCounts() : null;
+    var items = [{ id: "all", label: inv ? "All sections" : "All news", full: inv ? "All sections" : "All news" }];
+    (S.feed ? S.feed.sections : []).forEach(function (s) {
+      if (inv && !counts[s.id]) return;                 // only sections that have screened companies
+      items.push({ id: s.id, label: WHEEL_SHORT[s.id] || s.label.split(/[ :&-]+/).slice(0, 2).join(" "), full: s.label });
+    });
+    if (inv && counts.crypto) items.splice(1, 0, { id: "crypto", label: "Crypto", full: "Crypto" });   // crypto on its own
+    return items;
+  }
+  function ringAngleForSelection() {
+    var i = wheelItems().map(function (x) { return x.id; }).indexOf(ringSel());
+    return (i < 0 ? 0 : i) * seg();
+  }
+  function seg() { return 360 / wheelItems().length; }
+  function radius() { var n = wheelItems().length; return Math.round((CARD_W + 8) / (2 * Math.tan(Math.PI / n))); }
+  function wheelIndex() { var n = wheelItems().length; return ((Math.round(W.angle / seg()) % n) + n) % n; }
+  function wheelHtml(counts, unit, total) {
+    var items = wheelItems();
+    return '<div class="ring-wrap"><div class="ring-stage" id="ring-stage" role="listbox" aria-label="Sections. Drag sideways to rotate; tap the front card to open it.">' +
+      '<div class="ring3d" id="ring3d">' + items.map(function (it, i) {
+        var n = it.id === "all" ? total : (counts[it.id] || 0);
+        return '<div class="rcard" role="option" data-card="' + i + '" style="--sec:var(--sec-' + it.id + ')"><span class="band"></span>' +
+          '<span class="rl">' + esc(it.label) + '</span><span class="rc">' + n + " " + unit + "</span></div>";
+      }).join("") + "</div></div>" +
+      '<div class="ring-keys"><button type="button" class="icon-btn" data-step="-1" aria-label="Previous section">‹</button>' +
+      '<button type="button" class="icon-btn" data-step="1" aria-label="Next section">›</button></div></div>';
+  }
+  function wheelSet(a) {
+    W.angle = a;
+    var ring = document.getElementById("ring3d");
+    if (!ring) return;
+    var s = seg(), R = radius(), cards = ring.children;
+    ring.style.transform = "translateZ(" + (-R) + "px) rotateY(" + (-a) + "deg)";
+    for (var i = 0; i < cards.length; i++) {
+      var d = ((i * s - a) % 360 + 540) % 360 - 180;            // this card's angle from the front, -180..180
+      var near = Math.max(0, 1 - Math.abs(d) / s);              // 1 at the front, 0 one card away
+      var c = Math.cos(d * Math.PI / 180), depth = (c + 1) / 2;  // 1 front .. 0 back
+      cards[i].style.transform = "rotateY(" + (i * s) + "deg) translateZ(" + (R + 22 * near) + "px) scale(" + (0.82 + 0.24 * near).toFixed(3) + ")";
+      cards[i].style.opacity = (0.08 + 0.92 * Math.pow(depth, 2.2)).toFixed(3);
+      cards[i].classList.toggle("front", Math.abs(d) < s / 2);
+      cards[i].setAttribute("aria-selected", Math.abs(d) < s / 2 ? "true" : "false");
+    }
+  }
+  function wheelSettle() {
+    W.spinning = false;
+    var it = wheelItems()[wheelIndex()], id = it ? it.id : "all";
+    if (ringMode() === "invest") { S.investSec = id; S.investShown = 15; }
+    else { S.liveSec = id; S.liveShown = 40; }
+    render();
+  }
+  function wheelAnimateTo(target, ms) {
+    cancelAnimationFrame(W.raf);
+    var start = W.angle, t0 = performance.now();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) ms = 1;
+    W.spinning = true;
+    (function step(now) {
+      var p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+      wheelSet(start + (target - start) * e);
+      if (p < 1) W.raf = requestAnimationFrame(step); else wheelSettle();
+    })(t0);
+  }
+  function wheelGoTo(i) {                               // shortest way round to card i
+    var target = i * seg(), d = ((target - W.angle) % 360 + 540) % 360 - 180;
+    wheelAnimateTo(W.angle + d, 520);
+  }
+  function wheelCoast() {
+    W.spinning = true;
+    (function step() {
+      W.vel *= 0.94;
+      wheelSet(W.angle + W.vel);
+      if (Math.abs(W.vel) > 0.15) W.raf = requestAnimationFrame(step);
+      else wheelAnimateTo(Math.round(W.angle / seg()) * seg(), 320);
+    })();
+  }
+  app.addEventListener("pointerdown", function (e) {
+    var stage = e.target.closest && e.target.closest("#ring-stage");
+    if (!stage) return;
+    cancelAnimationFrame(W.raf);
+    W.drag = { x: e.clientX, t: performance.now(), moved: 0, stage: stage, card: e.target.closest(".rcard") };
+    W.vel = 0;
+    stage.setPointerCapture(e.pointerId);
+  });
+  app.addEventListener("pointermove", function (e) {
+    if (!W.drag) return;
+    var dx = e.clientX - W.drag.x, now = performance.now(), da = -dx * seg() / (CARD_W + 8);
+    W.drag.moved += Math.abs(dx);
+    W.vel = da / Math.max(8, now - W.drag.t) * 16;
+    W.drag.x = e.clientX; W.drag.t = now;
+    if (W.drag.moved > 4) W.spinning = true;
+    wheelSet(W.angle + da);
+  });
+  function endDrag() {
+    if (!W.drag) return;
+    var dr = W.drag; W.drag = null;
+    if (dr.moved <= 4) {                                  // a tap
+      W.spinning = false;
+      if (!dr.card) return;
+      var i = +dr.card.dataset.card;
+      if (i === wheelIndex()) { var it = wheelItems()[i]; if (ringMode() === "live") location.hash = it.id === "all" ? "#live" : "#s-" + it.id; }
+      else wheelGoTo(i);
+      return;
+    }
+    if (Math.abs(W.vel) > 0.8) wheelCoast(); else wheelAnimateTo(Math.round(W.angle / seg()) * seg(), 260);
+  }
+  app.addEventListener("pointerup", endDrag);
+  app.addEventListener("pointercancel", endDrag);
+
+  // ---------- views
+  function viewLive() {
+    var f = S.feed, sec = S.liveSec;
+    var counts = {};
+    f.live.stream.forEach(function (s) { counts[s.sec] = (counts[s.sec] || 0) + 1; });
+    var chips = chip("live", "All", sec === "all", "all", f.live.stream.length) +
+      f.sections.filter(function (s) { return counts[s.id]; }).map(function (s) {
+        return chip("live", '<span class="dot" style="--sec:var(--sec-' + s.id + ')"></span>' + esc(s.label), sec === s.id, s.id, counts[s.id]); }).join("");
+    var pick = function (arr) { return sec === "all" ? arr : arr.filter(function (s) { return s.sec === sec; }); };
+    var top = pick(f.live.top), stream = pick(f.live.stream);
+    var cur = wheelItems()[wheelIndex()] || { id: "all", label: "All news" };
+    return wheelHtml(counts, "today", f.live.stream.length) +
+      '<div class="wheel-pick"><p class="wheel-now" aria-live="polite"><span class="dot" style="--sec:var(--sec-' + esc(cur.id) + ')"></span>' + esc(cur.full) +
+      ' <span class="n">' + (cur.id === "all" ? f.live.stream.length : (counts[cur.id] || 0)) + " stories today</span></p>" +
+      (cur.id !== "all" ? '<button type="button" class="open-sec" data-go="#s-' + esc(cur.id) + '">Open ' + esc(cur.full) + " ›</button>" : "") + "</div>" +
+      "<section><h3 class=\"k\">Most important right now</h3>" +
+      (top.length ? '<ol class="list">' + top.map(function (s) { return storyLi(s, sec === "all"); }).join("") + "</ol>" : '<p class="empty">Nothing ranked here in the last 24 hours.</p>') +
+      "</section><section><h3 class=\"k\">Newest first</h3>" +
+      (stream.length ? '<ol class="list">' + stream.slice(0, S.liveShown).map(function (s) { return storyLi(s, sec === "all"); }).join("") + "</ol>" +
+        (stream.length > S.liveShown ? '<button type="button" class="more" data-more="1">Show ' + Math.min(40, stream.length - S.liveShown) + " more</button>" : "")
+        : '<p class="empty">No stories in the last 24 hours.</p>') + "</section>";
+  }
+
+  function viewSections() {
+    return '<div><h2 class="v">Sections</h2><p class="lede">Each section has its own report, written after every run. Tap one for its latest brief, stories and deals.</p></div>' +
+      '<div class="cards">' + S.feed.sections.map(function (s) {
+        var dates = Object.keys(s.briefs).map(function (p) { return s.briefs[p].date; }).sort().reverse();
+        var q = s.quotes.filter(function (x) { return x.last != null; }).slice(0, 3);
+        return '<a class="card" href="#s-' + esc(s.id) + '"><div class="card-h"><span class="dot" style="--sec:var(--sec-' + s.id + ')"></span>' + esc(s.label) +
+          '<span class="go" aria-hidden="true">›</span></div><p>' + esc(s.subtitle) + "</p>" +
+          (q.length ? '<div class="mini">' + q.map(function (x) { return "<span><b>" + esc(x.symbol) + "</b> " + pct(x.chg) + "</span>"; }).join("") + "</div>" : "") +
+          '<p class="note">' + (dates.length ? "Latest brief " + esc(dates[0]) : "No brief yet") + " · " + s.stories.length + " stories · " + s.deals.length + " deals tracked</p></a>";
+      }).join("") + "</div>";
+  }
+
+  // ---------- bank money tracker (Banks section): BSI, money moves, what the big banks are buying
+  function bigMoney(v, cur) {
+    if (v == null) return "–";
+    var a = Math.abs(v), sym = cur === "EUR" ? "€" : "$", sg = v < 0 ? "-" : "";
+    return sg + sym + (a >= 1e12 ? (a / 1e12).toFixed(2) + "T" : a >= 1e9 ? (a / 1e9).toFixed(1) + "B" : a >= 1e6 ? (a / 1e6).toFixed(0) + "M" : a.toFixed(0));
+  }
+  function spark(pts) {
+    if (!pts || pts.length < 2) return "";
+    var lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), w = 120, h = 30, r = hi - lo || 1;
+    var d = pts.map(function (v, i) { return (i ? "L" : "M") + (i / (pts.length - 1) * w).toFixed(1) + "," + (h - 2 - (v - lo) / r * (h - 4)).toFixed(1); }).join("");
+    var up = pts[pts.length - 1] >= pts[0];
+    return '<svg class="spark" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" aria-hidden="true"><path d="' + d + '" class="' + (up ? "up" : "down") + '"/></svg>';
+  }
+  function mchg(r, k, label) {
+    var v = r[k];
+    if (v == null) return "";
+    var txt = r.rate ? (v > 0 ? "+" : "") + v.toFixed(2) + " pt" : (v > 0 ? "+" : "") + bigMoney(v, r.cur);
+    var p = r[k + "_pct"];
+    return "<span><i>" + label + '</i> <b class="' + (v > 0 ? "up" : v < 0 ? "down" : "flat") + '">' + txt + "</b>" +
+      (p != null ? " <em>" + (p > 0 ? "+" : "") + p.toFixed(1) + "%</em>" : "") + "</span>";
+  }
+  function mTile(r) {
+    var per = { day: "day", week: "week", month: "month", quarter: "quarter" }[r.freq] || "release";
+    return '<li class="mtile"><div class="mt-l">' + esc(r.label) + '</div><div class="mt-v">' +
+      (r.rate ? r.value.toFixed(2) + "%" : bigMoney(r.value, r.cur)) + "</div>" + spark(r.spark) +
+      '<div class="mt-c">' + mchg(r, "chg", "1 " + per) + mchg(r, "chg_1m", "4 wk") + mchg(r, "chg_1y", "1 yr") + "</div>" +
+      '<div class="mt-w">' + esc(r.why) + " · " + esc(new Date(r.date + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })) + "</div></li>";
+  }
+  function f13Row(x) {
+    var tag = { "new": "NEW", exit: "SOLD OUT", add: "ADD", cut: "CUT" }[x.kind] || "";
+    return "<li>" + (x.tk ? "<b>" + esc(x.tk) + "</b> " : "") + '<span class="fn">' + esc(x.name) + '</span><span class="badge' + (x.kind === "new" || x.kind === "exit" ? " rumor" : "") + '">' + tag +
+      '</span><span class="' + (x.flow > 0 ? "up" : "down") + '">' + (x.flow > 0 ? "+" : "") + bigMoney(x.flow) + "</span></li>";
+  }
+  function moneyHtml(m) {
+    if (!m || !m.series || !m.series.length) return "";
+    var moves = (m.moves || []).map(function (x) { return '<li class="mv ' + esc(x.tone) + '">' + esc(x.t) + "</li>"; }).join("");
+    var groups = m.groups.map(function (g) {
+      var rows = m.series.filter(function (r) { return r.group === g.id; });
+      if (!rows.length) return "";
+      return '<section><h3 class="k">' + esc(g.label) + '</h3><p class="note" style="margin:-6px 0 10px">' + esc(g.sub) + '</p><ul class="mgrid">' + rows.map(mTile).join("") + "</ul></section>";
+    }).join("");
+    var f = m.f13 || {}, f13 = "";
+    if (f.managers && f.managers.length) {
+      var crowd = function (rows, who) { return rows.slice(0, 8).map(function (c) {
+        return '<span class="cchip"><b>' + esc(c.tk) + '</b> <span class="' + (c.flow > 0 ? "up" : "down") + '">' + (c.flow > 0 ? "+" : "") + bigMoney(c.flow) +
+          "</span> <i>" + c[who].length + " " + (who === "buyers" ? "buying" : "selling") + "</i></span>"; }).join(""); };
+      f13 = '<section><h3 class="k">What the big banks are buying · ' + esc(f.quarter) + " 13F</h3>" +
+        '<p class="note" style="margin:-6px 0 10px">Stock and ETF positions filed with the SEC each quarter (about 45 days late), vs the quarter before. Flow = change in shares × quarter-end price. Bank filings include client and trust accounts.</p>' +
+        (f.consensus_buys.length ? '<p class="crowd-h">Bought by 3+ of them</p><div class="crowd">' + crowd(f.consensus_buys, "buyers") + "</div>" : "") +
+        (f.consensus_sells.length ? '<p class="crowd-h">Sold by 3+ of them</p><div class="crowd">' + crowd(f.consensus_sells, "sellers") + "</div>" : "") +
+        f.managers.map(function (b) {
+          var dv = b.value - b.value_prev;
+          return '<details class="f13"><summary><b>' + esc(b.name) + "</b><span>" + bigMoney(b.value) + ' · <span class="' + (dv >= 0 ? "up" : "down") + '">' + (dv >= 0 ? "+" : "") + bigMoney(dv) +
+            "</span> · " + b.n_new + " new, " + b.n_exit + ' sold out</span></summary><div class="f13-b"><div><p class="crowd-h">Biggest buys</p><ol class="f13l">' + b.buys.slice(0, 8).map(f13Row).join("") +
+            '</ol></div><div><p class="crowd-h">Biggest sells</p><ol class="f13l">' + b.sells.slice(0, 8).map(f13Row).join("") + '</ol></div></div><p class="note">' + esc(b.quarter) + " vs " + esc(b.vs) +
+            ' · <a href="' + esc(b.url) + '" target="_blank" rel="noopener">Full filing</a></p></details>';
+        }).join("") +
+        ((f.splits && f.splits.length) || (f.gone && f.gone.length) ? '<p class="note" style="margin-top:10px">' +
+          (f.splits && f.splits.length ? "Adjusted for splits: " + esc(f.splits.join(", ")) + ". " : "") +
+          (f.gone && f.gone.length ? "Left every portfolio (buyout, merger or delisting), not counted as selling: " + esc(f.gone.slice(0, 15).join(", ")) + (f.gone.length > 15 ? " and " + (f.gone.length - 15) + " more" : "") + "." : "") + "</p>" : "") +
+        "</section>";
+    }
+    return '<div class="money"><div><h2 class="v" style="font-size:21px">Money &amp; BSI</h2><p class="lede">Balance sheet items (BSI), money moves and what the big banks are buying. Fed H.8 &amp; H.4.1, ECB BSI, SEC 13F.</p></div>' +
+      (moves ? '<section><h3 class="k">Money moves right now</h3><ul class="moves">' + moves + "</ul></section>" : "") + groups + f13 + "</div>";
+  }
+  function viewSection() {
+    var s = secById(S.sec);
+    if (!s) { location.hash = "#sections"; return ""; }
+    var periods = s.periods, have = Object.keys(s.briefs);
+    if (!S.period || have.indexOf(S.period) < 0) S.period = periods.filter(function (p) { return have.indexOf(p) >= 0; })[0] || null;
+    var seg = '<div class="seg" role="group" aria-label="Report period">' + periods.map(function (p) {
+      var ok = have.indexOf(p) >= 0;
+      return '<button type="button" data-period="' + p + '" aria-pressed="' + (p === S.period) + '"' + (ok ? "" : " disabled title=\"Not run yet\"") + ">" + p.charAt(0).toUpperCase() + p.slice(1) + "</button>";
+    }).join("") + "</div>";
+    var b = S.period ? s.briefs[S.period] : null;
+    var byType = {};
+    s.deals.forEach(function (d) { (byType[d.type] = byType[d.type] || []).push(d); });
+    var deals = ["ma", "partner", "contract", "funding", "other"].filter(function (k) { return byType[k]; }).map(function (k) {
+      var open = S.openTypes[s.id + k], rows = byType[k];
+      return "<section><h3 class=\"k\">" + esc(TYPE_LABEL[k]) + " · " + rows.length + '</h3><ol class="list">' +
+        rows.slice(0, open ? rows.length : 5).map(function (d) { return dealLi(d); }).join("") + "</ol>" +
+        (rows.length > 5 && !open ? '<button type="button" class="more" data-open="' + esc(s.id + k) + '">Show all ' + rows.length + "</button>" : "") + "</section>";
+    }).join("");
+    return '<button type="button" class="back" data-go="#sections">‹ All sections</button>' +
+      '<div><h2 class="v"><span class="dot" style="--sec:var(--sec-' + s.id + ');display:inline-block;margin-right:8px;vertical-align:4px"></span>' + esc(s.label) + "</h2>" +
+      '<p class="lede">' + esc(s.subtitle) + "</p></div>" + (s.money ? subTabs(s) : "") +
+      (s.money && S.subTab[s.id] === "money" ? moneyHtml(s.money) : seg +
+      (b ? '<article class="brief"><p class="brief-date">' + esc(b.title) + " · " + esc(b.date) + "</p>" + md(b.md) + "</article>"
+         : '<p class="empty">This section has no brief yet. It appears after the section\'s next scheduled run.</p>') +
+      "<section><h3 class=\"k\">Top stories · last 3 days</h3>" +
+      (s.stories.length ? '<ol class="list">' + s.stories.map(function (x) { return storyLi(x, false); }).join("") + "</ol>" : '<p class="empty">No stories in the last 3 days.</p>') + "</section>" +
+      (s.deals.length ? '<div><h2 class="v" style="font-size:21px">Partnerships, mergers & deals</h2><p class="lede">Last 90 days. DEAL = announced or done; TALK = in talks or unconfirmed.</p></div>' + deals : ""));
+  }
+  function subTabs(s) {                                 // sub-sections inside a section (Banks: news vs money & BSI)
+    var cur = S.subTab[s.id] || "news";
+    return '<div class="subtabs" role="tablist" aria-label="' + esc(s.label) + ' sub-sections">' +
+      [["news", "Collapses & breaches"], ["money", "Money & BSI"]].map(function (t) {
+        return '<button type="button" role="tab" class="chip-btn" data-subtab="' + t[0] + '" aria-selected="' + (cur === t[0]) + '" aria-pressed="' + (cur === t[0]) + '">' + t[1] + "</button>";
+      }).join("") + "</div>";
+  }
+
+  function viewDeals() {
+    var all = [], seen = {};
+    S.feed.sections.forEach(function (s) { s.deals.forEach(function (d) {
+      var k = d.title.toLowerCase(); if (seen[k]) return; seen[k] = 1; all.push({ d: d, sec: s.id }); }); });
+    all.sort(function (a, b) { return (b.d.date || "").localeCompare(a.d.date || ""); });
+    var rows = all.filter(function (x) { return (S.dealType === "all" || x.d.type === S.dealType) && (S.dealSec === "all" || x.sec === S.dealSec); });
+    var tcount = {}; all.forEach(function (x) { tcount[x.d.type] = (tcount[x.d.type] || 0) + 1; });
+    var types = chip("dtype", "All types", S.dealType === "all", "all", all.length) + ["ma", "partner", "contract", "funding"].map(function (k) {
+      return chip("dtype", esc(TYPE_SHORT[k]), S.dealType === k, k, tcount[k] || 0); }).join("");
+    var secs = chip("dsec", "All sections", S.dealSec === "all", "all") + S.feed.sections.filter(function (s) { return s.deals.length; }).map(function (s) {
+      return chip("dsec", '<span class="dot" style="--sec:var(--sec-' + s.id + ')"></span>' + esc(s.label), S.dealSec === s.id, s.id); }).join("");
+    return '<div><h2 class="v">Deals</h2><p class="lede">Partnerships, collaborations, mergers, acquisitions, contracts and funding from every section, last 90 days, newest first. Includes companies\' own press releases.</p></div>' +
+      '<div class="chips" role="group" aria-label="Deal type">' + types + '</div><div class="chips" role="group" aria-label="Section">' + secs + "</div>" +
+      (rows.length ? '<ol class="list">' + rows.slice(0, 120).map(function (x) { return dealLi(x.d, x.sec); }).join("") + "</ol>"
+                   : '<p class="empty">No deals match these filters.</p>');
+  }
+
+  function money(v) {
+    if (v == null) return "–";
+    var a = Math.abs(v);
+    return a >= 1e12 ? "$" + (v / 1e12).toFixed(2) + "T" : a >= 1e9 ? "$" + (v / 1e9).toFixed(1) + "B" : a >= 1e6 ? "$" + (v / 1e6).toFixed(0) + "M" : "$" + v.toFixed(0);
+  }
+  function sgn(v, d) { return v == null ? "–" : (v > 0 ? "+" : "") + v.toFixed(d == null ? 0 : d) + "%"; }
+  function eps(v) { return v == null ? "–" : (v < 0 ? "-$" : "$") + Math.abs(v).toFixed(2); }
+  function colored(v, txt) { return v == null ? "–" : '<span class="' + (v >= 0 ? "up" : "down") + '">' + txt + "</span>"; }
+  function holdersHtml(h) {
+    if (!h) return '<div class="owners"><p class="note">No shareholder data for this listing.</p></div>';
+    var max = Math.max.apply(null, h.top.map(function (x) { return x[1] || 0; }).concat([1]));
+    return '<div class="owners"><div class="owners-h"><b>Who owns it</b><span>Institutions ' + (h.inst == null ? "–" : h.inst.toFixed(1) + "%") +
+      " · Insiders " + (h.insider == null ? "–" : h.insider.toFixed(1) + "%") + (h.n ? " · " + h.n.toLocaleString() + " funds" : "") + "</span></div>" +
+      '<ol class="holders">' + h.top.map(function (x) {
+        return '<li><span class="hn">' + esc(x[0]) + '</span><span class="hb"><i style="width:' + Math.max(4, (x[1] || 0) / max * 100).toFixed(0) + '%"></i></span>' +
+          '<span class="hp">' + (x[1] == null ? "–" : x[1].toFixed(1) + "%") + "</span></li>";
+      }).join("") + "</ol>" + (h.top[0] && h.top[0][2] ? '<p class="note">As of filings dated ' + esc(h.top[0][2]) + "</p>" : "") + "</div>";
+  }
+  function ideaLi(r, i) {
+    var today = new Date().toISOString().slice(0, 10);
+    var stats = [
+      ["Revenue next FY", colored(r.fwd, sgn(r.fwd)), r.y0_rev && r.y1_rev ? money(r.y0_rev) + " → " + money(r.y1_rev) : ""],
+      ["Analyst target", colored(r.up, sgn(r.up)), r.t_low != null && r.t_high != null ? "range " + price(r.t_low) + "–" + price(r.t_high) : ""],
+      ["Estimates, 90 days", colored(r.revs, sgn(r.revs)), "this year's EPS"],
+      ["EPS this → next FY", eps(r.y0_eps) + " → " + eps(r.y1_eps), r.y0_end ? "FY ends " + esc(r.y0_end) : ""],
+      ["Revenue growth, TTM", colored(r.ttm, sgn(r.ttm)), "last 12 months"],
+      ["Analysts", String(r.analysts || "–"), esc(r.rating || "")],
+      ["Deals, 90 days", String(r.deals_90d || 0), "headlines"],
+      [r.earnings && r.earnings < today ? "Last earnings" : "Next earnings", esc(r.earnings || "–"), ""],
+      ["Price", r.price != null ? price(r.price) : "–", r.as_of ? "as of " + esc(r.as_of) : (r.exch ? esc(r.exch) : "")],
+      ["Market cap", money(r.mcap), ""],
+      ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""]
+    ];
+    if (r.light) { stats[0][0] = "EPS growth next FY"; stats[0][2] = ""; stats = [stats[8], stats[9], stats[10], stats[3], stats[0], stats[1], stats[5]]; }   // basic data: what we have
+    return '<li class="idea"><div class="idea-h"><span class="rank">' + (i + 1) + '</span><div class="idea-t"><b class="sym">' + esc(r.t) +
+      "</b> " + esc(r.name) + '<div class="meta">' + ((r.secs && r.secs.length) ? r.secs.map(secTag).join("") :
+        '<span class="sec-tag"><span class="dot" style="--sec:var(--sec-sp500)"></span>' + (r.sec === "sp500" ? "S&amp;P index" : "US stock") + "</span>") +
+        (r.industry ? "<span>" + esc(r.industry) + "</span>" : r.sector ? "<span>" + esc(r.sector) + "</span>" : "") + "</div></div>" +
+      '<span class="score ' + r.tier + '" title="Signal score out of 100">' + Math.round(r.score) + "</span></div>" +
+      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">Analysts: ' + esc(r.rating || "no consensus") +
+      (r.light ? "" : " (" + (r.analysts || 0) + ")") + " · Signals " + Math.round(r.score) + "/100" +
+      (r.light ? " · full report fills in within a few hours" : "") + "</span></div>" +
+      '<dl class="stats">' + stats.map(function (s) {
+        return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
+      (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") +
+      holdersHtml(r.holders) + "</li>";
+  }
+  // ---------- Invest search: every US-listed stock and ~2,500 coins. data/search-index.json (small) loads when the search
+  // box is used; the full card comes from data/s/<shard>.json only for the result that's opened. Live headlines come from
+  // Google News (via rss2json, which lets a web page read the feed) the moment a result opens.
+  var SX = { idx: null, loading: false, error: null, shards: {}, news: {} };
+  function shardOf(key) { var h = 0; for (var i = 0; i < key.length; i++) h = (h + (i + 1) * key.charCodeAt(i)) % 100003; return h % 40; }
+  function verdictPill(v) {
+    if (!v) return "";
+    var label = typeof v === "string" ? v : v.label, strong = typeof v === "string" ? /^Strong Buy/.test(v) : v.strong;
+    var cls = strong ? "strong" : /^(Buy|Positive)/.test(label) ? "good" : /^Hold/.test(label) ? "hold" : /^Not rated/.test(label) ? "hold" : "no";
+    return '<span class="verdict ' + cls + '" title="Market Pulse rating: a screen, not advice">' + (strong ? "★ " : "") + esc(label) + "</span>";
+  }
+  function loadSearch() {
+    if (SX.idx || SX.loading) return;
+    SX.loading = true;
+    fetch("data/search-index.json?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("server said " + r.status);
+      return r.json();
+    }).then(function (j) { SX.idx = j; SX.error = null; }).catch(function (e) { SX.error = e.message || "network error"; })
+      .then(function () { SX.loading = false; showResults(); });
+  }
+  function searchMatches(q) {
+    q = q.trim().toLowerCase();
+    if (!q || !SX.idx) return [];
+    var out = [];
+    SX.idx.stocks.forEach(function (r) {        // [ticker, name, verdict, strong, score, tracked]
+      var t = r[0].toLowerCase(), n = r[1].toLowerCase(), rank;
+      if (t === q) rank = 0; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3; else return;
+      out.push({ kind: "stock", id: r[0], sym: r[0], name: r[1], v: r[2], score: r[4], tag: r[5] ? "Tracked" : "Stock", rank: rank });
+    });
+    SX.idx.coins.forEach(function (r) {         // [id, ticker, name, verdict, strong, score, mcap rank]
+      var t = r[1].toLowerCase(), n = r[2].toLowerCase(), rank;
+      if (t === q) rank = 0; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3; else return;
+      out.push({ kind: "coin", id: r[0], sym: r[1], name: r[2], v: r[3], score: r[5], tag: "Crypto" + (r[6] ? " #" + r[6] : ""), rank: rank + (r[6] ? Math.min(r[6], 3000) / 10000 : 0.3) });
+    });
+    out.sort(function (a, b) { return a.rank - b.rank || b.score - a.score; });
+    return out.slice(0, 25);
+  }
+  function resultsHtml() {
+    var q = S.q || "";
+    if (!q.trim()) return "";
+    if (!SX.idx) return '<p class="note">' + (SX.error ? "Couldn't load the search list (" + esc(SX.error) + ")." : "Loading the search list…") + "</p>";
+    var m = searchMatches(q);
+    if (!m.length) return '<p class="empty">No match for "' + esc(q) + '". Search covers every stock on Nasdaq, NYSE and NYSE American and about 2,500 coins.</p>';
+    return '<ol class="sres">' + m.map(function (x) {
+      return '<li><button type="button" data-pick="' + (x.kind === "coin" ? "c:" : "s:") + esc(x.id) + '"><b class="sym">' + esc(x.sym) + "</b><span class=\"sn\">" + esc(x.name) + "</span>" +
+        '<span class="sk">' + esc(x.tag) + "</span>" + verdictPill(x.v) + "</button></li>";
+    }).join("") + "</ol>";
+  }
+  function showResults() { var el = document.getElementById("sresults"); if (el) el.innerHTML = resultsHtml(); }
+  function pickedRecord() { var sh = S.pick ? SX.shards[shardOf(S.pick)] : null; return sh ? sh[S.pick] : null; }
+  function openPick(key) {
+    S.pick = key;
+    var n = shardOf(key);
+    if (SX.shards[n]) { render(); scrollToPick(); loadNews(); return; }
+    render();
+    fetch("data/s/" + n + ".json?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (r) { return r.json(); })
+      .then(function (j) { SX.shards[n] = j; }).catch(function () { SX.shards[n] = {}; })
+      .then(function () { render(); scrollToPick(); loadNews(); });
+  }
+  function scrollToPick() { var pk = document.querySelector(".picked"); if (pk) pk.scrollIntoView({ block: "start", behavior: "smooth" }); }
+
+  // live headlines + plans & moves for the opened result
+  var PLAN_RE = /\b(plans?|planning|to launch|launch(es|ed)?|unveil(s|ed)?|partner(s|ship|ed)?|collaborat\w*|acquir\w*|acquisition|merg(er|es|ed|ing)|expan(d|ds|ded|sion)|files? for|filed|etf|listing|lists? on|contract|deal|agreement|joint venture|raises?|funding|roadmap|upgrade|mainnet|integrat\w*|approv\w*|buyback|guidance|offering|spin-?off|rebrand\w*|pilot|rollout|roll out|deploy\w*|signs?|inks?|lease[sd]?|sells?|letter of intent|wins?|awarded|order)\b/i;
+  function newsQuery(kind, r) {
+    return kind === "c" ? '"' + r.name + '" crypto OR "' + r.tk + ' token"' : '"' + r.name + '" OR "' + r.t + ' stock"';
+  }
+  function loadNews() {
+    var key = S.pick, r = pickedRecord();
+    if (!r || SX.news[key]) return;
+    SX.news[key] = { loading: true };
+    var feed = "https://news.google.com/rss/search?q=" + encodeURIComponent(newsQuery(key[0], r) + " when:30d") + "&hl=en-US&gl=US&ceid=US:en";
+    fetch("https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(feed)).then(function (x) { return x.json(); })
+      .then(function (j) {
+        if (j.status !== "ok") throw new Error(j.message || "news unavailable");
+        SX.news[key] = { items: (j.items || []).map(function (it) {
+          var ta = document.createElement("textarea"); ta.innerHTML = it.title; var title = ta.value;   // decode &amp; etc.
+          var m = title.match(/^(.*) - ([^-]+)$/);
+          return { t: m ? m[1] : title, src: m ? m[2] : "", u: it.link, d: it.pubDate };
+        }) };
+      }).catch(function (e) { SX.news[key] = { error: e.message || "news unavailable" }; })
+      .then(function () { var el = document.getElementById("pnews"); if (el && S.pick === key) el.innerHTML = newsHtml(key, r); });
+  }
+  function newsHtml(key, r) {
+    var n = SX.news[key], gq = "https://news.google.com/search?q=" + encodeURIComponent(newsQuery(key[0], r));
+    var ledger = (r.plans || []).map(function (p) {
+      return "<li>" + (p.url ? '<a class="story-t" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.plan) + "</a>" : '<span class="story-t">' + esc(p.plan) + "</span>") +
+        '<div class="meta"><span class="badge niche">tracked plan</span>' + (p.target ? "<span>target " + esc(p.target) + "</span>" : "") + "<span>" + esc((p.status || "").replace("_", " ")) + "</span></div></li>";
+    });
+    if (!n || n.loading) return '<h3 class="k">Latest news</h3><p class="note">Loading the latest headlines…</p>' + (ledger.length ? '<h3 class="k">Plans &amp; moves</h3><ol class="list">' + ledger.join("") + "</ol>" : "");
+    if (n.error) return '<h3 class="k">Latest news</h3><p class="note">Couldn\'t load live headlines (' + esc(n.error) + '). <a href="' + gq + '" target="_blank" rel="noopener">Open in Google News</a></p>' +
+      (ledger.length ? '<h3 class="k">Plans &amp; moves</h3><ol class="list">' + ledger.join("") + "</ol>" : "");
+    var items = n.items || [];
+    var li = function (x) {
+      var d = x.d ? new Date(x.d.replace(" ", "T") + "Z") : null;
+      return '<li><a class="story-t" href="' + esc(x.u) + '" target="_blank" rel="noopener">' + esc(x.t) + '</a><div class="meta">' +
+        (PLAN_RE.test(x.t) ? '<span class="badge deal">plan / move</span>' : "") + "<span>" + esc(x.src) + "</span>" + (d && !isNaN(d) ? "<span>" + ago(d.toISOString()) + "</span>" : "") + "</div></li>";
+    };
+    var moves = items.filter(function (x) { return PLAN_RE.test(x.t); });
+    return '<h3 class="k">Plans &amp; moves · last 30 days</h3>' +
+      ((ledger.length || moves.length) ? '<ol class="list">' + ledger.join("") + moves.slice(0, 6).map(li).join("") + "</ol>"
+        : '<p class="note">No announced plans, deals or launches in the last 30 days\' headlines.</p>') +
+      '<h3 class="k" style="margin-top:14px">Latest news · last 30 days</h3>' +
+      (items.length ? '<ol class="list">' + items.slice(0, 10).map(li).join("") + "</ol>" : '<p class="note">No headlines in the last 30 days.</p>') +
+      '<p class="note"><a href="' + gq + '" target="_blank" rel="noopener">More on Google News ›</a></p>';
+  }
+  function pickedHtml() {
+    if (!S.pick) return "";
+    var r = pickedRecord(), kind = S.pick[0];
+    var head = '<div class="picked-h"><h3 class="k">Search result</h3><button type="button" class="back" data-unpick="1">Close ✕</button></div>';
+    if (!r) return '<section class="picked">' + head + '<p class="note">' + (SX.shards[shardOf(S.pick)] ? "No details for this one yet." : "Loading the report…") + "</p></section>";
+    return '<section class="picked">' + head + '<ol class="list ideas">' + (kind === "c" ? cryptoLi(r, 0) : ideaLi(r, 0)) + "</ol>" +
+      '<div class="pnews" id="pnews">' + newsHtml(S.pick, r) + "</div></section>";
+  }
+  function searchBar() {
+    return '<div class="search"><label class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
+      '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="isearch" type="search" autocomplete="off" spellcheck="false" ' +
+      'placeholder="Search any stock or coin: OPTT, Tesla, ZORA, Chainlink…" value="' + esc(S.q || "") + '" aria-label="Search a stock or coin"></label>' +
+      '<div id="sresults">' + resultsHtml() + "</div></div>" + pickedHtml();
+  }
+  app.addEventListener("input", function (e) {
+    if (e.target.id !== "isearch") return;
+    S.q = e.target.value;
+    loadSearch();
+    showResults();
+  });
+  app.addEventListener("focusin", function (e) { if (e.target.id === "isearch") loadSearch(); });
+
+  function cryptoLi(r, i) {
+    var stats = [
+      ["Price", r.price != null ? "$" + price(r.price) : "–", r.rank ? "#" + r.rank + " by market cap" : ""],
+      ["24 hours", colored(r.r1, sgn(r.r1, 1)), ""],
+      ["7 days", colored(r.r7, sgn(r.r7, 1)), ""],
+      ["30 days", colored(r.r30, sgn(r.r30, 1)), ""],
+      ["200 days", colored(r.r200, sgn(r.r200)), ""],
+      ["1 year", colored(r.r365, sgn(r.r365)), ""],
+      ["From all-time high", colored(r.from_ath, sgn(r.from_ath)), r.ath_date ? "high on " + esc(r.ath_date) : ""],
+      ["Market cap", money(r.mcap), ""],
+      ["24h volume", money(r.vol24), ""],
+      ["Turnover", r.turnover == null ? "–" : r.turnover.toFixed(1) + "%", "24h volume / market cap"],
+      ["News, 30 days", String(r.news30 || 0), "headlines"],
+      ["Type", r.gaming ? "Gaming token" : r.tracked ? "Major coin" : "Altcoin", ""]
+    ];
+    return '<li class="idea"><div class="idea-h"><span class="rank">' + (i + 1) + '</span><div class="idea-t"><b class="sym">' + esc(r.tk) +
+      "</b> " + esc(r.name) + '<div class="meta">' + (r.gaming ? secTag("crypto_gaming") : '<span class="sec-tag"><span class="dot" style="--sec:var(--sec-crypto)"></span>Crypto</span>') +
+      "</div></div>" + '<span class="score ' + r.tier + '" title="Signal score out of 100">' + Math.round(r.score) + "</span></div>" +
+      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">Momentum and news based: crypto has no analysts.</span></div>' +
+      '<dl class="stats">' + stats.map(function (s) {
+        return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
+      (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") + "</li>";
+  }
+  function viewCrypto(v, counts) {
+    var all = v.crypto || [], which = S.cryptoList || "signals";
+    var list = which === "major" ? all.filter(function (r) { return (r.mcap || 0) >= 1e9; })
+             : which === "gaming" ? all.filter(function (r) { return r.gaming; }) : all;
+    var shown = S.investShown || 15;
+    var seg = '<div class="seg" role="group" aria-label="Which ranking">' + [["signals", "Top signals"], ["major", "Major coins $1B+"], ["gaming", "Gaming tokens"]].map(function (x) {
+      return '<button type="button" data-clist="' + x[0] + '" aria-pressed="' + (which === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>";
+    return '<div><h2 class="v">Invest</h2></div>' + searchBar() + '<div><p class="lede">Crypto on its own: ' + all.length + " coins: every coin worth $250M+ plus the majors and gaming tokens Market Pulse tracks. Search covers about 1,000 more.</p></div>" +
+      wheelHtml(counts, "cos.", v.all.length) +
+      '<div class="wheel-pick"><p class="wheel-now" aria-live="polite"><span class="dot" style="--sec:var(--sec-crypto)"></span>Crypto <span class="n">' + all.length + " coins</span></p></div>" +
+      '<p class="banner">A research screen, not advice. Crypto has no analyst forecasts and no fund filings, so this ranks price momentum ' +
+      "(7, 30 and 90 days), news activity and trading-volume trend. Small tokens can swing 50% in days; check market cap and the flags.</p>" + seg +
+      '<p class="note">' + list.length + (which === "major" ? " coins worth $1 billion or more." : which === "gaming" ? " gaming tokens." : " coins, ranked by score.") + "</p>" +
+      (list.length ? '<ol class="list ideas">' + list.slice(0, shown).map(cryptoLi).join("") + "</ol>" +
+        (list.length > shown ? '<button type="button" class="more" data-imore="1">Show ' + Math.min(15, list.length - shown) + " more</button>" : "")
+        : '<p class="empty">No coins in this list yet.</p>') +
+      '<details class="how"><summary>How the crypto score works</summary><ul><li>30-day price change <b>30%</b></li><li>7-day price change <b>15%</b></li>' +
+      "<li>200-day price change <b>15%</b></li><li>News mentions with crypto context, 30 days <b>20%</b></li><li>Turnover (24h volume / market cap) <b>20%</b></li></ul>" +
+      '<p class="note">Each signal is ranked among the coins (0 to 1), weighted and scaled to 100. Prices, market caps and volume from CoinGecko, ' +
+      "refreshed every 2 hours; news from Market Pulse's sources. Shareholder data doesn't exist for tokens: there are no 13F filings for crypto holdings.</p></details>";
+  }
+
+  function viewInvest() {
+    var v = S.feed.invest;
+    if (!v || !v.all) return '<p class="empty">The investment screen appears after the next update.</p>';
+    var sec = S.investSec || "all";
+    if (sec === "crypto") return viewCrypto(v, investCounts());
+    var inSec = function (r) { return sec === "all" || (r.secs || [r.sec]).indexOf(sec) >= 0; };
+    var all = v.all.filter(inSec);
+    var list = S.investList === "steady" ? all.filter(function (r) { return r.steady; }) : all;
+    var byT = {}; v.all.forEach(function (r) { byT[r.t] = r; });
+    var counts = {}; v.all.forEach(function (r) { (r.secs || [r.sec]).forEach(function (s) { counts[s] = (counts[s] || 0) + 1; }); });
+    var chips = chip("isec", "All sections", sec === "all", "all", v.all.length) + S.feed.sections.filter(function (s) { return counts[s.id]; }).map(function (s) {
+      return chip("isec", '<span class="dot" style="--sec:var(--sec-' + s.id + ')"></span>' + esc(s.label), sec === s.id, s.id, counts[s.id]); }).join("");
+    var seg = '<div class="seg" role="group" aria-label="Which ranking">' +
+      '<button type="button" data-ilist="ideas" aria-pressed="' + (S.investList !== "steady") + '">Top signals</button>' +
+      '<button type="button" data-ilist="steady" aria-pressed="' + (S.investList === "steady") + '">Steadier names</button></div>';
+    var shown = S.investShown || 15;
+    var ahead = v.ahead.filter(function (d) { return sec === "all" || d.sec === sec; });
+    var growth = v.growth.map(function (t) { return byT[t]; }).filter(function (r) { return r && inSec(r); }).slice(0, 12);
+    var rising = v.rising.map(function (t) { return byT[t]; }).filter(function (r) { return r && inSec(r); }).slice(0, 12);
+    var w = Object.keys(v.weights).map(function (k) { return "<li>" + esc(k) + " <b>" + v.weights[k] + "%</b></li>"; }).join("");
+    return '<div><h2 class="v">Invest</h2></div>' + searchBar() + '<div><p class="lede">Where the numbers point across ' + v.n_covered + " companies with analyst coverage: projected revenue, " +
+      "targets, rising estimates, deal activity and who owns them. Pick a section to narrow it down.</p></div>" +
+      wheelHtml(investCounts(), "cos.", v.all.length) +
+      '<div class="wheel-pick"><p class="wheel-now" aria-live="polite"><span class="dot" style="--sec:var(--sec-' + esc(sec) + ')"></span>' +
+      esc(sec === "all" ? "All sections" : secLabel(sec)) + ' <span class="n">' + all.length + " companies</span></p></div>" +
+      '<p class="banner">A research screen, not advice. Scores rank companies against each other on analyst data; they are not buy or sell calls. ' +
+      "Check the flags and the target range, and research before investing.</p>" + seg +
+      '<p class="note">' + (S.investList === "steady" ? "Profitable companies covered by 10 or more analysts, ranked by the same score. " :
+        "Every company with 3 or more analysts, ranked by score. Fast growers are often still loss-making: see the flags. ") + list.length + " companies.</p>" +
+      (list.length ? '<ol class="list ideas">' + list.slice(0, shown).map(ideaLi).join("") + "</ol>" +
+        (list.length > shown ? '<button type="button" class="more" data-imore="1">Show ' + Math.min(15, list.length - shown) + " more</button>" : "")
+        : '<p class="empty">No companies in this section qualify for this ranking yet.</p>') +
+      '<section><h3 class="k">Deals ahead · pending or in talks</h3><p class="note" style="margin-bottom:10px">Mergers, partnerships, contracts and ' +
+      "funding that are announced but not finished, or still being discussed. TALK = unconfirmed.</p>" +
+      (ahead.length ? '<ol class="list">' + ahead.slice(0, 25).map(function (d) { return dealLi(d, d.sec); }).join("") + "</ol>" : '<p class="empty">None in this section right now.</p>') + "</section>" +
+      (growth.length ? '<section><h3 class="k">Fastest projected revenue growth · next fiscal year</h3><table class="qtable"><tbody>' +
+        growth.map(function (r) {
+          return '<tr><td class="sym">' + esc(r.t) + '</td><td class="nm">' + esc(r.name) + (r.flags.length ? ' <span class="badge rumor">' + esc(r.flags[0]) + "</span>" : "") +
+            '</td><td class="num">' + money(r.y1_rev) + '</td><td class="num"><span class="up">' + sgn(r.fwd) + "</span></td></tr>";
+        }).join("") + "</tbody></table></section>" : "") +
+      (rising.length ? '<section><h3 class="k">Estimates rising fastest · last 90 days</h3><table class="qtable"><tbody>' +
+        rising.map(function (r) {
+          return '<tr><td class="sym">' + esc(r.t) + '</td><td class="nm">' + esc(r.name) + '</td><td class="num">' + esc(r.rating || "") +
+            '</td><td class="num"><span class="up">' + sgn(r.revs) + "</span></td></tr>";
+        }).join("") + "</tbody></table></section>" : "") +
+      '<details class="how"><summary>How the score works</summary><p class="note">Each signal is ranked among the screened companies (0 to 1), ' +
+      "weighted, and scaled to 100. Strong = 70+, moderate = 55-69.</p><ul>" + w + "</ul><p class=\"note\">Analyst data from Yahoo Finance consensus; " +
+      "deal activity from Market Pulse's 90-day deals tracker; shareholders from the latest 13F filings via Yahoo Finance (refreshed weekly; for " +
+      "foreign companies listed in the US this covers the US-traded shares only). Targets of 4x the price or more are treated as bad data and ignored.</p></details>";
+  }
+
+  function viewMarkets() {
+    return '<div><h2 class="v">Markets</h2><p class="lede">Last price and change on the day for each section\'s key names, refreshed with every update.</p></div>' +
+      S.feed.sections.filter(function (s) { return s.quotes.length; }).map(function (s) {
+        return "<section><h3 class=\"k\">" + secTag(s.id) + '</h3><table class="qtable"><tbody>' + s.quotes.map(function (q) {
+          return '<tr><td class="sym">' + esc(q.symbol) + '</td><td class="nm">' + esc(q.name) + '</td><td class="num">' + price(q.last) + '</td><td class="num">' + pct(q.chg) + "</td></tr>";
+        }).join("") + "</tbody></table></section>";
+      }).join("");
+  }
+
+  // ---------- shell
+  var ICONS = {
+    live: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 5 12 2.5-6H21"/></svg>',
+    sections: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>',
+    deals: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h11l-3-3M16 17H5l3 3"/></svg>',
+    invest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2s1.2 1.7 2.8 2 2.8.8 2.8 2.1-1.2 2.1-2.8 2.1c-1.3 0-2.4-.6-2.9-1.5M12 6.3v1.5M12 16v1.6"/></svg>',
+    markets: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>'
+  };
+  function tapeFor() {
+    var s = (S.view === "section" && secById(S.sec)) || (S.feed && S.feed.sections[0]);
+    if (!s) return "";
+    return s.quotes.filter(function (q) { return q.last != null; }).map(function (q) {
+      return "<span><b>" + esc(q.symbol) + "</b>" + price(q.last) + " " + pct(q.chg) + "</span>"; }).join("");
+  }
+  // heartbeat trace across the header: flat line with an ECG beat every 200 units; a bright blip travels along it
+  var PULSE_PATH = (function () {
+    var d = "M0 18";
+    for (var x = 0; x < 1200; x += 200) {
+      d += " H" + (x + 70) + " l7 -4 l7 4 h10 l5 7 l8 -24 l8 20 l5 -3 h12 l9 -5 l9 5";
+    }
+    return d + " H1200";
+  })();
+  function pulseStrip(delay) {
+    return '<svg class="pulse-strip" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true"><defs>' +
+      '<linearGradient id="pg" x1="0" x2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>' +
+      '<path class="trace" d="' + PULSE_PATH + '" vector-effect="non-scaling-stroke"/>' +
+      '<path class="blip" d="' + PULSE_PATH + '" pathLength="1200" vector-effect="non-scaling-stroke" style="animation-delay:-' + delay + 's"/></svg>';
+  }
+  function stampHtml() {
+    var f = S.feed;
+    if (!f) return "";
+    var stale = (Date.now() - new Date(f.generated).getTime()) > 90 * 60000;
+    return '<span class="live-dot"' + (stale ? ' style="background:var(--warn);animation:none"' : "") + "></span><b>Updated " + clock(f.generated) + "</b><br>" + ago(f.generated);
+  }
+  function render() {
+    if (W.spinning || W.drag) return;              // never redraw under a spinning wheel
+    var f = S.feed, body;
+    if (!f) {
+      body = S.error ? '<p class="banner">Couldn\'t load the news: ' + esc(S.error) + ". Check your connection and tap refresh.</p>" : '<p class="empty">Loading the latest news…</p>';
+    } else {
+      body = (S.error ? '<p class="banner">Showing the last copy; the newest update couldn\'t load (' + esc(S.error) + ").</p>" : "") +
+        ({ live: viewLive, sections: viewSections, section: viewSection, deals: viewDeals, invest: viewInvest, markets: viewMarkets }[S.view] || viewLive)();
+    }
+    var tab = S.view === "section" ? "sections" : S.view;
+    var viewKey = S.view + "|" + (S.sec || "") + "|" + (S.investList || "") + "|" + (S.investSec || "") + "|" + (S.cryptoList || "") + "|" + (f ? 1 : 0);
+    var enter = viewKey !== S.lastViewKey;            // lists rise in only when the view changes, not on refreshes
+    S.lastViewKey = viewKey;
+    // keep the looping animations continuous across redraws: start each one where the clock says it should be
+    var t = Date.now() / 1000;
+    app.innerHTML =
+      '<div class="shell"><header class="top"><div class="gutter"><div class="top-row">' +
+      '<h1 class="brand"><span class="pulse-mark" style="animation-delay:-' + (t % 1.6).toFixed(2) + 's"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l2.5-7 5 14 2.5-7H22"/></svg></span>Market <span class="word2">Pulse</span></h1>' +
+      '<div class="stamp" id="stamp">' + stampHtml() + "</div>" +
+      '<button type="button" class="icon-btn' + (S.loading ? " spin" : "") + '" data-refresh="1" aria-label="Refresh now">' + ICONS.refresh + "</button></div>" +
+      pulseStrip((t % 3.2).toFixed(2)) +
+      '<div class="tape" aria-label="Quotes">' + tapeFor() + "</div></div></header>" +
+      '<main class="gutter' + (enter ? " enter" : "") + '">' + body + "</main></div>" +
+      '<nav class="tabs" aria-label="Views"><div class="tabs-in">' + ["live", "sections", "deals", "invest", "markets"].map(function (t) {
+        return '<button type="button" class="tab" data-go="#' + t + '"' + (tab === t ? ' aria-current="page"' : "") + ">" + ICONS[t] + t.charAt(0).toUpperCase() + t.slice(1) + "</button>";
+      }).join("") + "</div></nav>";
+    W.angle = ringAngleForSelection();
+    wheelSet(W.angle);
+  }
+
+  function route() {
+    var h = (location.hash || "#live").slice(1);
+    if (h.indexOf("s-") === 0) { S.view = "section"; if (S.sec !== h.slice(2)) { S.sec = h.slice(2); S.period = null; } }
+    else S.view = ["live", "sections", "deals", "invest", "markets"].indexOf(h) >= 0 ? h : "live";
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  function load() {
+    if (S.loading) return;
+    S.loading = true; render();
+    fetch(FEED_URL + "?t=" + Date.now(), { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("server said " + r.status);
+      return r.json();
+    }).then(function (j) { S.feed = j; S.error = null; })
+      .catch(function (e) { S.error = e.message || "network error"; })
+      .then(function () { S.loading = false; render(); });
+  }
+
+  app.addEventListener("click", function (e) {
+    var el = e.target.closest("button, a.card");
+    if (!el) return;
+    var d = el.dataset;
+    if (d.step) { if (!W.spinning) wheelGoTo(wheelIndex() + Number(d.step)); return; }
+    if (d.go) { location.hash = d.go; return; }
+    if (d.refresh) { load(); return; }
+    if (d.live) {
+      var i = wheelItems().map(function (x) { return x.id; }).indexOf(d.live);
+      if (i >= 0 && !W.spinning) { wheelGoTo(i); return; }   // the wheel turns to the chip's section, then filters
+      S.liveSec = d.live; S.liveShown = 40; render(); return;
+    }
+    if (d.more) { S.liveShown += 40; render(); return; }
+    if (d.period) { S.period = d.period; render(); return; }
+    if (d.subtab) { S.subTab[S.sec] = d.subtab; render(); return; }
+    if (d.open) { S.openTypes[d.open] = 1; render(); return; }
+    if (d.dtype) { S.dealType = d.dtype; render(); return; }
+    if (d.dsec) { S.dealSec = d.dsec; render(); return; }
+    if (d.ilist) { S.investList = d.ilist; S.investShown = 15; render(); return; }
+    if (d.isec) { S.investSec = d.isec; S.investShown = 15; render(); return; }
+    if (d.imore) { S.investShown = (S.investShown || 15) + 15; render(); return; }
+    if (d.clist) { S.cryptoList = d.clist; S.investShown = 15; render(); return; }
+    if (d.pick) { openPick(d.pick); return; }
+    if (d.unpick) { S.pick = null; render(); }
+  });
+  window.addEventListener("hashchange", route);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && S.feed && Date.now() - new Date(S.feed.generated).getTime() > REFRESH_MS) load();
+  });
+  setInterval(function () { if (!document.hidden) load(); }, REFRESH_MS);
+  setInterval(function () {                          // keep "x min ago" current without redrawing the page
+    var el = document.getElementById("stamp");
+    if (el && S.feed) el.innerHTML = stampHtml();
+  }, 60000);
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !window.MP_PREVIEW) {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+  }
+  route();
+  load();
+})();
