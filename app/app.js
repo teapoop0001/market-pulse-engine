@@ -138,6 +138,9 @@
     (S.feed ? S.feed.sections : []).forEach(function (s) {
       if (inv && !counts[s.id]) return;                 // only sections that have screened companies
       items.push({ id: s.id, label: WHEEL_SHORT[s.id] || s.label.split(/[ :&-]+/).slice(0, 2).join(" "), full: s.label });
+      if (!inv && s.money && s.money.series && s.money.series.length)   // the bank section's own sub-section
+        items.push({ id: "bankmoney", color: "banks", label: "Money & BSI", full: "Money & BSI",
+                     rc: "BSI · 13F", sub: true });
     });
     if (inv && counts.crypto) items.splice(1, 0, { id: "crypto", label: "Crypto", full: "Crypto" });   // crypto on its own
     return items;
@@ -154,8 +157,8 @@
     return '<div class="ring-wrap"><div class="ring-stage" id="ring-stage" role="listbox" aria-label="Sections. Drag sideways to rotate; tap the front card to open it.">' +
       '<div class="ring3d" id="ring3d">' + items.map(function (it, i) {
         var n = it.id === "all" ? total : (counts[it.id] || 0);
-        return '<div class="rcard" role="option" data-card="' + i + '" style="--sec:var(--sec-' + it.id + ')"><span class="band"></span>' +
-          '<span class="rl">' + esc(it.label) + '</span><span class="rc">' + n + " " + unit + "</span></div>";
+        return '<div class="rcard' + (it.sub ? " rsub" : "") + '" role="option" data-card="' + i + '" style="--sec:var(--sec-' + (it.color || it.id) + ')"><span class="band"></span>' +
+          '<span class="rl">' + esc(it.label) + '</span><span class="rc">' + (it.rc || n + " " + unit) + "</span></div>";
       }).join("") + "</div></div>" +
       '<div class="ring-keys"><button type="button" class="icon-btn" data-step="-1" aria-label="Previous section">‹</button>' +
       '<button type="button" class="icon-btn" data-step="1" aria-label="Next section">›</button></div></div>';
@@ -231,7 +234,7 @@
       W.spinning = false;
       if (!dr.card) return;
       var i = +dr.card.dataset.card;
-      if (i === wheelIndex()) { var it = wheelItems()[i]; if (ringMode() === "live") location.hash = it.id === "all" ? "#live" : "#s-" + it.id; }
+      if (i === wheelIndex()) { var it = wheelItems()[i]; if (ringMode() === "live") location.hash = it.id === "all" ? "#live" : it.id === "bankmoney" ? "#s-banks/money" : "#s-" + it.id; }
       else wheelGoTo(i);
       return;
     }
@@ -251,10 +254,25 @@
     var pick = function (arr) { return sec === "all" ? arr : arr.filter(function (s) { return s.sec === sec; }); };
     var top = pick(f.live.top), stream = pick(f.live.stream);
     var cur = wheelItems()[wheelIndex()] || { id: "all", label: "All news" };
+    var banks = secById("banks");
+    var bankTabs = banks && banks.money && banks.money.series && banks.money.series.length && (sec === "banks" || sec === "bankmoney") ?
+      '<div class="subtabs" role="tablist" aria-label="Bank Collapses & Breaches sub-sections">' +
+      [["banks", "Collapses & breaches"], ["bankmoney", "Money & BSI"]].map(function (t) {
+        return '<button type="button" role="tab" class="chip-btn" data-live="' + t[0] + '" aria-selected="' + (sec === t[0]) + '" aria-pressed="' + (sec === t[0]) + '">' + t[1] + "</button>";
+      }).join("") + "</div>" : "";
+    if (sec === "bankmoney" && banks && banks.money) {
+      var fm = banks.money.f13 || {};
+      return wheelHtml(counts, "today", f.live.stream.length) +
+        '<div class="wheel-pick"><p class="wheel-now" aria-live="polite"><span class="dot" style="--sec:var(--sec-banks)"></span>Money &amp; BSI' +
+        ' <span class="n">' + banks.money.series.length + " data series" + (fm.managers ? " · " + fm.managers.length + " bank filings" : "") + "</span></p>" +
+        '<button type="button" class="open-sec" data-go="#s-banks/money">Open in Bank Collapses &amp; Breaches ›</button></div>' +
+        bankTabs + moneyHtml(banks.money);
+    }
     return wheelHtml(counts, "today", f.live.stream.length) +
       '<div class="wheel-pick"><p class="wheel-now" aria-live="polite"><span class="dot" style="--sec:var(--sec-' + esc(cur.id) + ')"></span>' + esc(cur.full) +
       ' <span class="n">' + (cur.id === "all" ? f.live.stream.length : (counts[cur.id] || 0)) + " stories today</span></p>" +
       (cur.id !== "all" ? '<button type="button" class="open-sec" data-go="#s-' + esc(cur.id) + '">Open ' + esc(cur.full) + " ›</button>" : "") + "</div>" +
+      bankTabs +
       "<section><h3 class=\"k\">Most important right now</h3>" +
       (top.length ? '<ol class="list">' + top.map(function (s) { return storyLi(s, sec === "all"); }).join("") + "</ol>" : '<p class="empty">Nothing ranked here in the last 24 hours.</p>') +
       "</section><section><h3 class=\"k\">Newest first</h3>" +
