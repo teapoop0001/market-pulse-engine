@@ -3637,6 +3637,18 @@
     "ATOM-USD": "Cosmos",
     "HYPE32196-USD": "Hyperliquid"
   },
+  "_app_tape_note": "Prices in the app's header strip, in this order (Yahoo symbols -> short label). Same on every screen.",
+  "app_tape": {
+    "CL=F": "Oil",
+    "GC=F": "Gold",
+    "SI=F": "Silver",
+    "^IXIC": "Nasdaq",
+    "ES=F": "ES",
+    "^DJI": "Dow",
+    "BTC-USD": "BTC",
+    "ETH-USD": "ETH",
+    "LINK-USD": "LINK"
+  },
   "app_site": {
     "enabled": false,
     "repo": "teapoop0001/market-pulse"

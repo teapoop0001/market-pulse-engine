@@ -71,7 +71,7 @@ def shard_of(key: str) -> int:
     return h % SHARDS
 
 
-def write_search(con, generated: str, stocks: list[dict], coins: list[dict]) -> None:
+def write_search(con, generated: str, stocks: list[dict], coins: list[dict], extra: list[dict] | None = None) -> None:
     """Search for the phone in two steps: data/search-index.json (symbol, name, rating, score: small, loaded when the
     search box is used) and data/s/<0-39>.json (full report cards, loaded only for the result someone opens)."""
     plans: dict = {}
@@ -102,7 +102,47 @@ def write_search(con, generated: str, stocks: list[dict], coins: list[dict]) -> 
     old = APP_DATA / "search.json"
     if old.exists():
         old.unlink()
+    write_prices(generated, stocks, coins, extra)
     log(f"app feed: search index {len(idx_s)} stocks, {len(idx_c)} coins")
+
+
+def write_prices(generated: str, stocks: list[dict], coins: list[dict], extra: list[dict] | None = None) -> None:
+    """data/prices.json for the Markets search: [symbol, name, price, % change on the day, kind] for every stock and
+    coin in the app (kind s = stock/ETF, c = coin, m = index, future or other market). Stock prices and day changes come
+    from the bulk quote pull of this run; coins use their 24-hour change. Loaded only when the search box is used."""
+    from . import DATA
+    bulk = {}
+    try:
+        bulk = json.loads((DATA / "bulk_quotes.json").read_text(encoding="utf-8")).get("q", {})
+    except Exception:  # noqa: BLE001
+        pass
+    rows, seen = [], set()
+    for q in extra or []:                                    # header strip + each section's key names first
+        if q.get("last") is not None and q["symbol"] not in seen:
+            seen.add(q["symbol"])
+            rows.append([q["symbol"], q.get("label") or q.get("name") or q["symbol"], q["last"], q.get("chg"), "m"])
+    for r in stocks:
+        if r["t"] in seen:
+            continue
+        b = bulk.get(r["t"]) or {}
+        p = b.get("regularMarketPrice") or r.get("price")
+        if p is None:
+            continue
+        seen.add(r["t"])
+        c = b.get("regularMarketChangePercent")
+        rows.append([r["t"], r["name"], p, None if c is None else round(c, 2), "s"])
+    for t, b in bulk.items():                                 # any other listed symbol the app pulled a price for
+        if t not in seen and b.get("regularMarketPrice") is not None:
+            seen.add(t)
+            c = b.get("regularMarketChangePercent")
+            rows.append([t, b.get("shortName") or b.get("longName") or t, b["regularMarketPrice"],
+                         None if c is None else round(c, 2), "s"])
+    for r in coins:
+        if r.get("price") is not None:
+            rows.append([r["tk"], r["name"], r["price"], r.get("r1"), "c"])
+    (APP_DATA / "prices.json").write_text(json.dumps({"generated": generated, "rows": rows}, ensure_ascii=False,
+                                                     separators=(",", ":"), default=str), encoding="utf-8")
+    log(f"app feed: prices for {len(rows)} assets")
 
 
 def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> None:
@@ -166,7 +206,17 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
                     entry["money"] = p["money"]
         sections.append(entry)
 
-    feed = {"generated": iso(utcnow()), "version": 1,
+    tape = []
+    if cfg.get("app_tape"):
+        try:
+            tape = [{"symbol": q["symbol"], "label": q["name"], "last": q["last"],
+                     "chg": None if q["chg_day"] is None else round(q["chg_day"] * 100, 2)}
+                    for q in fetch_live_quotes(cfg["app_tape"])]
+        except Exception as e:  # noqa: BLE001
+            log(f"app feed: header prices failed: {e}")
+        if not any(q["last"] is not None for q in tape) and carry.get("tape"):
+            tape = carry["tape"]
+    feed = {"generated": iso(utcnow()), "version": 1, "tape": tape,
             "live": {"top": [_story(s, sec_of) for s in top], "stream": [_story(s, sec_of) for s in stream[:150]]},
             "sections": sections}
     if not invest and carry.get("invest"):
@@ -178,7 +228,8 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
         feed["invest"] = inv.build(con, cfg, sections)
         coins = inv.build_crypto(con, cfg)
         feed["invest"]["crypto"] = [c for c in coins if c.get("tracked") or (c.get("mcap") or 0) >= 250e6][:150]
-        write_search(con, feed["generated"], feed["invest"].pop("search_stocks"), coins)
+        _extra = [*tape, *[{**q, "label": q["name"]} for s in sections for q in s["quotes"]]]
+        write_search(con, feed["generated"], feed["invest"].pop("search_stocks"), coins, _extra)
     except _Skip:
         pass
     except Exception as e:  # noqa: BLE001

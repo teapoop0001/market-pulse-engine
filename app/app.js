@@ -289,17 +289,10 @@
         return '<a class="card" href="#s-' + esc(s.id) + '"><div class="card-h"><span class="dot" style="--sec:var(--sec-' + s.id + ')"></span>' + esc(s.label) +
           '<span class="go" aria-hidden="true">›</span></div><p>' + esc(s.subtitle) + "</p>" +
           (q.length ? '<div class="mini">' + q.map(function (x) { return "<span><b>" + esc(x.symbol) + "</b> " + pct(x.chg) + "</span>"; }).join("") + "</div>" : "") +
-          '<p class="note">' + (dates.length ? "Latest brief " + esc(dates[0]) : "No brief yet") + " · " + s.stories.length + " stories · " + s.deals.length + " deals tracked</p></a>" +
-          (s.money && s.money.series && s.money.series.length ? subCard(s) : "");
+          '<p class="note">' + (dates.length ? "Latest brief " + esc(dates[0]) : "No brief yet") + " · " + s.stories.length + " stories · " + s.deals.length + " deals tracked</p></a>";
       }).join("") + "</div>";
   }
-  function subCard(s) {                                  // the bank section's "Money & BSI" sub-section, listed under it
-    var f = s.money.f13 || {}, mv = (s.money.moves || [])[0];
-    return '<a class="card subcard" href="#s-' + esc(s.id) + '/money"><div class="card-h"><span class="sub-arrow" aria-hidden="true">↳</span>Money &amp; BSI' +
-      '<span class="go" aria-hidden="true">›</span></div><p>Bank balance sheets (BSI), money moves, the Fed&#39;s balance sheet and what the big banks are buying (13F)</p>' +
-      (mv ? '<p class="note">' + esc(mv.t) + "</p>" : "") +
-      '<p class="note">' + s.money.series.length + " data series" + (f.managers ? " · " + f.managers.length + " bank & fund filings, " + esc(f.quarter) : "") + "</p></a>";
-  }
+
 
   // ---------- bank money tracker (Banks section): BSI, money moves, what the big banks are buying
   function bigMoney(v, cur) {
@@ -689,8 +682,59 @@
       "foreign companies listed in the US this covers the US-traded shares only). Targets of 4x the price or more are treated as bad data and ignored.</p></details>";
   }
 
+  // ---------- Markets price search: every asset in the app, price and change only
+  var PX = { rows: null, loading: false, error: null, gen: null };
+  function loadPrices() {
+    if (PX.rows || PX.loading) return;
+    PX.loading = true;
+    fetch("data/prices.json?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
+    }).then(function (j) { PX.rows = j.rows; PX.gen = j.generated; PX.error = null; })
+      .catch(function (e) { PX.error = e.message || "network error"; })
+      .then(function () { PX.loading = false; showPrices(); });
+  }
+  function priceMatches(q) {
+    q = q.trim().toLowerCase();
+    if (!q || !PX.rows) return [];
+    var out = [];
+    PX.rows.forEach(function (r) {                       // [symbol, name, price, chg %, kind]
+      var sym = String(r[0]).toLowerCase(), nm = String(r[1]).toLowerCase(), rank;
+      if (r[4] === "m" && (nm === q || sym === q || nm.indexOf(q + " ") === 0)) rank = -1;   // "gold", "dow": the market itself first
+      else if (sym === q) rank = 0; else if (nm === q) rank = 1; else if (sym.indexOf(q) === 0) rank = 2;
+      else if (nm.indexOf(q) === 0) rank = 3; else if (nm.indexOf(" " + q) >= 0) rank = 4; else if (q.length > 2 && nm.indexOf(q) >= 0) rank = 5; else return;
+      out.push({ r: r, rank: rank * 10 + (r[4] === "m" ? 0 : r[4] === "s" ? 1 : 2) });
+    });
+    out.sort(function (a, b) { return a.rank - b.rank || a.r[0].length - b.r[0].length; });
+    return out.slice(0, 25);
+  }
+  function pricesHtml() {
+    var q = (S.pq || "").trim();
+    if (!q) return "";
+    if (PX.error) return '<p class="note">Couldn\'t load prices (' + esc(PX.error) + ").</p>";
+    if (!PX.rows) return '<p class="note">Loading prices…</p>';
+    var m = priceMatches(q);
+    if (!m.length) return '<p class="note">Nothing in the app matches “' + esc(q) + '”.</p>';
+    var kind = { s: "Stock", c: "Coin", m: "Market" };
+    return '<table class="qtable ptable"><tbody>' + m.map(function (x) {
+      var r = x.r;
+      return '<tr><td class="sym">' + esc(r[0]) + '</td><td class="nm">' + esc(r[1]) + ' <span class="pk">' + kind[r[4]] + '</span></td><td class="num">' +
+        price(r[2]) + '</td><td class="num">' + pct(r[3]) + "</td></tr>";
+    }).join("") + '</tbody></table><p class="note">Prices as of ' + (PX.gen ? esc(clock(PX.gen)) + " " + esc(ago(PX.gen)) : "the last update") +
+      ". Change is on the day (coins: last 24 hours).</p>";
+  }
+  function showPrices() { var el = document.getElementById("presults"); if (el) el.innerHTML = pricesHtml(); }
+  app.addEventListener("input", function (e) {
+    if (e.target.id !== "psearch") return;
+    S.pq = e.target.value; loadPrices(); showPrices();
+  });
+  app.addEventListener("focusin", function (e) { if (e.target.id === "psearch") loadPrices(); });
+
   function viewMarkets() {
     return '<div><h2 class="v">Markets</h2><p class="lede">Last price and change on the day for each section\'s key names, refreshed with every update.</p></div>' +
+      '<div class="search"><label class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
+      '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="psearch" type="search" autocomplete="off" spellcheck="false" ' +
+      'placeholder="Price check: NVDA, gold, Chainlink, Dow…" value="' + esc(S.pq || "") + '" aria-label="Look up a price"></label>' +
+      '<div id="presults">' + pricesHtml() + "</div></div>" +
       S.feed.sections.filter(function (s) { return s.quotes.length; }).map(function (s) {
         return "<section><h3 class=\"k\">" + secTag(s.id) + '</h3><table class="qtable"><tbody>' + s.quotes.map(function (q) {
           return '<tr><td class="sym">' + esc(q.symbol) + '</td><td class="nm">' + esc(q.name) + '</td><td class="num">' + price(q.last) + '</td><td class="num">' + pct(q.chg) + "</td></tr>";
@@ -708,6 +752,10 @@
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>'
   };
   function tapeFor() {
+    var tape = S.feed && S.feed.tape;
+    if (tape && tape.some(function (q) { return q.last != null; }))
+      return tape.filter(function (q) { return q.last != null; }).map(function (q) {
+        return "<span><b>" + esc(q.label) + "</b>" + price(q.last) + " " + pct(q.chg) + "</span>"; }).join("");
     var s = (S.view === "section" && secById(S.sec)) || (S.feed && S.feed.sections[0]);
     if (!s) return "";
     return s.quotes.filter(function (q) { return q.last != null; }).map(function (q) {
