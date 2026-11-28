@@ -40,12 +40,14 @@ def run(site_dir: str) -> int:
     con = db.connect()
     from . import REPORTS
     REPORTS.mkdir(exist_ok=True)
-    collect(cfg, con, refresh_docs=False)          # news + filings into the cloud archive; no PDFs, no Claude
+    import os
+    force = os.environ.get("MP_FORCE") == "1"      # manual run with "force": fetch everything, publish regardless
+    collect(cfg, con, force_all=force, refresh_docs=False)          # news + filings into the cloud archive; no PDFs, no Claude
     prev_path = site / "data" / "feed.json"
     carry = json.loads(prev_path.read_text(encoding="utf-8")) if prev_path.exists() else {}
     if carry.get("generated"):
         age = (dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(carry["generated"].replace("Z", "+00:00"))).total_seconds()
-        if age < SKIP_IF_PUBLISHED_WITHIN:
+        if age < SKIP_IF_PUBLISHED_WITHIN and not force:
             log(f"cloud: site feed is {age / 60:.0f} min old (home PC just published); nothing to push")
             return 3
     app_feed.build(cfg, con, carry=carry, invest=False)
@@ -66,6 +68,11 @@ on:
   schedule:
     - cron: "7,37 * * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Fetch every source and publish even if the PC just published"
+        type: boolean
+        default: false
 concurrency:
   group: live
   cancel-in-progress: false
@@ -103,6 +110,8 @@ jobs:
           GIT_SSH_COMMAND="ssh -i ~/.ssh/site" git clone -q --depth 1 git@github.com:SITE_REPO.git site
       - name: Collect news and build the feed
         id: build
+        env:
+          MP_FORCE: ${{ github.event.inputs.force == 'true' && '1' || '0' }}
         run: |
           set +e
           python market_pulse.py cloud site

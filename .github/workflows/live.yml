@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "7,37 * * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Fetch every source and publish even if the PC just published"
+        type: boolean
+        default: false
 concurrency:
   group: live
   cancel-in-progress: false
@@ -41,6 +46,8 @@ jobs:
           GIT_SSH_COMMAND="ssh -i ~/.ssh/site" git clone -q --depth 1 git@github.com:teapoop0001/market-pulse.git site
       - name: Collect news and build the feed
         id: build
+        env:
+          MP_FORCE: ${{ github.event.inputs.force == 'true' && '1' || '0' }}
         run: |
           set +e
           python market_pulse.py cloud site
