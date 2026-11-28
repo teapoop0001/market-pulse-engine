@@ -1,6 +1,6 @@
 // Market Pulse offline support: the app shell is cached; the news feed is always fetched fresh when online and the
 // last copy is used when offline. Bump VERSION when app files change.
-const VERSION = "mp-shell-12";
+const VERSION = "mp-shell-13";
 const SHELL = ["./", "index.html", "app.css", "app.js", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", (e) => {

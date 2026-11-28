@@ -16,8 +16,38 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
 <link rel="stylesheet" href="app.css">
+<style>
+/* opening screen: the heartbeat line draws itself, then "Market Pulse" fades in; it dissolves once the news is ready */
+#splash { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 18px; transition: opacity .55s ease, visibility .55s; }
+#splash.done { opacity: 0; visibility: hidden; }
+#splash svg { width: min(86vw, 520px); height: auto; overflow: visible; }
+#splash .sp-trace { fill: none; stroke: #1e232a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#splash .sp-draw { fill: none; stroke: url(#spg); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1000; stroke-dashoffset: 1000; filter: drop-shadow(0 0 6px rgba(62, 214, 242, .85));
+  animation: sp-draw 1.3s cubic-bezier(.45, .05, .25, 1) .15s forwards; }
+#splash .sp-blip { fill: none; stroke: #fff; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0;
+  stroke-dasharray: 60 940; filter: drop-shadow(0 0 8px rgba(62, 214, 242, 1)); animation: sp-blip 1.9s linear 1.45s infinite; }
+#splash .sp-word { font: 700 30px/1 "Sora", "Segoe UI", system-ui, sans-serif; letter-spacing: .06em; color: #eef2f5;
+  opacity: 0; transform: translateY(8px); animation: sp-word .9s ease-out 1s forwards; }
+#splash .sp-word span { background: linear-gradient(90deg, #3ed6f2, #8f7bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@keyframes sp-draw { to { stroke-dashoffset: 0; } }
+@keyframes sp-blip { 0% { stroke-dashoffset: 1000; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes sp-word { to { opacity: 1; transform: none; letter-spacing: -.01em; } }
+@media (prefers-reduced-motion: reduce) { #splash .sp-draw { animation-duration: .01s; } #splash .sp-blip { display: none; }
+  #splash .sp-word { animation-delay: 0s; } }
+</style>
 </head>
 <body>
+<div id="splash" aria-hidden="true">
+  <svg viewBox="0 0 600 120"><defs><linearGradient id="spg" x1="0" x2="1"><stop offset="0" stop-color="#3ed6f2"/><stop offset="1" stop-color="#8f7bff"/></linearGradient></defs>
+    <path class="sp-trace" d="M0 60 H190 l12 -8 l12 8 h14 l8 14 l16 -54 l16 46 l8 -8 h18 l14 -10 l14 10 H600"/>
+    <path class="sp-draw" d="M0 60 H190 l12 -8 l12 8 h14 l8 14 l16 -54 l16 46 l8 -8 h18 l14 -10 l14 10 H600" pathLength="1000"/>
+    <path class="sp-blip" d="M0 60 H190 l12 -8 l12 8 h14 l8 14 l16 -54 l16 46 l8 -8 h18 l14 -10 l14 10 H600" pathLength="1000"/>
+  </svg>
+  <div class="sp-word">Market <span>Pulse</span></div>
+</div>
+<script>setTimeout(function () { var s = document.getElementById("splash"); if (s) s.className = "done"; }, 9000);</script>
 <div id="app"></div>
 <script src="app.js"></script>
 </body>

@@ -781,7 +781,21 @@
     var stale = (Date.now() - new Date(f.generated).getTime()) > 90 * 60000;
     return '<span class="live-dot"' + (stale ? ' style="background:var(--warn);animation:none"' : "") + "></span><b>Updated " + clock(f.generated) + "</b><br>" + ago(f.generated);
   }
+  // opening screen: keep it up long enough for the line to draw and "Pulse" to appear, then dissolve it
+  var SPLASH_MIN = 2300, splashGone = false;
+  function hideSplash() {
+    if (splashGone) return;
+    splashGone = true;
+    var el = document.getElementById("splash");
+    if (!el) return;
+    var wait = Math.max(0, SPLASH_MIN - (window.performance ? performance.now() : SPLASH_MIN));
+    setTimeout(function () {
+      el.className = "done";
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 700);
+    }, wait);
+  }
   function render() {
+    if (S.feed || S.error) hideSplash();
     if (W.spinning || W.drag) return;              // never redraw under a spinning wheel
     var f = S.feed, body;
     if (!f) {
