@@ -271,8 +271,16 @@
         return '<a class="card" href="#s-' + esc(s.id) + '"><div class="card-h"><span class="dot" style="--sec:var(--sec-' + s.id + ')"></span>' + esc(s.label) +
           '<span class="go" aria-hidden="true">›</span></div><p>' + esc(s.subtitle) + "</p>" +
           (q.length ? '<div class="mini">' + q.map(function (x) { return "<span><b>" + esc(x.symbol) + "</b> " + pct(x.chg) + "</span>"; }).join("") + "</div>" : "") +
-          '<p class="note">' + (dates.length ? "Latest brief " + esc(dates[0]) : "No brief yet") + " · " + s.stories.length + " stories · " + s.deals.length + " deals tracked</p></a>";
+          '<p class="note">' + (dates.length ? "Latest brief " + esc(dates[0]) : "No brief yet") + " · " + s.stories.length + " stories · " + s.deals.length + " deals tracked</p></a>" +
+          (s.money && s.money.series && s.money.series.length ? subCard(s) : "");
       }).join("") + "</div>";
+  }
+  function subCard(s) {                                  // the bank section's "Money & BSI" sub-section, listed under it
+    var f = s.money.f13 || {}, mv = (s.money.moves || [])[0];
+    return '<a class="card subcard" href="#s-' + esc(s.id) + '/money"><div class="card-h"><span class="sub-arrow" aria-hidden="true">↳</span>Money &amp; BSI' +
+      '<span class="go" aria-hidden="true">›</span></div><p>Bank balance sheets (BSI), money moves, the Fed&#39;s balance sheet and what the big banks are buying (13F)</p>' +
+      (mv ? '<p class="note">' + esc(mv.t) + "</p>" : "") +
+      '<p class="note">' + s.money.series.length + " data series" + (f.managers ? " · " + f.managers.length + " bank & fund filings, " + esc(f.quarter) : "") + "</p></a>";
   }
 
   // ---------- bank money tracker (Banks section): BSI, money moves, what the big banks are buying
@@ -739,7 +747,12 @@
 
   function route() {
     var h = (location.hash || "#live").slice(1);
-    if (h.indexOf("s-") === 0) { S.view = "section"; if (S.sec !== h.slice(2)) { S.sec = h.slice(2); S.period = null; } }
+    if (h.indexOf("s-") === 0) {
+      var parts = h.slice(2).split("/");
+      S.view = "section";
+      if (S.sec !== parts[0]) { S.sec = parts[0]; S.period = null; }
+      S.subTab[S.sec] = parts[1] === "money" ? "money" : "news";
+    }
     else S.view = ["live", "sections", "deals", "invest", "markets"].indexOf(h) >= 0 ? h : "live";
     render();
     window.scrollTo(0, 0);
@@ -770,7 +783,7 @@
     }
     if (d.more) { S.liveShown += 40; render(); return; }
     if (d.period) { S.period = d.period; render(); return; }
-    if (d.subtab) { S.subTab[S.sec] = d.subtab; render(); return; }
+    if (d.subtab) { location.hash = "#s-" + S.sec + (d.subtab === "money" ? "/money" : ""); return; }
     if (d.open) { S.openTypes[d.open] = 1; render(); return; }
     if (d.dtype) { S.dealType = d.dtype; render(); return; }
     if (d.dsec) { S.dealSec = d.dsec; render(); return; }
@@ -791,7 +804,14 @@
     if (el && S.feed) el.innerHTML = stampHtml();
   }, 60000);
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !window.MP_PREVIEW) {
-    navigator.serviceWorker.register("sw.js").catch(function () {});
+    var hadSW = !!navigator.serviceWorker.controller, reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () {   // a new app version took over: show it
+      if (hadSW && !reloaded) { reloaded = true; location.reload(); }
+    });
+    navigator.serviceWorker.register("sw.js").then(function (reg) {
+      reg.update();
+      document.addEventListener("visibilitychange", function () { if (!document.hidden) reg.update(); });
+    }).catch(function () {});
   }
   route();
   load();

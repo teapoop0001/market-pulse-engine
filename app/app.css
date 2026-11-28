@@ -295,3 +295,6 @@ h3.k { font: 700 11.5px/1.2 var(--body); text-transform: uppercase; letter-spaci
 .f13 .note { padding-bottom: 12px; margin-top: 8px; }
 .subtabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .subtabs .chip-btn { font-size: 14px; padding: 8px 16px; }
+.subcard { margin: -4px 0 0 22px; padding: 12px 16px; --sec: var(--sec-banks); border-left: 3px solid var(--sec-banks); }
+.subcard .card-h { font-size: 16px; }
+.sub-arrow { color: var(--sec-banks); font-weight: 700; }
