@@ -204,7 +204,7 @@ def sync_engine(cfg: dict, seed_db: bool = False) -> bool:
             subprocess.run(["git", "clone", "-q", url, str(ENGINE)], capture_output=True, text=True, timeout=300, check=True)
             if not _git("branch", "-a").strip():          # brand-new empty repo
                 _git("symbolic-ref", "HEAD", "refs/heads/main")
-        else:
+        elif _git("ls-remote", "--heads", "origin").strip():   # nothing to pull while the repo is still empty
             _git("pull", "-q", "--rebase")
         _export(ENGINE, site["repo"])
         if seed_db or not (ENGINE / "seed" / "pulse.db.gz").exists():
