@@ -52,6 +52,8 @@ def publish(cfg: dict, con, force: bool = False) -> bool:
         (SITE / "README.md").write_text(
             f"# Market Pulse\n\nLive market, cybersecurity, quantum, banking and deals news, refreshed about every 30 minutes.\n\n"
             f"Open: https://{owner}.github.io/{name}/  (on iPhone: Safari > Share > Add to Home Screen)\n\n"
+            f"Apps: Android (MarketPulse.apk) and Windows (MarketPulse-Windows.exe) at "
+            f"https://github.com/{owner}/{name}/releases/latest\n\n"
             "A research tool, not investment advice.\n", encoding="utf-8")
         _git("init", "-q", "-b", "main")
         _git("add", "-A")
