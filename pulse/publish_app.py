@@ -18,7 +18,8 @@ from .util import log
 SITE = DATA / "app-site"
 APP = ROOT / "app"
 FILES = ["index.html", "app.css", "app.js", "sw.js", "manifest.webmanifest", "icon.svg", "bg-candles.svg", "icon-180.png", "icon-192.png",
-         "icon-512.png", "data/feed.json", "data/invest.json", "data/search-index.json", "data/prices.json"]
+         "icon-512.png", "data/feed.json", "data/invest.json", "data/search-index.json", "data/prices.json",
+         "data/news-index.json"]
 MIN_INTERVAL = 20 * 60
 
 
@@ -48,6 +49,8 @@ def publish(cfg: dict, con, force: bool = False) -> bool:
             shutil.copytree(APP / "data" / "s", SITE / "data" / "s", dirs_exist_ok=True)
         if (APP / "data" / "p").exists():                # 5-year price history shards (pulse/history.py)
             shutil.copytree(APP / "data" / "p", SITE / "data" / "p", dirs_exist_ok=True)
+        if (APP / "splash").exists():                    # iPhone launch images (packaging/build_ios_splash.py)
+            shutil.copytree(APP / "splash", SITE / "splash", dirs_exist_ok=True)
         if (APP / "taxes").exists():                     # the themed tax calculator (packaging/build_taxes.py)
             shutil.copytree(APP / "taxes", SITE / "taxes", dirs_exist_ok=True)
         if (APP / "data" / "h").exists():                # deep holder shards (13F history, insider trades)

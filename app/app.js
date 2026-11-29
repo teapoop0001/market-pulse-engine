@@ -578,12 +578,12 @@
     var out = [];
     SX.idx.stocks.forEach(function (r) {        // [ticker, name, verdict, strong, score, tracked]
       var t = r[0].toLowerCase(), n = r[1].toLowerCase(), rank;
-      if (t === q) rank = 0; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3; else return;
+      if (t === q) rank = 0; else if (n === q) rank = 0.5; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3; else return;
       out.push({ kind: "stock", id: r[0], sym: r[0], name: r[1], v: r[2], score: r[4], tag: r[5] ? "Tracked" : "Stock", rank: rank });
     });
     SX.idx.coins.forEach(function (r) {         // [id, ticker, name, verdict, strong, score, mcap rank]
       var t = r[1].toLowerCase(), n = r[2].toLowerCase(), rank;
-      if (t === q) rank = 0; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3; else return;
+      if (t === q) rank = 0; else if (n === q) rank = 0.5; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3; else return;
       out.push({ kind: "coin", id: r[0], sym: r[1], name: r[2], v: r[3], score: r[5], tag: "Crypto" + (r[6] ? " #" + r[6] : ""), rank: rank + (r[6] ? Math.min(r[6], 3000) / 10000 : 0.3) });
     });
     out.sort(function (a, b) { return a.rank - b.rank || b.score - a.score; });
@@ -634,7 +634,63 @@
   // live headlines + plans & moves for the opened result
   var PLAN_RE = /\b(plans?|planning|to launch|launch(es|ed)?|unveil(s|ed)?|partner(s|ship|ed)?|collaborat\w*|acquir\w*|acquisition|merg(er|es|ed|ing)|expan(d|ds|ded|sion)|files? for|filed|etf|listing|lists? on|contract|deal|agreement|joint venture|raises?|funding|roadmap|upgrade|mainnet|integrat\w*|approv\w*|buyback|guidance|offering|spin-?off|rebrand\w*|pilot|rollout|roll out|deploy\w*|signs?|inks?|lease[sd]?|sells?|letter of intent|wins?|awarded|order)\b/i;
   function newsQuery(kind, r) {
+    if (kind === "q") return '"' + r.name + '"' + (r.fut ? " price OR market" : "");          // futures, indexes, other markets
     return kind === "c" ? '"' + r.name + '" crypto OR "' + r.tk + ' token"' : '"' + r.name + '" OR "' + r.t + ' stock"';
+  }
+  // headlines that carry no news: predictions, buying guides, listicles
+  var JUNK_RE = /price prediction|predictions? for 20|how to buy|where to buy|should you buy|should i buy|is it too late|buy now or|to buy (now|today|right now|before)|best (stocks?|coins?|cryptos?|altcoins?|etfs?) to buy|top \d+ (stocks?|coins?|cryptos?|altcoins?) to|millionaire|could make you|price forecast|forecast 20\d\d|price analysis|technical analysis|chart of the day|next \d+x|100x|1000x|could soar|is it a buy|buy the dip\?|vs\.? .{1,40}: which/i;
+  function goodNews(items) { return (items || []).filter(function (x) { return x.t && !JUNK_RE.test(x.t); }); }
+  // Market Pulse's own stories (verified feeds, ranked) that name this asset: live stream, sections and the header tape
+  // Market Pulse's news index (data/news-index.json): the week's top 5,000 ranked stories, loaded the first time an
+  // asset's details open; [title, link ("" = Google News story), source, published, outlets, section, rumor]
+  var NI = { rows: null, loading: false };
+  function loadNewsIndex() {
+    if (NI.rows || NI.loading) return;
+    NI.loading = true;
+    fetch("data/news-index.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (j) { NI.rows = j.rows.filter(function (x) { return !x[6]; }).map(function (x) { return { t: x[0], u: x[1], s: x[2], p: x[3] ? x[3] + "Z" : null, n: x[4], sec: x[5] }; }); })
+      .catch(function () { NI.rows = []; })
+      .then(function () {
+        NI.loading = false;
+        var sn = document.getElementById("snews"), pn = document.getElementById("pnews");
+        if (sn || pn) render();
+      });
+  }
+  function ownStories(key, r) {
+    if (!S.feed) return [];
+    loadNewsIndex();
+    var tk = key[0] === "c" ? r.tk : key[0] === "s" ? r.t : key.slice(2), name = (r.name || "").replace(/ \(.*\)$/, "");
+    var nameRe = name.length >= 4 ? new RegExp("\\b" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i") : null;
+    var tkRe = tk && tk.length >= 3 && /^[A-Z0-9.\-=^]+$/.test(tk) && key[0] !== "q" ? new RegExp("(^|[^A-Za-z0-9])\\$?" + tk.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^A-Za-z0-9]|$)") : null;
+    var pool = [], seen = {}, out = [];
+    var add = function (list) { (list || []).forEach(function (x) { pool.push(x); }); };
+    add(S.feed.live && S.feed.live.top); add(S.feed.live && S.feed.live.stream);
+    S.feed.sections.forEach(function (sec) { add(sec.stories); });
+    var tn = S.feed.tape_news && S.feed.tape_news[key[0] === "q" ? key.slice(2) : (r.sym || "")];
+    if (tn) add(tn.news);
+    add(NI.rows);
+    pool.forEach(function (x) {
+      var id = x.u || x.t;
+      if (seen[id]) return;
+      // the headline itself must name the asset (story tags can come from a passing mention in the summary)
+      var hit = (nameRe && nameRe.test(x.t)) || (tkRe && tkRe.test(x.t)) || (!nameRe && x.tk && tk && x.tk.indexOf(tk) >= 0) ||
+        (tn && tn.news.indexOf(x) >= 0);
+      if (hit && !JUNK_RE.test(x.t)) { seen[id] = 1; out.push(x); }
+    });
+    // most-covered first, but recent news ahead of big stories that are days old
+    var now = Date.now(), score = function (x) { var age = x.p ? (now - new Date(x.p).getTime()) / 86400000 : 7; return Math.log(1 + (x.n || 1)) - age * 0.35; };
+    out.sort(function (a, b) { return score(b) - score(a); });
+    return out.slice(0, 8);
+  }
+  function ownHtml(key, r) {
+    var own = ownStories(key, r);
+    if (!own.length) return "";
+    return '<h3 class="k">From Market Pulse sources · last 7 days</h3><ol class="list">' + own.map(function (x) {
+      var href = x.u || "https://news.google.com/search?q=" + encodeURIComponent('"' + x.t + '"');
+      return '<li><a class="story-t" href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(x.t) + '</a><div class="meta">' +
+        (x.sec ? secTag(x.sec) : "") + "<span>" + esc(x.s || "") + "</span>" + (x.p ? "<span>" + ago(x.p) + "</span>" : "") +
+        (x.n > 1 ? "<span>" + x.n + " outlets</span>" : "") + "</div></li>";
+    }).join("") + "</ol>";
   }
   function loadNews() {
     var key = S.pick;
@@ -661,17 +717,18 @@
       return "<li>" + (p.url ? '<a class="story-t" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.plan) + "</a>" : '<span class="story-t">' + esc(p.plan) + "</span>") +
         '<div class="meta"><span class="badge niche">tracked plan</span>' + (p.target ? "<span>target " + esc(p.target) + "</span>" : "") + "<span>" + esc((p.status || "").replace("_", " ")) + "</span></div></li>";
     });
-    if (!n || n.loading) return '<h3 class="k">Latest news</h3><p class="note">Loading the latest headlines…</p>' + (ledger.length ? '<h3 class="k">Plans &amp; moves</h3><ol class="list">' + ledger.join("") + "</ol>" : "");
-    if (n.error) return '<h3 class="k">Latest news</h3><p class="note">Couldn\'t load live headlines (' + esc(n.error) + '). <a href="' + gq + '" target="_blank" rel="noopener">Open in Google News</a></p>' +
+    var own = ownHtml(key, r);
+    if (!n || n.loading) return own + '<h3 class="k">Latest news</h3><p class="note">Loading the latest headlines…</p>' + (ledger.length ? '<h3 class="k">Plans &amp; moves</h3><ol class="list">' + ledger.join("") + "</ol>" : "");
+    if (n.error) return own + '<h3 class="k">Latest news</h3><p class="note">Couldn\'t load live headlines (' + esc(n.error) + '). <a href="' + gq + '" target="_blank" rel="noopener">Open in Google News</a></p>' +
       (ledger.length ? '<h3 class="k">Plans &amp; moves</h3><ol class="list">' + ledger.join("") + "</ol>" : "");
-    var items = n.items || [];
+    var items = goodNews(n.items);
     var li = function (x) {
       var d = x.d ? new Date(x.d.replace(" ", "T") + "Z") : null;
       return '<li><a class="story-t" href="' + esc(x.u) + '" target="_blank" rel="noopener">' + esc(x.t) + '</a><div class="meta">' +
         (PLAN_RE.test(x.t) ? '<span class="badge deal">plan / move</span>' : "") + "<span>" + esc(x.src) + "</span>" + (d && !isNaN(d) ? "<span>" + ago(d.toISOString()) + "</span>" : "") + "</div></li>";
     };
     var moves = items.filter(function (x) { return PLAN_RE.test(x.t); });
-    return '<h3 class="k">Plans &amp; moves · last 30 days</h3>' +
+    return own + '<h3 class="k">Plans &amp; moves · last 30 days</h3>' +
       ((ledger.length || moves.length) ? '<ol class="list">' + ledger.join("") + moves.slice(0, 6).map(li).join("") + "</ol>"
         : '<p class="note">No announced plans, deals or launches in the last 30 days\' headlines.</p>') +
       '<h3 class="k" style="margin-top:14px">Latest news · last 30 days</h3>' +
@@ -816,17 +873,26 @@
   function loadPrices() {
     if (PX.rows || PX.loading) return;
     PX.loading = true;
-    fetch("data/prices.json?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (r) {
+    fetch("data/prices.json", { cache: "no-cache" }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
     }).then(function (j) { PX.rows = j.rows; PX.gen = j.generated; PX.error = null; })
       .catch(function (e) { PX.error = e.message || "network error"; })
       .then(function () { PX.loading = false; showPrices(); });
   }
+  function quickRows() {                                 // prices the app already has: header tape + section quotes
+    var rows = [], seen = {};
+    var add = function (sym, name, last, chg) { if (!seen[sym] && last != null) { seen[sym] = 1; rows.push([sym, name, last, chg, /-USD$/.test(sym) ? "c" : /=F$|^\^/.test(sym) ? "m" : "s"]); } };
+    if (S.feed) {
+      (S.feed.tape || []).forEach(function (q) { add(q.symbol, q.label, q.last, q.chg); });
+      S.feed.sections.forEach(function (sec) { sec.quotes.forEach(function (q) { add(q.symbol, q.name, q.last, q.chg); }); });
+    }
+    return rows;
+  }
   function priceMatches(q) {
     q = q.trim().toLowerCase();
-    if (!q || !PX.rows) return [];
+    if (!q) return [];
     var out = [];
-    PX.rows.forEach(function (r) {                       // [symbol, name, price, chg %, kind]
+    (PX.rows || quickRows()).forEach(function (r) {                       // [symbol, name, price, chg %, kind]
       var sym = String(r[0]).toLowerCase(), nm = String(r[1]).toLowerCase(), rank;
       if (r[4] === "m" && (nm === q || sym === q || nm.indexOf(q + " ") === 0)) rank = -1;   // "gold", "dow": the market itself first
       else if (sym === q) rank = 0; else if (nm === q) rank = 1; else if (sym.indexOf(q) === 0) rank = 2;
@@ -840,11 +906,10 @@
     var q = (S.pq || "").trim();
     if (!q) return "";
     if (PX.error) return '<p class="note">Couldn\'t load prices (' + esc(PX.error) + ").</p>";
-    if (!PX.rows) return '<p class="note">Loading prices…</p>';
-    var m = priceMatches(q);
-    if (!m.length) return '<p class="note">Nothing in the app matches “' + esc(q) + '”.</p>';
+    var m = priceMatches(q);                             // instant matches from on-screen prices while the full list loads
+    if (!m.length) return '<p class="note">' + (PX.rows ? "Nothing in the app matches “" + esc(q) + "”." : "Loading every price…") + "</p>";
     var kind = { s: "Stock", c: "Coin", m: "Market" };
-    return '<table class="qtable ptable"><tbody>' + m.map(function (x) {
+    return (PX.rows ? "" : '<p class="note">Loading every price… showing the ones already on screen.</p>') + '<table class="qtable ptable"><tbody>' + m.map(function (x) {
       var r = x.r;
       return '<tr data-sheet="" data-ssym="' + esc(r[0]) + '" data-sname="' + esc(r[1]) + '" data-slast="' + (r[2] == null ? "" : r[2]) + '" data-schg="' + (r[3] == null ? "" : r[3]) +
         '" tabindex="0"><td class="sym">' + esc(r[0]) + '</td><td class="nm">' + esc(r[1]) + ' <span class="pk">' + kind[r[4]] + '</span></td><td class="num">' +
@@ -931,17 +996,17 @@
   }
   function recordFor(key) { var sh = SX.shards[shardOf(key)]; return sh ? sh[key] || null : undefined; }
   // 5-year price history (pulse/history.py -> data/p/<shard>.json, key "p:" + s:/c: key)
-  var PX = { shards: {}, loading: {} };
-  function histFor(key) { var sh = PX.shards[shardOf("p:" + key)]; return sh ? sh["p:" + key] || null : undefined; }
+  var HX = { shards: {}, loading: {} };
+  function histFor(key) { var sh = HX.shards[shardOf("p:" + key)]; return sh ? sh["p:" + key] || null : undefined; }
   function loadHist(keys, done) {
     var miss = {};
-    keys.forEach(function (k) { var n = shardOf("p:" + k); if (!PX.shards[n]) miss[n] = 1; });
+    keys.forEach(function (k) { var n = shardOf("p:" + k); if (!HX.shards[n]) miss[n] = 1; });
     Object.keys(miss).forEach(function (n) {
-      if (PX.loading[n]) return;
-      PX.loading[n] = 1;
+      if (HX.loading[n]) return;
+      HX.loading[n] = 1;
       fetch("data/p/" + n + ".json?t=" + Math.floor(Date.now() / 3600000), { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
-        .then(function (j) { PX.shards[n] = j; }).catch(function () { PX.shards[n] = {}; })
-        .then(function () { delete PX.loading[n]; if (done) done(); });
+        .then(function (j) { HX.shards[n] = j; }).catch(function () { HX.shards[n] = {}; })
+        .then(function () { delete HX.loading[n]; if (done) done(); });
     });
   }
   function needShards() {                              // load the detail shards the holdings need, then redraw once
@@ -1140,7 +1205,7 @@
       '<div class="ptile"><span>Typical value in ' + P.years + " year" + (P.years > 1 ? "s" : "") + "</span><b>" + usd(end.mid) + "</b><small>you put in " + usd(end.put) + "</small></div>" +
       '<div class="ptile"><span>Bad case · good case</span><b class="range">' + usdShort(end.lo) + " – " + usdShort(end.hi) + "</b><small>1 in 10 outcomes land below / above</small></div>" +
       '<div class="ptile"><span>Expected swings</span><b>±' + Math.round(sim.sigma * 100) + "%</b><small>in a normal year (volatility)</small></div></div>";
-    var table = '<div class="ptable-wrap"><table class="ptable"><thead><tr><th>Year</th><th>Bad case</th><th>Typical</th><th>Good case</th><th>Put in</th></tr></thead><tbody>' +
+    var table = '<div class="ytable-wrap"><table class="ytable"><thead><tr><th>Year</th><th>Bad case</th><th>Typical</th><th>Good case</th><th>Put in</th></tr></thead><tbody>' +
       sim.pts.slice(1).map(function (p) { return "<tr><td>" + (new Date().getFullYear() + p.y) + "</td><td>" + usd(p.lo) + "</td><td><b>" + usd(p.mid) + "</b></td><td>" + usd(p.hi) + "</td><td>" + usd(p.put) + "</td></tr>"; }).join("") +
       "</tbody></table></div>";
     var hold = '<ol class="pwhy">' + rows.slice().sort(function (a, b) { return b.w - a.w; }).map(function (x) {
@@ -1235,6 +1300,13 @@
   // ---------- Practice: Setup Rush, a candlestick game on real market data. The site refuses to load inside other
   // pages (X-Frame-Options: SAMEORIGIN), so this tab launches it in its own tab instead of framing it.
   var PRACTICE_URL = "https://setuprush.com/";
+  // Phantom's "browse" deeplink (docs.phantom.com/phantom-deeplinks/other-methods/browse) opens the game inside Phantom's
+  // own browser, where the wallet is already connected: no bouncing between apps to approve the connection
+  // iPhone home-screen apps open links in a small in-app browser window with toolbars, which squeezes the game.
+  // "x-safari-https://" (iOS 17+) opens the full Safari app instead, where Setup Rush fits the screen as designed.
+  var IOS_APP = /iP(hone|ad|od)/.test(navigator.userAgent) && (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
+  var PLAY_URL = IOS_APP ? PRACTICE_URL.replace(/^https:\/\//, "x-safari-https://") : PRACTICE_URL;
+  var PHANTOM_URL = "https://phantom.com/ul/browse/" + encodeURIComponent(PRACTICE_URL) + "?ref=" + encodeURIComponent("https://teapoop0001.github.io/market-pulse/");
   function viewPractice() {
     var steps = [["Spot it", "Watch for a candlestick setup as each candle closes."],
                  ["Hold to go long", "Press and hold when you think price is heading up."],
@@ -1243,7 +1315,18 @@
     return '<div><h2 class="v">Practice</h2></div>' +
       '<section class="practice"><div class="pr-hero"><div class="pr-badge">' + ICONS.practice + "</div>" +
       '<div><h3>Setup Rush</h3><p class="note">Gamified trading on real market data. Practice reading candlesticks with no money at risk.</p></div></div>' +
-      '<a class="pr-play" href="' + PRACTICE_URL + '" target="_blank" rel="noopener">Play Setup Rush<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' +
+      '<a class="pr-play" href="' + PLAY_URL + '" target="_blank" rel="noopener">Play Setup Rush<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' +
+      '<a class="pr-play pr-phantom" href="' + PHANTOM_URL + '" rel="noopener"><span class="ph-dot" aria-hidden="true"></span>Play in Phantom · wallet built in</a>' +
+      '<p class="note pr-wallet">Connecting a wallet? Use <b>Play in Phantom</b>: the game opens inside Phantom with your wallet already connected, ' +
+      "so there's no jumping between apps to approve it. When you're done, switch back to Market Pulse.</p>" +
+      // Setup Rush sizes itself to the full screen height (100vh): in a browser with a bottom toolbar that hides the bottom
+      // of the game. Run as its own home-screen app (its manifest is standalone) there's no toolbar and nothing is cut off.
+      '<div class="pr-fit"><b>Bottom of the game cut off?</b><p>Setup Rush fills the whole screen height, so the browser bottom ' +
+      "toolbar covers the bottom of the game. Give it the full screen:</p><ol>" +
+      "<li>Tap <b>Play Setup Rush</b> (it opens in Safari).</li><li>Tap <b>Share</b> › <b>Add to Home Screen</b> › <b>Add</b>.</li>" +
+      "<li>Play from the new <b>Setup Rush</b> icon: full screen, no bars, nothing cut off.</li></ol>" +
+      "<p>Quick fix without installing: in Safari tap <b>aA</b> in the address bar › <b>Hide Toolbar</b>.</p>" +
+      (IOS_APP ? '<p>Older iPhone and nothing happened? <a href="' + PRACTICE_URL + '" target="_blank" rel="noopener">Open it here instead</a>.</p>' : "") + "</div>" +
       '<ol class="pr-steps">' + steps.map(function (x, i) {
         return '<li><span class="n">' + (i + 1) + "</span><div><b>" + x[0] + "</b><p>" + x[1] + "</p></div></li>"; }).join("") + "</ol>" +
       '<p class="note">Opens setuprush.com in a new tab. Setup Rush is a separate site, not part of Market Pulse.</p></section>';
@@ -1280,10 +1363,13 @@
     }
     return SX.shards[n][sh.key] || null;
   }
+  function qKey(sh) { return "q:" + (sh.sym || sh.name || ""); }              // news key for assets without a record
+  function qRec(sh) { return { name: sh.name || sh.sym, t: sh.sym, fut: /=F$|^\^/.test(sh.sym || "") }; }
   function sheetHtml() {
     var sh = S.sheet;
     if (!sh) return "";
     var r = sheetRecord(), key = sh.key && sh.key !== "none" ? sh.key : null, rows = [];
+    if (r && sh.sym && !r.sym) r.sym = sh.sym;
     var row = function (label, v, sub) { if (v != null && v !== "–") rows.push("<div><dt>" + label + "</dt><dd>" + v + (sub ? "<small>" + sub + "</small>" : "") + "</dd></div>"); };
     var nf = function (v) { return v == null ? null : v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(0) + "K" : String(Math.round(v)); };
     var last = r && r.price != null ? r.price : sh.last;
@@ -1315,11 +1401,12 @@
       row("Sector", r.sector ? esc(r.sector) : null, r.industry ? esc(r.industry) : "");
     }
     var body = r === undefined || (!SX.idx && !SX.error) ? '<p class="note">Loading the numbers…</p>'
-      : !r ? '<p class="note">' + (/=F$|^\^/.test(sh.sym || "") ? "A futures contract or index: there's no company or coin behind it, so only the price is shown."
-                                  : "No detailed numbers for this one yet.") + "</p>"
+      : !r ? '<p class="note">' + (/=F$|^\^/.test(sh.sym || "") ? "A futures contract or index: there's no company or coin behind it, so the price and news are shown."
+                                  : "No detailed numbers for this one yet.") + "</p>" + '<div class="pnews" id="snews">' + newsHtml(qKey(sh), qRec(sh)) + "</div>"
       : '<dl class="stats sheet-stats">' + rows.join("") + "</dl>" + histBlock(key) +
         '<div class="pnews" id="snews">' + newsHtml(key, r) + "</div>";
-    if (r && key) fetchNews(key, r, function (k, rr) { var el = document.getElementById("snews"); if (el && S.sheet && S.sheet.key === k) el.innerHTML = newsHtml(k, rr); });
+    var nk = r ? key : r === null && (SX.idx || SX.error) ? qKey(sh) : null, nr = r ? r : nk ? qRec(sh) : null;
+    if (nk) fetchNews(nk, nr, function (k, rr) { var el = document.getElementById("snews"); if (el && S.sheet && (S.sheet.key === k || qKey(S.sheet) === k)) el.innerHTML = newsHtml(k, rr); });
     var chg = r && key && key[0] === "c" ? r.r1 : sh.chg;
     return '<div class="sheet-bg" data-sheetclose="1"></div><section class="sheet" role="dialog" aria-label="' + esc(sh.name || sh.sym) + '">' +
       '<div class="sheet-grip" aria-hidden="true"></div><div class="sheet-h"><div><b class="sym">' + esc((r && (r.tk || r.t)) || sh.sym) + "</b> " +
@@ -1363,6 +1450,7 @@
   });
 
   function viewMarkets() {
+    loadPrices();                                        // start the full price list now, not when the box is tapped
     return '<div><h2 class="v">Markets</h2><p class="lede">Last price and change on the day for each section\'s key names, refreshed with every update.</p></div>' +
       '<div class="search"><label class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
       '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="psearch" type="search" autocomplete="off" spellcheck="false" ' +

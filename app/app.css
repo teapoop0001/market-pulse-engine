@@ -271,7 +271,7 @@ h3.k { font: 700 11.5px/1.2 var(--body); text-transform: uppercase; letter-spaci
   box-shadow: inset 0 1px 0 var(--hl); transition: border-color .2s, box-shadow .2s; }
 .sbox:focus-within { border-color: var(--accent); box-shadow: 0 0 18px var(--glow), inset 0 1px 0 var(--hl); }
 .sbox svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
-.sbox input { flex: 1; min-width: 0; background: none; border: 0; color: var(--ink); font: 500 15px var(--body); padding: 12px 0; outline: none; }
+.sbox input { flex: 1; min-width: 0; background: none; border: 0; color: var(--ink); font: 500 16px var(--body); padding: 12px 0; outline: none; }
 .sbox input::placeholder { color: var(--muted); }
 .sres { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
 .sres button { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 9px 10px; border-radius: 12px; cursor: pointer; text-align: left; }
@@ -480,11 +480,11 @@ button.pulse-mark:active { transform: scale(.9); }
 .pc-legend .k-mid { height: 3px; vertical-align: 2px; background: var(--accent); }
 .pc-legend .k-band { background: rgba(62, 214, 242, .28); }
 .pc-legend .k-put { height: 0; border-top: 2px dashed var(--muted); border-radius: 0; vertical-align: 3px; }
-.ptable-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
-.ptable { width: 100%; border-collapse: collapse; font: 13px var(--mono); font-variant-numeric: tabular-nums; }
-.ptable th { text-align: right; color: var(--muted); font: 600 11px var(--body); text-transform: uppercase; letter-spacing: .05em; padding: 10px 12px 6px; }
-.ptable td { text-align: right; padding: 7px 12px; border-top: 1px solid var(--line); white-space: nowrap; }
-.ptable th:first-child, .ptable td:first-child { text-align: left; }
+.ytable-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; }
+.ytable { width: 100%; border-collapse: collapse; font: 13px var(--mono); font-variant-numeric: tabular-nums; }
+.ytable th { text-align: right; color: var(--muted); font: 600 11px var(--body); text-transform: uppercase; letter-spacing: .05em; padding: 10px 12px 6px; }
+.ytable td { text-align: right; padding: 7px 12px; border-top: 1px solid var(--line); white-space: nowrap; }
+.ytable th:first-child, .ytable td:first-child { text-align: left; }
 .pwhy { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .pwhy li { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 14px; }
 .pwhy-h { display: flex; gap: 10px; align-items: baseline; }
@@ -494,7 +494,7 @@ button.pulse-mark:active { transform: scale(.9); }
 .pwhy-h .pmu { font: 600 13px var(--mono); }
 .pwhy .note { margin-top: 4px; font-size: 12.5px; }
 @media (max-width: 430px) { .ptile.hero b { font-size: 32px; } .ptile b { font-size: 19px; } .pamt input { width: 74px; } }
-@media (max-width: 430px) { .ptable td, .ptable th { padding-left: 8px; padding-right: 8px; } .ptable { font-size: 12px; } }
+@media (max-width: 430px) { .ytable td, .ytable th { padding-left: 8px; padding-right: 8px; } .ytable { font-size: 12px; } }
 
 /* real price history: portfolio backtest tile and the 5-year block on search cards */
 .ptile.past { grid-column: 1 / -1; }
@@ -573,3 +573,18 @@ tr[data-ssym]:hover, tr[data-ssym]:focus-visible { background: var(--surface-2);
 .list > li, .ideas > li, .pwhy > li, .qtable tbody tr { content-visibility: auto; contain-intrinsic-size: auto 110px; }
 .qtable tbody tr { contain-intrinsic-size: auto 44px; }
 @media (prefers-reduced-motion: reduce) { .stamp .live-dot::after, .rcard.front::after, .pulse-strip .blip { animation: none; } }
+
+/* iPhone Safari zooms into any text box under 16px: keep every input at 16px or more */
+input, select, textarea { font-size: max(16px, 1em); }
+
+/* Practice: open Setup Rush inside Phantom (wallet built in) */
+.pr-play.pr-phantom { background: linear-gradient(90deg, #ab9ff2, #6c5ce7); color: #fff; box-shadow: 0 0 22px rgba(171, 159, 242, .4); }
+.pr-phantom .ph-dot { width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, .8); }
+.pr-wallet { margin: -6px 2px 0; font-size: 12.5px; }
+.pr-wallet b { color: var(--ink); }
+
+.pr-fit { background: var(--surface-2); border: 1px solid rgba(62, 214, 242, .3); border-radius: 16px; padding: 12px 14px; font-size: 13.5px; }
+.pr-fit b { color: var(--ink); }
+.pr-fit > b:first-child { display: block; font: 700 15px var(--display); margin-bottom: 4px; }
+.pr-fit p { margin: 4px 0; color: var(--muted); }
+.pr-fit ol { margin: 6px 0; padding-left: 20px; color: var(--muted); display: grid; gap: 4px; }

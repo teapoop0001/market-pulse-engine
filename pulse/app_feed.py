@@ -9,6 +9,7 @@ The app is a static page, so any web host can serve the app folder; publishing i
 import datetime as dt
 import json
 import re
+import time
 
 from . import REPORTS, ROOT, db, docs
 from .analysis import rank_stories
@@ -167,6 +168,37 @@ TAPE_NOISE = re.compile(r"\b(rates? today|prices? today|bullion rates|per tola|t
                         r"kolkata|bengaluru|hyderabad|karachi|lahore|dubai) today|horoscope)\b", re.I)
 
 
+NEWS_INDEX_EVERY = 3 * 3600
+
+
+def write_news_index(con, cfg: dict, sec_of: dict, days: float = 7.0, keep: int = 5000) -> None:
+    """data/news-index.json: the best-ranked stories of the last week (verified feeds + Google News, deduplicated,
+    with outlet counts), searched by the app's asset sheet and search cards for news about one stock or coin.
+    Rebuilt at most every 3 hours (ranking a week of stories takes a while)."""
+    last = db.get_state(con, "news_index_at") or 0
+    if time.time() - float(last) < NEWS_INDEX_EVERY and (APP_DATA / "news-index.json").exists():
+        return
+    t0 = time.time()
+    ranked = rank_stories(db.articles_since(con, iso(utcnow() - dt.timedelta(days=days))), cfg, days)
+    rows = []
+    for s in ranked:
+        if sec_of.get(s.get("theme")) == "deals_wire" and (s.get("coverage") or 1) < 2:
+            continue
+        pub = s.get("published")
+        link = s.get("link") or s.get("url") or ""
+        if "news.google.com" in link:      # long redirect links: the app links a Google News search for the headline instead
+            link = ""
+        rows.append([s["title"], link, s.get("source", ""), (iso(pub) or "")[:16] if pub else None,
+                     s.get("coverage", 1), sec_of.get(s.get("theme"), "main"), 1 if s.get("rumor") else 0])
+        if len(rows) >= keep:
+            break
+    tmp = APP_DATA / "news-index.json.tmp"
+    tmp.write_text(json.dumps({"generated": iso(utcnow()), "rows": rows}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    tmp.replace(APP_DATA / "news-index.json")
+    db.set_state(con, "news_index_at", time.time())
+    log(f"app feed: news index {len(rows)} stories ({time.time() - t0:.0f}s)")
+
+
 def tape_news(con, cfg: dict, tape: list[dict], sec_of: dict, days: float = 3.0) -> dict:
     """For each header price: the most important stories of the last few days (ranked like the rest of the app) and,
     separately, rumours that carry real weight (several outlets, or a top-tier / specialist source). Ranking keeps
@@ -283,6 +315,10 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
     except Exception as e:  # noqa: BLE001
         log(f"app feed: header news failed: {e}")
         tnews = carry.get("tape_news") or {}
+    try:
+        write_news_index(con, cfg, sec_of)
+    except Exception as e:  # noqa: BLE001
+        log(f"app feed: news index failed: {e}")
     feed = {"generated": iso(utcnow()), "version": 1, "tape": tape, "tape_news": tnews,
             "live": {"top": [_story(s, sec_of) for s in top], "stream": [_story(s, sec_of) for s in stream[:150]]},
             "sections": sections}
