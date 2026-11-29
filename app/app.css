@@ -620,3 +620,31 @@ input, select, textarea { font-size: max(16px, 1em); }
 /* Wickline: Bag Benders' own trading game (app/wickline, built from D:/Bag Benders/Practice Game) */
 .pr-play.pr-wick { background: linear-gradient(90deg, #ffb347, #ffd88a); color: #1b1203; box-shadow: 0 0 22px rgba(255, 179, 71, .38); }
 .pr-wick .wk-dot { width: 10px; height: 18px; border-radius: 2px; background: #1b1203; box-shadow: 0 -5px 0 -3px #1b1203, 0 5px 0 -3px #1b1203; }
+
+/* leadership */
+.owners.lead { margin-top: 10px; }
+.lead .deep-btn { margin-top: 0; }
+.lhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.lname { display: block; font: 700 17px var(--body); }
+.lhead small { color: var(--muted); font-size: 12px; }
+.lsum { margin: 10px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--ink); }
+.lbadge { font: 700 10.5px var(--body); letter-spacing: .04em; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.lbadge.good { background: rgba(52, 224, 162, .14); color: var(--up); }
+.lbadge.bad { background: rgba(255, 93, 124, .14); color: var(--down); }
+.lbadge.found { background: var(--accent-soft); color: var(--ink); border: 1px solid var(--accent); }
+.lrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 6px 0; }
+.lk { color: var(--muted); font-size: 12px; }
+.lv { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.lv b { font: 700 15px var(--mono); }
+.lv small { color: var(--muted); font: 500 11.5px var(--mono); }
+.lpath, .lprior { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lpath li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.lpath li small { color: var(--muted); text-align: right; }
+.lprior > li { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.lco { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lco b { font-size: 14px; }
+.lco .tick { font: 700 11px var(--mono); color: var(--ink); background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 999px; padding: 3px 9px; cursor: pointer; }
+.lprior ul, .ledu { margin: 6px 0 2px; padding-left: 18px; font-size: 12.5px; color: var(--ink); }
+.lprior ul small { color: var(--muted); font-family: var(--mono); }
+.lprior .note { margin: 6px 0 0; }
+.lead .note a { color: var(--accent); }

@@ -288,6 +288,15 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
         holders2.build_all(pri, max_new=int(cfg.get("deep_holders_per_run", 25)), cfg=cfg)
     except Exception as e:  # noqa: BLE001
         log(f"invest: deep holders failed: {e}")
+    # leadership: the CEO's background and how their earlier companies did (pulse/leaders.py), biggest first
+    try:
+        from . import leaders
+        lp = [(r["t"], r["name"]) for r in sorted((r for r in raw.values() if r["secs"]), key=lambda r: -(r["mcap"] or 0))]
+        lp += [(r["t"], r["name"]) for r in sorted(raw.values(), key=lambda r: -(r["mcap"] or 0))[:800]]
+        seen_l = set()
+        leaders.build_all([x for x in lp if not (x[0] in seen_l or seen_l.add(x[0]))], cfg, max_new=int(cfg.get("leaders_per_run", 12)))
+    except Exception as e:  # noqa: BLE001
+        log(f"invest: leaders failed: {e}")
     deep_set = holders2.deep_tickers()
     for e in etfs:
         if e["t"] in deep_set:

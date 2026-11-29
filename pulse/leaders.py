@@ -1,0 +1,406 @@
+"""Leadership for the Invest search: who runs the company, where they came from, and how the companies they came
+from did - while they were there and after they left - against the S&P 500.
+
+Sources (found with precise digging, 2026-11-29; all public, no login):
+  - Yahoo Finance quoteSummary assetProfile.companyOfficers: the CEO's name, title, age and total pay. (Some listings,
+    e.g. NVDA, return no officers; then the name comes from the proxy statement.)
+  - SEC EDGAR: data.sec.gov/submissions/CIK##########.json -> the latest DEF 14A (proxy statement), whose director and
+    executive biographies are written by the company itself: when the CEO started, earlier employers and roles,
+    education. www.sec.gov/files/company_tickers.json maps tickers to CIKs and is also used to recognise which earlier
+    employers are listed today. (sec.gov needs a contact e-mail in the User-Agent; the user approved it, sec.gov only.)
+  - Wikipedia REST API (en.wikipedia.org/api/rest_v1/page/summary/<name>): a short public bio for well-known CEOs,
+    used only when it clearly refers to this company's CEO.
+  - Wikidata was tested and left out: its CEO and employer records are incomplete and sometimes wrong.
+  - Yahoo chart (v8/finance/chart, monthly, adjusted): stock returns of earlier employers during and after the CEO's
+    time there, and of this company since the CEO took over, each next to SPY over the same months.
+
+Career facts are pulled out of the biography text by Claude when the claude CLI is available (local runs), told to use
+only what the text says; otherwise a simpler pattern reader is used. Nothing is invented: every company and year shown
+comes from the proxy or Wikipedia text, which the card links to.
+
+A proxy statement comes once a year, so each ticker is refreshed every 30 days and ~20 new tickers are done per run.
+Output: app/data/ceo/<0-39>.json shards, loaded by the app only when a card's Leadership section is opened."""
+import datetime as dt
+import html
+import json
+import re
+import time
+import urllib.parse
+
+from . import DATA, ROOT
+from .util import http_get, log
+
+CACHE = DATA / "leaders"
+OUT = ROOT / "app" / "data" / "ceo"
+SHARDS = 40
+WIKI_UA = "MarketPulse/2.0 (personal research)"
+SEC_FILES = {}
+
+
+def shard_of(key: str) -> int:      # same hash as the app's shardOf()
+    h = 0
+    for i, ch in enumerate(key):
+        h = (h + (i + 1) * ord(ch)) % 100003
+    return h % SHARDS
+
+
+# ------------------------------------------------------------ SEC
+def _sec(url: str, ua: str) -> bytes:
+    time.sleep(0.15)                 # well under the SEC's 10 requests a second
+    return http_get(url, timeout=60, ua=ua)
+
+
+def _tickers(ua: str) -> dict:
+    if "t" not in SEC_FILES:
+        f = CACHE / "_company_tickers.json"
+        if not f.exists() or time.time() - f.stat().st_mtime > 7 * 86400:
+            f.write_bytes(_sec("https://www.sec.gov/files/company_tickers.json", ua))
+        SEC_FILES["t"] = json.loads(f.read_text(encoding="utf-8"))
+    return SEC_FILES["t"]
+
+
+NOISE = re.compile(r"\b(the|inc|incorporated|corp|corporation|co|company|ltd|limited|plc|llc|lp|holdings?|group|sa|ag|nv|se|de|del|new)\b")
+
+
+def norm(name: str) -> str:
+    s = re.sub(r"[^a-z0-9 ]", " ", (name or "").lower().replace("&", " and "))
+    return re.sub(r"\s+", " ", NOISE.sub(" ", s)).strip()
+
+
+def _name_index(ua: str) -> dict:
+    if "n" not in SEC_FILES:
+        idx = {}
+        for v in _tickers(ua).values():
+            k = norm(v["title"])
+            if k and k not in idx:            # first row = the main share class
+                idx[k] = v["ticker"]
+        SEC_FILES["n"] = idx
+    return SEC_FILES["n"]
+
+
+def listed_ticker(company: str, ua: str) -> str | None:
+    """Ticker for an earlier employer if it is a US-listed company today (by its name, or a bare ticker like 'AMD')."""
+    if not company:
+        return None
+    idx = _name_index(ua)
+    k = norm(company)
+    if k in idx:
+        return idx[k]
+    if re.fullmatch(r"[A-Z]{2,5}", company.strip()):
+        for v in _tickers(ua).values():
+            if v["ticker"] == company.strip():
+                return v["ticker"]
+    return None
+
+
+def proxy_text(t: str, ua: str) -> tuple[str, str, str] | None:
+    """(plain text, url, filing date) of the latest DEF 14A, or None."""
+    cik = next((v["cik_str"] for v in _tickers(ua).values() if v["ticker"] == t.upper()), None)
+    if not cik:
+        return None
+    rec = json.loads(_sec("https://data.sec.gov/submissions/CIK%010d.json" % cik, ua))["filings"]["recent"]
+    for i, form in enumerate(rec["form"]):
+        if form == "DEF 14A":
+            url = "https://www.sec.gov/Archives/edgar/data/%d/%s/%s" % (cik, rec["accessionNumber"][i].replace("-", ""), rec["primaryDocument"][i])
+            raw = _sec(url, ua).decode("utf-8", "replace")
+            txt = html.unescape(re.sub(r"<[^>]+>", " ", raw))
+            return re.sub(r"\s+", " ", re.sub(r"[​ ]", " ", txt)), url, rec["filingDate"][i]
+    return None
+
+
+CAREER = re.compile(r"(Prior to|prior to|previously|Previously|served as|joined|founded|co-founded|was (?:the )?(?:President|Chief|Senior|Executive|Vice)|"
+                    r"degree|graduated|holds an?|received an?|B\.S\.|M\.B\.A|MBA|from \d{4} (?:to|until))")
+
+
+def bio_from_proxy(txt: str, name: str) -> str:
+    """The proxy passage that describes this person's career: from a sentence naming them up to where the next person's
+    profile starts (another "Age:" / "Director Since" block), scored by the career facts in sentences about them."""
+    parts = [p for p in re.split(r"[\s,.]+", re.sub(r"^(Mr|Ms|Mrs|Dr)\.?\s+", "", name)) if len(p) > 1 and p not in ("Jr", "Sr", "CPA", "III", "II", "None")]
+    if not parts:
+        return ""
+    last = parts[-1]
+    about = re.compile(r"\b(" + re.escape(last) + r"|He|She|His|Her)\b")
+    best, score = "", 0
+    for m in re.finditer(re.escape(last), txt):
+        seg = txt[m.start(): m.start() + 3000]
+        stop = re.search(r" Age:? \d{2}\b| Director Since|\u201cDirectors\u201d above| Executive Officers? (?:of|Who)", seg[200:])
+        if stop:
+            seg = seg[:200 + stop.start()]
+        seg = seg[:2400]
+        sents = re.split(r"(?<=[a-z0-9)\"\u2019]\.) (?=[A-Z])", seg)
+        sc = sum(len(CAREER.findall(s)) for s in sents if about.search(s))
+        sc += 2 if re.search(r"Chief Executive Officer|CEO|founded", seg[:600]) else 0
+        sc -= 5 if "can be found" in seg[:300] else 0
+        if sc > score:
+            best, score = seg, sc
+    st = best.rfind(parts[0], 0, 220) if parts[0] in best[:220] else 0
+    return best[max(0, st):].strip() if score >= 3 else ""
+
+
+def ceo_from_proxy(txt: str) -> str | None:
+    for pat in (r"([A-Z][a-zA-Z.\-]+(?: [A-Z][a-zA-Z.\-]+){1,3}) (?:has served|has been|serves) as (?:our |the Company.s )?(?:co-founder, )?(?:President(?:,| and) )?Chief Executive Officer",
+                r"([A-Z][a-zA-Z.\-]+(?: [A-Z][a-zA-Z.\-]+){1,3}) (?:co-)?founded [A-Z][\w]+ in \d{4} and has served[^.]{0,60}Chief Executive Officer",
+                r"([A-Z][a-zA-Z.\-]+(?: [A-Z][a-zA-Z.\-]+){1,3}), (?:our )?(?:President and )?Chief Executive Officer"):
+        m = re.search(pat, txt)
+        nm = re.sub(r"^(None|Mr\.?|Ms\.?|Dr\.?)\s+", "", m.group(1)) if m else ""
+        if m and not re.match(r"(The|Our|Each|Board|Company)\b", nm):
+            return nm
+    return None
+
+
+# ------------------------------------------------------------ Yahoo
+def officers(op, crumb, t: str) -> list:
+    from .sources import _summary
+    try:
+        return _summary(op, crumb, t, "assetProfile").get("assetProfile", {}).get("companyOfficers", []) or []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def pick_ceo(offs: list) -> dict | None:
+    for o in offs:
+        ti = (o.get("title") or "")
+        if re.search(r"\bCEO\b|Chief Executive", ti) and not re.search(r"Former|Deputy|Division|Segment|Subsidiary", ti, re.I):
+            return o
+    return None
+
+
+MONTHLY = {}
+
+
+def monthly(sym: str) -> list:
+    """[(yyyy-mm, adjusted close)] for the full listed history, monthly."""
+    if sym not in MONTHLY:
+        try:
+            j = json.loads(http_get("https://query1.finance.yahoo.com/v8/finance/chart/" + urllib.parse.quote(sym) + "?range=max&interval=1mo", timeout=30))
+            r = j["chart"]["result"][0]
+            adj = (r.get("indicators", {}).get("adjclose") or [{}])[0].get("adjclose") or r["indicators"]["quote"][0]["close"]
+            MONTHLY[sym] = [(dt.datetime.fromtimestamp(ts, dt.timezone.utc).strftime("%Y-%m"), v) for ts, v in zip(r["timestamp"], adj) if v]
+        except Exception:  # noqa: BLE001
+            MONTHLY[sym] = []
+        time.sleep(0.4)
+    return MONTHLY[sym]
+
+
+def first_month(sym: str) -> str | None:
+    s = monthly(sym)
+    return s[0][0] if s else None
+
+
+def ret(sym: str, a: str, b: str | None) -> float | None:
+    """Total return (%) from month a (yyyy-mm) to month b (or the latest). None if the stock wasn't listed then."""
+    s = monthly(sym)
+    if not s or a < s[0][0] or (b and b < a):
+        return None
+    pa = next((v for m, v in s if m >= a), None)
+    pb = s[-1][1] if not b else next((v for m, v in reversed(s) if m <= b), None)
+    if not pa or not pb:
+        return None
+    return round((pb / pa - 1) * 100, 1)
+
+
+def _month(v, end: bool) -> str | None:
+    """'2014' -> '2014-01' (or '2014-12' for an end), '2026-09' stays. None if not a year."""
+    m = re.fullmatch(r"(\d{4})(?:-(\d{1,2}))?", str(v or "").strip())
+    if not m:
+        return None
+    return f"{m.group(1)}-{int(m.group(2)):02d}" if m.group(2) else f"{m.group(1)}-{'12' if end else '01'}"
+
+
+def perf(sym: str, y0, y1) -> dict | None:
+    """Stock return during y0..y1 (to now if y1 is empty) and after y1, each next to SPY over exactly the same months.
+    If the stock listed after y0, both are measured from its first listed month, and "from" says so."""
+    a, b = _month(y0, False), _month(y1, True)
+    if not a:
+        return None
+    f0 = first_month(sym)
+    if not f0 or (b and b < f0):
+        return None
+    out = {}
+    if a < f0:
+        a = f0
+        out["from"] = f0
+    out["during"], out["spy"] = ret(sym, a, b), ret("SPY", a, b)
+    if b:
+        out["after"], out["spy_after"] = ret(sym, b, None), ret("SPY", b, None)
+    return out if out.get("during") is not None or out.get("after") is not None else None
+
+
+# ------------------------------------------------------------ Wikipedia
+def wiki(name: str, company: str) -> dict | None:
+    q = re.sub(r"^(Mr|Ms|Mrs|Dr)\.?\s+", "", name).strip()
+    q = re.sub(r",? (Jr|Sr|II|III|CPA|Ph\.?D|J\.D)\.?,?", "", q)
+    q = re.sub(r"\s+[A-Z]\.\s+", " ", " " + q + " ").strip()          # drop middle initials
+    key = norm(company).split(" ")[0] if company else ""
+    if not key:
+        return None
+    try:
+        s = json.loads(http_get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" +
+                                urllib.parse.quote(f'{q} {company} chief executive'), timeout=20, tries=1, ua=WIKI_UA))
+        titles = [x["title"] for x in s.get("query", {}).get("search", [])]
+    except Exception:  # noqa: BLE001
+        return None
+    sur = norm(q).split(" ")[-1]
+    for ti in titles:
+        if sur not in norm(ti):
+            continue                                                     # the page must be about a person with this surname
+        try:
+            j = json.loads(http_get("https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(ti.replace(" ", "_")), timeout=20, tries=1, ua=WIKI_UA))
+        except Exception:  # noqa: BLE001
+            continue
+        ext, desc = j.get("extract") or "", j.get("description") or ""
+        if j.get("type") == "standard" and key in norm(ext + " " + desc):
+            return {"text": ext[:900], "url": (j.get("content_urls") or {}).get("desktop", {}).get("page", "")}
+    return None
+
+
+# ------------------------------------------------------------ career facts
+PROMPT = """From the biography text below, extract this person's career as JSON. Use ONLY facts stated in the text; never add
+companies, roles or years from your own knowledge. Unknown values are null.
+Return exactly: {"ceo_since": "YYYY-MM" or "YYYY" or null, "founder": true/false, "prior": [{"company": "...", "role": "...", "from": year or null, "to": year or null}],
+"education": ["degree, school", ...], "inside": [{"role": "...", "from": year or null}], "boards": ["other public company boards now", ...], "summary": "one plain sentence about their background"}
+"prior" = roles at OTHER organisations before this company, most recent first, at most 6. "inside" = roles held at this company before becoming CEO, oldest first, at most 4.
+"ceo_since" = when they became CEO here: "YYYY-MM" if the month is stated, else "YYYY" (the founding year if they founded it and have run it since).
+Person: %s. Current company: %s.
+
+TEXT:
+%s
+"""
+
+
+def ai_extract(name: str, company: str, text: str) -> dict | None:
+    from .analysis import ask_claude, find_claude
+    if not find_claude():
+        return None
+    out = None
+    for attempt in range(2):                    # one retry: a single failed call shouldn't fall back to the pattern reader
+        out = ask_claude(PROMPT % (name, company, text[:5000]), timeout=180)
+        if out and "{" in out:
+            break
+        time.sleep(20)
+    if not out:
+        return None
+    m = re.search(r"\{.*\}", out, re.S)
+    try:
+        j = json.loads(m.group(0)) if m else None
+    except ValueError:
+        return None
+    if not isinstance(j, dict):
+        return None
+    low = text.lower()
+    j["prior"] = [p for p in (j.get("prior") or []) if isinstance(p, dict) and p.get("company")
+                  and norm(p["company"]).split(" ")[0] in norm(low)][:6]           # keep only companies the text names
+    return j
+
+
+def regex_extract(name: str, company: str, text: str) -> dict:
+    prior, seen = [], set()
+    pat = re.compile(r"(?:served|worked|was employed|was) as (?:the |a |an )?([A-Z][^,;.]{2,70}?) (?:at|of|with) ((?:[A-Z][\w&'\-]*\.?(?: |, )?){1,5})"
+                     r"(?:[^.]{0,40}?(?:from|between) (\d{4})(?: to | until | and |\s*[-–]\s*)(\d{4}|present))?")
+    for m in pat.finditer(text):
+        co = m.group(2).strip(" ,")
+        if norm(co) in seen or (company and norm(co) == norm(company)) or len(co) < 3:
+            continue
+        seen.add(norm(co))
+        prior.append({"company": co, "role": m.group(1).strip(), "from": m.group(3), "to": None if (m.group(4) or "").startswith("p") else m.group(4)})
+    since = re.search(r"Chief Executive Officer (?:since|in) (?:\w+ )?(\d{4})|(?:appointed|became|named) (?:as )?(?:our )?(?:President and )?Chief Executive Officer in (?:\w+ )?(\d{4})"
+                      r"|founded \w+ in (\d{4})", text)
+    edu = re.findall(r"(?:holds|received|earned) (?:an? |his |her )?((?:[A-Z][\w.]*\s?){1,6}(?:degree)?[^.]{0,60}? from (?:the )?[A-Z][\w ]{3,60})", text)
+    return {"ceo_since": next((g for g in (since.groups() if since else []) if g), None), "founder": bool(re.search(r"\b(co-)?founded\b", text[:600])),
+            "prior": prior[:6], "education": [e.strip() for e in edu[:3]], "boards": [], "summary": None}
+
+
+# ------------------------------------------------------------ one company
+def build_one(t: str, company: str, ua: str, op, crumb) -> dict:
+    offs = officers(op, crumb, t) if op else []
+    ceo = pick_ceo(offs)
+    px = proxy_text(t, ua)
+    name = (ceo or {}).get("name") or (ceo_from_proxy(px[0]) if px else None)
+    if not name:
+        return {"t": t, "none": 1, "fetched": dt.date.today().isoformat()}
+    bio = bio_from_proxy(px[0], name) if px else ""
+    wk = wiki(name, company)
+    text = (bio + ("\n\nWikipedia: " + wk["text"] if wk else "")).strip()
+    facts = (ai_extract(name, company, text) if text else None) or (regex_extract(name, company, text) if text else {})
+    src = "ai" if facts and facts.get("summary") is not None else "pattern"
+    for p in facts.get("prior") or []:
+        tk = listed_ticker(p["company"], ua)
+        if tk and tk != t:
+            p["t"] = tk
+            p["perf"] = perf(tk, p.get("from"), p.get("to"))
+    since = facts.get("ceo_since")
+    if not since:
+        m = re.search(r"(?:founded|co-founded) [^.]{0,40}? in (\d{4}) and has (?:served|been)[^.]{0,80}Chief Executive|Chief Executive Officer since (?:\w+ )?(\d{4})", text)
+        since = next((g for g in (m.groups() if m else []) if g), None)
+    here = perf(t, since, None) if since else None
+    return {"t": t, "name": re.sub(r"^(Mr|Ms|Mrs|Dr)\.?\s+", "", re.sub(r"\s+", " ", name)), "title": (ceo or {}).get("title") or "Chief Executive Officer",
+            "age": (ceo or {}).get("age"), "born": (ceo or {}).get("yearBorn"), "pay": ((ceo or {}).get("totalPay") or {}).get("raw") if isinstance((ceo or {}).get("totalPay"), dict) else (ceo or {}).get("totalPay"),
+            "since": since, "founder": bool(facts.get("founder")), "here": here, "prior": facts.get("prior") or [], "edu": facts.get("education") or [],
+            "inside": facts.get("inside") or [], "boards": facts.get("boards") or [], "summary": facts.get("summary"), "bio": bio[:1600], "wiki": wk,
+            "proxy": px[1] if px else None, "proxy_date": px[2] if px else None, "how": src, "fetched": dt.date.today().isoformat(),
+            "others": [[re.sub(r"^(Mr|Ms|Mrs|Dr)\.?\s+", "", re.sub(r"\s+", " ", o.get("name", ""))), o.get("title"), o.get("age")] for o in offs if o is not ceo][:4]}
+
+
+def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max_age_days: int = 30) -> int:
+    """priority = [(ticker, company name), ...] most important first. Refreshes up to max_new tickers, then writes the
+    app's data/ceo shards. Returns how many tickers have leadership data."""
+    from .sec13f import _ua
+    from .sources import _yahoo_session
+    CACHE.mkdir(parents=True, exist_ok=True)
+    ua = _ua(cfg)
+    op, crumb = _yahoo_session()
+    from .analysis import find_claude
+    have_ai = bool(find_claude())
+    done, now = 0, time.time()
+    for t, company in priority:
+        if done >= max_new:
+            break
+        f = CACHE / f"{t}.json"
+        if f.exists() and now - f.stat().st_mtime < max_age_days * 86400:
+            try:
+                weak = json.loads(f.read_text(encoding="utf-8")).get("how") == "pattern" and have_ai
+            except ValueError:
+                weak = True
+            if not weak:
+                continue
+        try:
+            f.write_text(json.dumps(build_one(t, company, ua, op, crumb)), encoding="utf-8")
+            done += 1
+        except Exception as e:  # noqa: BLE001
+            log(f"leaders: {t} failed: {e}")
+    shards = [dict() for _ in range(SHARDS)]
+    n = 0
+    for f in CACHE.glob("*.json"):
+        if f.stem.startswith("_"):
+            continue
+        try:
+            rec = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if rec.get("none"):
+            continue
+        shards[shard_of("c:" + f.stem)]["c:" + f.stem] = rec
+        n += 1
+    OUT.mkdir(parents=True, exist_ok=True)
+    for i, s in enumerate(shards):
+        (OUT / f"{i}.json").write_text(json.dumps(s, separators=(",", ":")), encoding="utf-8")
+    log(f"leaders: {done} refreshed, {n} companies with leadership data")
+    return n
+
+
+if __name__ == "__main__":          # python -m pulse.leaders NVDA "NVIDIA" ...  (one-off test)
+    import sys
+    from . import ROOT as _R
+    cfg = json.loads((_R / "config.json").read_text(encoding="utf-8"))
+    loc = _R / "config.local.json"
+    if loc.exists():
+        cfg.update(json.loads(loc.read_text(encoding="utf-8")))
+    a = sys.argv[1:]
+    from .sec13f import _ua
+    from .sources import _yahoo_session
+    CACHE.mkdir(parents=True, exist_ok=True)
+    op, crumb = _yahoo_session()
+    for i in range(0, len(a), 2):
+        r = build_one(a[i], a[i + 1], _ua(cfg), op, crumb)
+        (CACHE / f"{a[i]}.json").write_text(json.dumps(r), encoding="utf-8")
+        print(json.dumps({k: v for k, v in r.items() if k not in ("bio",)}, indent=1)[:2500])

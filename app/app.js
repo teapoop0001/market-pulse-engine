@@ -507,6 +507,74 @@
     }
     return out + '<p class="note">' + (d.filers || 0).toLocaleString() + " largest 13F positions tracked \u00B7 13F filings via 13f.info" + (sm ? ", holder counts and insider trades via Nasdaq" : "") + " \u00B7 updated " + esc(d.fetched || "") + "</p></div>";
   }
+  // ---------- Leadership: the CEO, where they came from, and how the companies they came from did (pulse/leaders.py)
+  var LX = { shards: {}, loading: {} };
+  function leadRec(t) { var sh = LX.shards[shardOf("c:" + t)]; return sh ? (sh["c:" + t] || false) : null; }
+  function loadLead(t) {
+    var n = shardOf("c:" + t);
+    if (LX.shards[n] || LX.loading[n]) return;
+    LX.loading[n] = 1;
+    fetch("data/ceo/" + n + ".json", { cache: "no-cache" }).then(function (x) { return x.json(); })
+      .then(function (j) { LX.shards[n] = j; }).catch(function () { LX.shards[n] = {}; })
+      .then(function () { LX.loading[n] = 0; if (S.lead && shardOf("c:" + S.lead) === +n) render(); });
+  }
+  function pctBig(v) {                       // +38.9%  ·  +2,120%  ·  3,600x
+    if (v == null) return "–";
+    if (v >= 1000) return (1 + v / 100).toLocaleString(undefined, { maximumFractionDigits: 0 }) + "×";
+    return (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: Math.abs(v) >= 100 ? 0 : 1 }) + "%";
+  }
+  function vsMarket(v, spy) {
+    if (v == null) return "";
+    var beat = spy == null ? null : v - spy;
+    return '<span class="lv"><b class="' + (v >= 0 ? "up" : "down") + '">' + pctBig(v) + "</b>" + (spy == null ? "" : "<small>S&amp;P 500 " + pctBig(spy) + "</small>") +
+      (beat == null ? "" : '<span class="lbadge ' + (beat >= 0 ? "good" : "bad") + '">' + (beat >= 0 ? "beat the market" : "trailed the market") + "</span>") + "</span>";
+  }
+  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function ym(v) { return esc(String(v).replace(/^(\d{4})-(\d{2})$/, function (m, y, mo) { return MON[+mo - 1] + " " + y; })); }
+  function yrs(a, b) { return a || b ? esc(a || "?") + "–" + esc(b || "?") : ""; }
+  function leadHtml(r) {
+    var t = r.t, open = S.lead === t;
+    var btn = '<button type="button" class="deep-btn lead-btn" data-lead="' + esc(t) + '">' + (open ? "Hide leadership" : "Leadership · who runs it, where they came from ›") + "</button>";
+    if (!open) return '<div class="owners lead">' + btn + "</div>";
+    var d = leadRec(t);
+    if (d === null) { loadLead(t); return '<div class="owners lead">' + btn + '<p class="note">Loading leadership…</p></div>'; }
+    if (!d) return '<div class="owners lead">' + btn + '<p class="note">Leadership background for this company hasn’t been researched yet. The biggest companies are done first and more are added every update.</p></div>';
+    var out = '<div class="lhead"><div><b class="lname">' + esc(d.name) + "</b><small>" + esc(d.title || "CEO") + (d.age ? " · age " + d.age : "") + "</small></div>" +
+      (d.founder ? '<span class="lbadge found">Founder</span>' : "") + "</div>";
+    var nCo = Object.keys((d.prior || []).reduce(function (a, p) { a[p.company] = 1; return a; }, {})).length;
+    var facts = [["CEO since", d.since ? ym(d.since) : "–"], ["Total pay", d.pay ? money(d.pay) : "–"], ["Earlier employers", String(nCo)]];
+    out += '<div class="dstats">' + facts.map(function (f) { return "<div><b>" + f[1] + "</b><small>" + f[0] + "</small></div>"; }).join("") + "</div>";
+    if (d.summary) out += '<p class="lsum">' + esc(d.summary) + "</p>";
+    if (d.here && d.here.during != null)
+      out += "<h4>The stock since they took over" + (d.here.from ? " (listed " + ym(d.here.from) + ")" : "") + '</h4><div class="lrow">' + vsMarket(d.here.during, d.here.spy) + "</div>";
+    if (d.inside && d.inside.length)
+      out += "<h4>Path inside " + esc(r.name || t) + '</h4><ol class="lpath">' + d.inside.map(function (x) { return "<li><span>" + esc(x.role) + "</span><small>" + (x.from ? "from " + esc(x.from) : "") + "</small></li>"; }).join("") + "</ol>";
+    var groups = [], byCo = {};
+    (d.prior || []).forEach(function (p) {
+      if (!byCo[p.company]) { byCo[p.company] = { company: p.company, t: p.t, perf: p.perf, roles: [] }; groups.push(byCo[p.company]); }
+      var g = byCo[p.company]; if (!g.perf && p.perf) { g.perf = p.perf; g.t = p.t; } g.roles.push(p);
+    });
+    if (groups.length) {
+      out += '<h4>Where they came from</h4><ol class="lprior">' + groups.map(function (g) {
+        var roles = g.roles.map(function (p) { var y = yrs(p.from, p.to); return "<li>" + esc(p.role || "Role not stated") + (y ? " <small>" + y + "</small>" : "") + "</li>"; }).join("");
+        var pf = g.perf, body = "";
+        if (pf) {
+          if (pf.during != null) body += '<div class="lrow"><span class="lk">While they were there' + (pf.from ? " (from listing, " + ym(pf.from) + ")" : "") + "</span>" + vsMarket(pf.during, pf.spy) + "</div>";
+          if (pf.after != null) body += '<div class="lrow"><span class="lk">After they left</span>' + vsMarket(pf.after, pf.spy_after) + "</div>";
+        } else if (g.t) body = '<p class="note">Listed as ' + esc(g.t) + ", but the years there aren’t stated, so the stock can’t be lined up with their time.</p>";
+        else body = '<p class="note">Not a US-listed company today (private, foreign or acquired), so there’s no stock record to compare.</p>';
+        return '<li><div class="lco"><b>' + esc(g.company) + "</b>" + (g.t ? '<button type="button" class="tick" data-pick="s:' + esc(g.t) + '">' + esc(g.t) + " ›</button>" : "") + "</div><ul>" + roles + "</ul>" + body + "</li>";
+      }).join("") + "</ol>";
+    } else out += '<p class="note">' + (d.founder ? "Founded the company; no earlier employers are named in the sources." : "No earlier employers are named in the sources (often a long career inside this company).") + "</p>";
+    if (d.edu && d.edu.length) out += '<h4>Education</h4><ul class="ledu">' + d.edu.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul>";
+    if (d.boards && d.boards.length) out += '<h4>Other public boards</h4><ul class="ledu">' + d.boards.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul>";
+    if (d.others && d.others.length) out += '<h4>Rest of the top team</h4><ol class="lpath">' + d.others.map(function (o) { return "<li><span>" + esc(o[0]) + "</span><small>" + esc(o[1] || "") + (o[2] ? " · " + o[2] : "") + "</small></li>"; }).join("") + "</ol>";
+    out += '<p class="note">Biography from the company’s ' + (d.proxy ? '<a href="' + esc(d.proxy) + '" target="_blank" rel="noopener">proxy statement (SEC, ' + esc(d.proxy_date || "") + ")</a>" : "filings") +
+      (d.wiki && d.wiki.url ? ' and <a href="' + esc(d.wiki.url) + '" target="_blank" rel="noopener">Wikipedia</a>' : "") +
+      (d.how === "ai" ? "; career facts read from those texts by AI, nothing added" : "") +
+      ". Officers from Yahoo Finance. Stock returns are monthly closes with dividends, by calendar year when only years are given; S&amp;P 500 = SPY over the same months. Past results don’t predict the future. Updated " + esc(d.fetched || "") + ".</p>";
+    return '<div class="owners lead">' + btn + '<div class="deep">' + out + "</div></div>";
+  }
   function etfLi(r) {
     var stats = [["Price", r.price != null ? price(r.price) : "–", r.chg != null ? colored(r.chg, sgn(r.chg, 2)) + " today" : ""],
       ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""],
@@ -551,7 +619,7 @@
       '<dl class="stats">' + stats.map(function (s) {
         return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
       (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") +
-      holdersHtml(r.holders, r) + "</li>";
+      leadHtml(r) + holdersHtml(r.holders, r) + "</li>";
   }
   // ---------- Invest search: every US-listed stock and ~2,500 coins. data/search-index.json (small) loads when the search
   // box is used; the full card comes from data/s/<shard>.json only for the result that's opened. Live headlines come from
@@ -1782,6 +1850,8 @@
   app.addEventListener("pointerdown", function (e) {
     var b = e.target.closest && e.target.closest("[data-deep]");
     if (b) loadDeep(b.dataset.deep);
+    var lb = e.target.closest && e.target.closest("[data-lead]");
+    if (lb) loadLead(lb.dataset.lead);
   }, { passive: true });
   app.addEventListener("click", function (e) {
     var tr = e.target.closest && e.target.closest("tr[data-ssym]");
@@ -1797,6 +1867,7 @@
     if (d.tq) { S.tq = S.tq === d.tq ? null : d.tq; render(); return; }
     if (d.hopen) { S.hopen = S.hopen === d.hopen ? null : d.hopen; render(); return; }
     if (d.htab) { S.htab = d.htab; S.hopen = null; render(); return; }
+    if (d.lead) { loadLead(d.lead); S.lead = S.lead === d.lead ? null : d.lead; render(); return; }
     if (d.deep) { if (S.deep !== d.deep) loadDeep(d.deep); S.deep = S.deep === d.deep ? null : d.deep; S.hopen = null; render(); return; }
     if (d.msort) {                                     // default -> biggest gainers first -> biggest losers first
       S.msort = S.msort || {};

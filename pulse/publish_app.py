@@ -55,6 +55,8 @@ def publish(cfg: dict, con, force: bool = False) -> bool:
             shutil.copytree(APP / "taxes", SITE / "taxes", dirs_exist_ok=True)
         if (APP / "wickline").exists():                  # Wickline, the trading game (built by Practice Game/build.py)
             shutil.copytree(APP / "wickline", SITE / "wickline", dirs_exist_ok=True)
+        if (APP / "data" / "ceo").exists():              # leadership shards (pulse/leaders.py)
+            shutil.copytree(APP / "data" / "ceo", SITE / "data" / "ceo", dirs_exist_ok=True)
         if (APP / "data" / "h").exists():                # deep holder shards (13F history, insider trades)
             shutil.copytree(APP / "data" / "h", SITE / "data" / "h", dirs_exist_ok=True)
         (SITE / "data" / "search.json").unlink(missing_ok=True)
