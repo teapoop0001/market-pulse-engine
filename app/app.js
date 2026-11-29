@@ -1414,6 +1414,7 @@
       '<section class="practice"><div class="pr-hero"><div class="pr-badge">' + ICONS.practice + "</div>" +
       '<div><h3>Setup Rush</h3><p class="note">Gamified trading on real market data. Practice reading candlesticks with no money at risk.</p></div></div>' +
       '<a class="pr-play" href="' + PLAY_URL + '" target="_blank" rel="noopener">Play Setup Rush<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' +
+      '<a class="pr-play pr-wick" href="wickline/"><span class="wk-dot" aria-hidden="true"></span>Play Wickline · our own game</a>' +
       '<a class="pr-play pr-phantom" href="' + PHANTOM_URL + '" rel="noopener"><span class="ph-dot" aria-hidden="true"></span>Play in Phantom · wallet built in</a>' +
       '<p class="note pr-wallet">Connecting a wallet? Use <b>Play in Phantom</b>: the game opens inside Phantom with your wallet already connected, ' +
       "so there's no jumping between apps to approve it. When you're done, switch back to Market Pulse.</p>" +

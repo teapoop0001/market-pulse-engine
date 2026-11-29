@@ -616,3 +616,7 @@ input, select, textarea { font-size: max(16px, 1em); }
   background: var(--surface); font: 600 13px var(--mono); font-variant-numeric: tabular-nums; }
 .tr-rows li span { text-align: right; }
 .tr-note { font-size: 12px; }
+
+/* Wickline: Bag Benders' own trading game (app/wickline, built from D:/Bag Benders/Practice Game) */
+.pr-play.pr-wick { background: linear-gradient(90deg, #ffb347, #ffd88a); color: #1b1203; box-shadow: 0 0 22px rgba(255, 179, 71, .38); }
+.pr-wick .wk-dot { width: 10px; height: 18px; border-radius: 2px; background: #1b1203; box-shadow: 0 -5px 0 -3px #1b1203, 0 5px 0 -3px #1b1203; }
