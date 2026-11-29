@@ -470,12 +470,13 @@
     var n = shardOf("h:" + t);
     if (DX.shards[n] || DX.loading[n]) return;
     DX.loading[n] = 1;
-    fetch("data/h/" + n + ".json?t=" + Math.floor(Date.now() / 3600000), { cache: "no-store" }).then(function (x) { return x.json(); })
-      .then(function (j) { DX.shards[n] = j; }).catch(function () { DX.shards[n] = {}; }).then(function () { DX.loading[n] = 0; render(); });
+    fetch("data/h/" + n + ".json", { cache: "no-cache" }).then(function (x) { return x.json(); })
+      .then(function (j) { DX.shards[n] = j; }).catch(function () { DX.shards[n] = {}; })
+      .then(function () { DX.loading[n] = 0; if (S.deep && shardOf("h:" + S.deep) === +n) render(); });   // redraw only if it's on screen
   }
   function deepHtml(t) {
     var d = deepRec(t);
-    if (!d) { loadDeep(t); return '<div class="deep"><p class="note">Loading holder history\u2026</p></div>'; }
+    if (!d) { loadDeep(t); return '<div class="deep deep-wait"><p class="note">Loading holder history\u2026</p></div>'; }
     var q = d.quarters || [], sm = d.summary, ins = d.insiders, out = '<div class="deep">';
     if (sm) out += '<div class="dstats">' + [["Holders", nfmt(sm.holders)], ["Increased", sm.increased ? nfmt(sm.increased[0]) : "–"],
       ["Decreased", sm.decreased ? nfmt(sm.decreased[0]) : "–"], ["New positions", sm.new ? nfmt(sm.new[0]) : "–"], ["Sold out", sm.sold_out ? nfmt(sm.sold_out[0]) : "–"],
@@ -572,18 +573,33 @@
     }).then(function (j) { SX.idx = j; SX.error = null; }).catch(function (e) { SX.error = e.message || "network error"; })
       .then(function () { SX.loading = false; showResults(); if (S.sheet && !S.sheet.key) render(); });
   }
+  // everyday names people search by that aren't the listed name (Ripple is listed as XRP, Google as Alphabet...)
+  var ALIAS = { ripple: ["XRP", "XRP-USD"], "ripple xrp": ["XRP", "XRP-USD"], "binance coin": ["BNB", "BNB-USD"], binance: ["BNB", "BNB-USD"],
+    polygon: ["POL"], matic: ["POL"], ether: ["ETH", "ETH-USD"], tron: ["TRX", "TRX-USD"], "usd coin": ["USDC"], google: ["GOOGL", "GOOG"],
+    facebook: ["META"], instagram: ["META"], microstrategy: ["MSTR"], "s&p 500": ["SPY", "^GSPC", "ES=F"], "s&p": ["SPY", "^GSPC", "ES=F"],
+    sp500: ["SPY", "^GSPC", "ES=F"], "dow jones": ["^DJI", "YM=F", "DIA"], "nasdaq 100": ["QQQ", "^NDX", "NQ=F"], bitcoin: ["BTC", "BTC-USD"],
+    ethereum: ["ETH", "ETH-USD"], solana: ["SOL", "SOL-USD"], dogecoin: ["DOGE", "DOGE-USD"], cardano: ["ADA", "ADA-USD"],
+    avalanche: ["AVAX", "AVAX-USD"], chainlink: ["LINK", "LINK-USD"], litecoin: ["LTC", "LTC-USD"], stellar: ["XLM", "XLM-USD"],
+    "shiba inu": ["SHIB", "SHIB-USD"], shiba: ["SHIB", "SHIB-USD"], hyperliquid: ["HYPE"], toncoin: ["TON11419-USD"], gold: ["GC=F", "GLD"],
+    oil: ["CL=F", "USO"], "crude oil": ["CL=F", "USO"], silver: ["SI=F", "SLV"], "berkshire": ["BRK-B", "BRK-A"] };
+  function aliasSyms(q) {                              // tickers the query names by nickname (also while it's still being typed)
+    var out = {};
+    Object.keys(ALIAS).forEach(function (k) { if (k === q || (q.length >= 3 && k.indexOf(q) === 0)) ALIAS[k].forEach(function (t) { out[t] = 1; }); });
+    return out;
+  }
   function searchMatches(q) {
     q = q.trim().toLowerCase();
     if (!q || !SX.idx) return [];
     var out = [];
+    var al = aliasSyms(q);
     SX.idx.stocks.forEach(function (r) {        // [ticker, name, verdict, strong, score, tracked]
       var t = r[0].toLowerCase(), n = r[1].toLowerCase(), rank;
-      if (t === q) rank = 0; else if (n === q) rank = 0.5; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3; else return;
+      if (t === q) rank = 0; else if (al[r[0]]) rank = 0.4; else if (n === q) rank = 0.5; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3; else return;
       out.push({ kind: "stock", id: r[0], sym: r[0], name: r[1], v: r[2], score: r[4], tag: r[5] ? "Tracked" : "Stock", rank: rank });
     });
     SX.idx.coins.forEach(function (r) {         // [id, ticker, name, verdict, strong, score, mcap rank]
       var t = r[1].toLowerCase(), n = r[2].toLowerCase(), rank;
-      if (t === q) rank = 0; else if (n === q) rank = 0.5; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3; else return;
+      if (t === q) rank = 0; else if (al[r[1]] && (r[6] || 9999) <= 300) rank = 0.4; else if (n === q) rank = 0.5; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3; else return;
       out.push({ kind: "coin", id: r[0], sym: r[1], name: r[2], v: r[3], score: r[5], tag: "Crypto" + (r[6] ? " #" + r[6] : ""), rank: rank + (r[6] ? Math.min(r[6], 3000) / 10000 : 0.3) });
     });
     out.sort(function (a, b) { return a.rank - b.rank || b.score - a.score; });
@@ -891,10 +907,11 @@
   function priceMatches(q) {
     q = q.trim().toLowerCase();
     if (!q) return [];
-    var out = [];
+    var out = [], al = aliasSyms(q);
     (PX.rows || quickRows()).forEach(function (r) {                       // [symbol, name, price, chg %, kind]
       var sym = String(r[0]).toLowerCase(), nm = String(r[1]).toLowerCase(), rank;
       if (r[4] === "m" && (nm === q || sym === q || nm.indexOf(q + " ") === 0)) rank = -1;   // "gold", "dow": the market itself first
+      else if (al[r[0]] && !/token|wrapped|bridged|\(.*\)/i.test(r[1])) rank = 0;        // nickname: "ripple" -> XRP
       else if (sym === q) rank = 0; else if (nm === q) rank = 1; else if (sym.indexOf(q) === 0) rank = 2;
       else if (nm.indexOf(q) === 0) rank = 3; else if (nm.indexOf(" " + q) >= 0) rank = 4; else if (q.length > 2 && nm.indexOf(q) >= 0) rank = 5; else return;
       out.push({ r: r, rank: rank * 10 + (r[4] === "m" ? 0 : r[4] === "s" ? 1 : 2) });
@@ -1654,6 +1671,11 @@
       });
   }
 
+  // start the holder-history download as soon as a finger touches the button, so it's usually there when the panel opens
+  app.addEventListener("pointerdown", function (e) {
+    var b = e.target.closest && e.target.closest("[data-deep]");
+    if (b) loadDeep(b.dataset.deep);
+  }, { passive: true });
   app.addEventListener("click", function (e) {
     var tr = e.target.closest && e.target.closest("tr[data-ssym]");
     if (tr) {
@@ -1668,7 +1690,7 @@
     if (d.tq) { S.tq = S.tq === d.tq ? null : d.tq; render(); return; }
     if (d.hopen) { S.hopen = S.hopen === d.hopen ? null : d.hopen; render(); return; }
     if (d.htab) { S.htab = d.htab; S.hopen = null; render(); return; }
-    if (d.deep) { S.deep = S.deep === d.deep ? null : d.deep; S.hopen = null; render(); return; }
+    if (d.deep) { if (S.deep !== d.deep) loadDeep(d.deep); S.deep = S.deep === d.deep ? null : d.deep; S.hopen = null; render(); return; }
     if (d.msort) {                                     // default -> biggest gainers first -> biggest losers first
       S.msort = S.msort || {};
       var cur = S.msort[d.msort] || "";

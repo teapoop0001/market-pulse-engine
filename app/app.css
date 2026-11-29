@@ -570,8 +570,9 @@ tr[data-ssym]:hover, tr[data-ssym]:focus-visible { background: var(--surface-2);
 @media (max-width: 430px) { .ctable .mc { display: none; } }
 
 /* long lists: the browser skips laying out and painting cards that are off screen */
-.list > li, .ideas > li, .pwhy > li, .qtable tbody tr { content-visibility: auto; contain-intrinsic-size: auto 110px; }
-.qtable tbody tr { contain-intrinsic-size: auto 44px; }
+/* uniform table rows only: big cards re-created by a redraw flash blank and jump under content-visibility */
+.qtable tbody tr { content-visibility: auto; contain-intrinsic-size: auto 44px; }
+.deep-wait { min-height: 220px; }
 @media (prefers-reduced-motion: reduce) { .stamp .live-dot::after, .rcard.front::after, .pulse-strip .blip { animation: none; } }
 
 /* iPhone Safari zooms into any text box under 16px: keep every input at 16px or more */
