@@ -74,7 +74,7 @@ def holders_cached(tickers: list[str], max_age_days: int = 7, max_new: int | Non
     from .banks import holders
     cache = json.loads(HOLDERS_FILE.read_text(encoding="utf-8")) if HOLDERS_FILE.exists() else {}
     now = dt.datetime.now()
-    stale = [t for t in tickers if t not in cache or cache[t].get("data", {}).get("error")
+    stale = [t for t in tickers if t not in cache or cache[t].get("data", {}).get("error") or cache[t].get("data", {}).get("v") != 2
              or (now - dt.datetime.fromisoformat(cache[t]["fetched"])).days >= max_age_days]
     if max_new is not None:
         stale = [t for t in stale if t not in cache][:max_new] + [t for t in stale if t in cache][:max_new // 2]
@@ -84,6 +84,56 @@ def holders_cached(tickers: list[str], max_age_days: int = 7, max_new: int | Non
         HOLDERS_FILE.write_text(json.dumps(cache), encoding="utf-8")
         log(f"invest: shareholders refreshed for {len(stale)} companies")
     return {t: cache[t]["data"] for t in tickers if t in cache}
+
+
+ETF_FILE = DATA / "etf_cache.json"
+ETFS_DEFAULT = ["VOO", "SCHD", "SPY", "IVV", "VTI", "QQQ", "QQQM", "VUG", "VGT", "VYM", "VIG", "JEPI", "JEPQ", "SCHG", "DIA",
+                "IWM", "SMH", "SOXX", "XLK", "XLE", "XLF", "ARKK", "VT", "VXUS", "BND", "GLD", "SLV", "IBIT", "SPLG", "DGRO"]
+
+
+def build_etfs(cfg: dict, max_age_h: int = 20) -> list[dict]:
+    """Popular ETFs for the Invest search (config "invest_etfs" overrides): price, 1-year change, yield, expense ratio,
+    assets, 3/5-year returns, top holdings with weights and sector mix, from Yahoo; cached for most of a day."""
+    from .sources import _summary, _yahoo_session
+    tickers = cfg.get("invest_etfs") or ETFS_DEFAULT
+    cache = json.loads(ETF_FILE.read_text(encoding="utf-8")) if ETF_FILE.exists() else {}
+    fresh = cache.get("at") and (dt.datetime.now() - dt.datetime.fromisoformat(cache["at"])).total_seconds() < max_age_h * 3600
+    if not fresh or set(tickers) - set(cache.get("rows", {})):
+        op, crumb = _yahoo_session()
+        rows = cache.get("rows", {})
+        g = lambda d, k: (d.get(k) or {}).get("raw") if isinstance(d.get(k), dict) else d.get(k)
+        for t in tickers:
+            try:
+                r = _summary(op, crumb, t, "price,summaryDetail,defaultKeyStatistics,topHoldings,fundProfile")
+            except Exception as e:  # noqa: BLE001
+                log(f"invest: ETF {t} failed: {e}")
+                continue
+            pr, sd, ks, th, fp = (r.get(k) or {} for k in ("price", "summaryDetail", "defaultKeyStatistics", "topHoldings", "fundProfile"))
+            fees = fp.get("feesExpensesInvestment") or {}
+            rows[t] = {"name": pr.get("longName") or pr.get("shortName") or t, "price": g(pr, "regularMarketPrice"),
+                       "chg": g(pr, "regularMarketChangePercent"), "lo52": g(sd, "fiftyTwoWeekLow"), "hi52": g(sd, "fiftyTwoWeekHigh"),
+                       "chg52": g(ks, "52WeekChange"), "yield": g(sd, "yield"), "aum": g(sd, "totalAssets") or g(ks, "totalAssets"),
+                       "er": g(fees, "annualReportExpenseRatio"), "ytd": g(ks, "ytdReturn"), "r3": g(ks, "threeYearAverageReturn"),
+                       "r5": g(ks, "fiveYearAverageReturn"), "family": fp.get("family"), "category": fp.get("categoryName"),
+                       "top": [[h.get("symbol"), h.get("holdingName"), g(h, "holdingPercent")] for h in th.get("holdings", [])[:10]],
+                       "sectors": sorted(([k, v.get("raw")] for d in th.get("sectorWeightings", []) for k, v in d.items()
+                                          if isinstance(v, dict) and v.get("raw")), key=lambda x: -x[1])[:8]}
+            time.sleep(0.3)
+        cache = {"at": dt.datetime.now().isoformat(timespec="minutes"), "rows": rows}
+        ETF_FILE.write_text(json.dumps(cache), encoding="utf-8")
+    pct = lambda v: None if v is None else round(v * 100, 2)
+    out = []
+    for t in tickers:
+        e = cache["rows"].get(t)
+        if not e:
+            continue
+        out.append({"t": t, "name": e["name"], "etf": 1, "sec": "etf", "secs": [], "light": False, "flags": [], "score": 0, "tier": "moderate",
+                    "price": e["price"], "chg": e.get("chg") if e.get("chg") is None or abs(e["chg"]) > 1 else pct(e["chg"]),
+                    "lo52": e["lo52"], "hi52": e["hi52"], "chg52": pct(e["chg52"]), "yield": pct(e["yield"]), "aum": e["aum"],
+                    "er": pct(e["er"]), "ytd": pct(e["ytd"]), "r3": pct(e["r3"]), "r5": pct(e["r5"]), "family": e["family"],
+                    "category": e["category"], "top": [[s, n, pct(w)] for s, n, w in e["top"]], "sectors": [[k, pct(v)] for k, v in e["sectors"]],
+                    "verdict": {"label": "ETF", "strong": False}, "holders": None})
+    return out
 
 
 def build(con, cfg: dict, sections: list[dict]) -> dict:
@@ -199,12 +249,32 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
 
     covered_all = [r for r in raw.values() if r["analysts"] >= 3 and not r["light"]]
     own = holders_cached(sorted(raw), max_new=300)
+    etfs = build_etfs(cfg)
+    # deep holder data (13F history, insider trades): ETFs and tracked companies first, then the largest stocks
+    from . import holders2
+    pri = [(e["t"], True) for e in etfs]
+    pri += [(r["t"], False) for r in sorted((r for r in raw.values() if r["secs"]), key=lambda r: -(r["mcap"] or 0))]
+    pri += [(r["t"], False) for r in sorted(raw.values(), key=lambda r: -(r["mcap"] or 0))[:600]]
+    seen_p = set()
+    pri = [x for x in pri if not (x[0] in seen_p or seen_p.add(x[0]))]
+    try:
+        holders2.build_all(pri, max_new=int(cfg.get("deep_holders_per_run", 25)))
+    except Exception as e:  # noqa: BLE001
+        log(f"invest: deep holders failed: {e}")
+    deep_set = holders2.deep_tickers()
+    for e in etfs:
+        if e["t"] in deep_set:
+            e["deep"] = 1
 
     def slim(r):
         o = own.get(r["t"]) or {}
         hold = None if o.get("error") or not o else {
             "inst": pct(o.get("inst_pct")), "insider": pct(o.get("insider_pct")), "n": o.get("n_inst"),
-            "top": [[h, pct(p), d] for h, p, d in (o.get("top") or [])[:5] if p is not None]}
+            "top": [[h, pct(p), d] for h, p, d in (o.get("top") or [])[:5] if p is not None],
+            "top10": [[h[0], pct(h[1]), h[2], h[3], h[4], pct(h[5])] for h in (o.get("top10") or []) if h[1] is not None],
+            "funds": [[h[0], pct(h[1]), h[2], h[3], h[4], pct(h[5])] for h in (o.get("funds") or []) if h[1] is not None]}
+        if hold is not None and r["t"] in deep_set:
+            hold["deep"] = 1
         return {**{k: r[k] for k in ("t", "name", "sec", "secs", "price", "light", "mcap", "chg52", "lo52", "hi52", "exch", "sector", "industry", "analysts", "rating", "t_low", "t_mean", "t_high", "y0_rev",
                                      "y1_rev", "y0_end", "y1_end", "y0_eps", "y1_eps", "earnings", "as_of", "flags", "score",
                                      "tier", "deals_90d")},
@@ -219,7 +289,7 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
     steady = [r for r in ideas if not r["flags"] and r["analysts"] >= 10]     # profitable, widely covered
     rising = sorted((r for r in covered if r["revisions"] is not None and r["revisions"] > 0), key=lambda r: r["revisions"], reverse=True)
     return {"generated": dt.datetime.now().isoformat(timespec="minutes"), "n_screened": len(raw), "n_covered": len(covered),
-            "all": [slim(r) for r in ideas], "search_stocks": [slim(r) for r in everything], "growth": [r["t"] for r in growth[:60]],
+            "all": [slim(r) for r in ideas], "search_stocks": etfs + [slim(r) for r in everything if r["t"] not in {e["t"] for e in etfs}], "growth": [r["t"] for r in growth[:60]],
             "rising": [r["t"] for r in rising[:60]], "ahead": ahead[:80],
             "weights": {"Forward revenue growth": 30, "Analyst target upside": 25, "Estimate revisions (90 days)": 20,
                         "Analyst consensus": 15, "Deal momentum (90 days)": 10}}

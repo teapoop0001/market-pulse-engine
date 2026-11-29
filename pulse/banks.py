@@ -160,13 +160,17 @@ def holders(tickers: list[str]) -> dict:
 
     def one(t):
         try:
-            r = _summary(op, crumb, t, "majorHoldersBreakdown,institutionOwnership")
+            r = _summary(op, crumb, t, "majorHoldersBreakdown,institutionOwnership,fundOwnership")
             mh = r.get("majorHoldersBreakdown") or {}
             raw = lambda k: (mh.get(k) or {}).get("raw") if isinstance(mh.get(k), dict) else mh.get(k)
-            top = [(h["organization"], (h.get("pctHeld") or {}).get("raw"), (h.get("reportDate") or {}).get("fmt"))
-                   for h in (r.get("institutionOwnership") or {}).get("ownershipList", [])[:6]]
+            g = lambda h, k: (h.get(k) or {}).get("raw") if isinstance(h.get(k), dict) else None
+            ext = lambda lst: [[h["organization"], g(h, "pctHeld"), (h.get("reportDate") or {}).get("fmt"), g(h, "position"),
+                                g(h, "value"), g(h, "pctChange")] for h in lst[:10]]
+            inst = (r.get("institutionOwnership") or {}).get("ownershipList", [])
+            top = [(h["organization"], g(h, "pctHeld"), (h.get("reportDate") or {}).get("fmt")) for h in inst[:6]]
             return t, {"inst_pct": raw("institutionsPercentHeld"), "insider_pct": raw("insidersPercentHeld"),
-                       "n_inst": raw("institutionsCount"), "top": top}
+                       "n_inst": raw("institutionsCount"), "top": top, "top10": ext(inst),
+                       "funds": ext((r.get("fundOwnership") or {}).get("ownershipList", [])), "v": 2}
         except Exception as e:  # noqa: BLE001
             return t, {"error": str(e)[:80]}
 

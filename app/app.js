@@ -420,15 +420,93 @@
   function sgn(v, d) { return v == null ? "–" : (v > 0 ? "+" : "") + v.toFixed(d == null ? 0 : d) + "%"; }
   function eps(v) { return v == null ? "–" : (v < 0 ? "-$" : "$") + Math.abs(v).toFixed(2); }
   function colored(v, txt) { return v == null ? "–" : '<span class="' + (v >= 0 ? "up" : "down") + '">' + txt + "</span>"; }
-  function holdersHtml(h) {
-    if (!h) return '<div class="owners"><p class="note">No shareholder data for this listing.</p></div>';
-    var max = Math.max.apply(null, h.top.map(function (x) { return x[1] || 0; }).concat([1]));
+  // ---------- who owns it: top 10 institutions / funds (tap a row for shares, value and the last quarter's change),
+  // plus a deep layer (data/h shards): every big holder's last 5 quarters from 13F filings, new buyers and sellers, and
+  // insider trades from Form 4.
+  function nfmt(v) { if (v == null) return "–"; var a = Math.abs(v); return a >= 1e9 ? (v / 1e9).toFixed(2) + "B" : a >= 1e6 ? (v / 1e6).toFixed(1) + "M" : a >= 1e3 ? (v / 1e3).toFixed(1) + "K" : String(Math.round(v)); }
+  function holderRows(list, kind, t) {
+    var max = Math.max.apply(null, list.map(function (x) { return x[1] || 0; }).concat([1]));
+    return '<ol class="holders">' + list.map(function (x, i) {
+      var key = t + ":" + kind + ":" + i, open = S.hopen === key;
+      var chg = x[5];
+      return '<li class="hrow' + (open ? " open" : "") + '"><button type="button" class="hbtn" data-hopen="' + esc(key) + '"><span class="hn">' + esc(x[0]) +
+        '</span><span class="hb"><i style="width:' + Math.max(4, (x[1] || 0) / max * 100).toFixed(0) + '%"></i></span><span class="hp">' +
+        (x[1] == null ? "–" : x[1].toFixed(2) + "%") + "</span></button>" +
+        (open ? '<div class="hdetail"><div><b>' + nfmt(x[3]) + "</b><small>shares</small></div><div><b>" + money(x[4]) + "</b><small>value</small></div>" +
+          "<div><b>" + (chg == null ? "–" : colored(chg, sgn(chg, 2))) + "</b><small>change last quarter</small></div><div><b>" + esc(x[2] || "–") +
+          "</b><small>filing date</small></div></div>" : "") + "</li>";
+    }).join("") + "</ol>";
+  }
+  function holdersHtml(h, r) {
+    var t = r ? r.t : "";
+    var deepBtn = r && (r.deep || (h && h.deep)) ? '<button type="button" class="deep-btn" data-deep="' + esc(t) + '">' +
+      (S.deep === t ? "Hide full holder history" : "Full holder history, buyers & sellers, insider trades \u203A") + "</button>" + (S.deep === t ? deepHtml(t) : "") : "";
+    if (!h) return '<div class="owners">' + (deepBtn ? deepBtn : '<p class="note">No shareholder data for this listing.</p>') + "</div>";
+    var tab = S.htab === "funds" && h.funds && h.funds.length ? "funds" : "inst";
+    var list = tab === "funds" ? h.funds : (h.top10 && h.top10.length ? h.top10 : h.top.map(function (x) { return [x[0], x[1], x[2]]; }));
     return '<div class="owners"><div class="owners-h"><b>Who owns it</b><span>Institutions ' + (h.inst == null ? "–" : h.inst.toFixed(1) + "%") +
-      " · Insiders " + (h.insider == null ? "–" : h.insider.toFixed(1) + "%") + (h.n ? " · " + h.n.toLocaleString() + " funds" : "") + "</span></div>" +
-      '<ol class="holders">' + h.top.map(function (x) {
-        return '<li><span class="hn">' + esc(x[0]) + '</span><span class="hb"><i style="width:' + Math.max(4, (x[1] || 0) / max * 100).toFixed(0) + '%"></i></span>' +
-          '<span class="hp">' + (x[1] == null ? "–" : x[1].toFixed(1) + "%") + "</span></li>";
-      }).join("") + "</ol>" + (h.top[0] && h.top[0][2] ? '<p class="note">As of filings dated ' + esc(h.top[0][2]) + "</p>" : "") + "</div>";
+      " · Insiders " + (h.insider == null ? "–" : h.insider.toFixed(1) + "%") + (h.n ? " · " + h.n.toLocaleString() + " institutions" : "") + "</span></div>" +
+      (h.funds && h.funds.length ? '<div class="htabs"><button type="button" data-htab="inst" class="' + (tab === "inst" ? "on" : "") + '">Top institutions</button>' +
+        '<button type="button" data-htab="funds" class="' + (tab === "funds" ? "on" : "") + '">Top funds</button></div>' : "") +
+      holderRows(list, tab, t) + '<p class="note">Tap a holder for shares, value and last quarter\u2019s change.</p>' + deepBtn + "</div>";
+  }
+  var DX = { shards: {}, loading: {} };
+  function deepRec(t) { var sh = DX.shards[shardOf("h:" + t)]; return sh ? sh["h:" + t] : null; }
+  function loadDeep(t) {
+    var n = shardOf("h:" + t);
+    if (DX.shards[n] || DX.loading[n]) return;
+    DX.loading[n] = 1;
+    fetch("data/h/" + n + ".json?t=" + Math.floor(Date.now() / 3600000), { cache: "no-store" }).then(function (x) { return x.json(); })
+      .then(function (j) { DX.shards[n] = j; }).catch(function () { DX.shards[n] = {}; }).then(function () { DX.loading[n] = 0; render(); });
+  }
+  function deepHtml(t) {
+    var d = deepRec(t);
+    if (!d) { loadDeep(t); return '<div class="deep"><p class="note">Loading holder history\u2026</p></div>'; }
+    var q = d.quarters || [], sm = d.summary, ins = d.insiders, out = '<div class="deep">';
+    if (sm) out += '<div class="dstats">' + [["Holders", nfmt(sm.holders)], ["Increased", sm.increased ? nfmt(sm.increased[0]) : "–"],
+      ["Decreased", sm.decreased ? nfmt(sm.decreased[0]) : "–"], ["New positions", sm.new ? nfmt(sm.new[0]) : "–"], ["Sold out", sm.sold_out ? nfmt(sm.sold_out[0]) : "–"],
+      ["Owned by institutions", sm.inst_pct == null ? "–" : sm.inst_pct.toFixed(1) + "%"]].map(function (x) { return "<div><b>" + x[1] + "</b><small>" + x[0] + "</small></div>"; }).join("") + "</div>";
+    out += '<h4>Biggest holders \u00B7 shares by quarter (' + esc(q[q.length - 1] || "") + " \u2192 " + esc(q[0] || "") + ")</h4><ol class=\"dh\">" + (d.holders || []).map(function (h, i) {
+      var key = "d:" + t + ":" + i, open = S.hopen === key, mx = Math.max.apply(null, h.shares.concat([1]));
+      var bars = h.shares.slice().reverse().map(function (v) { return '<i style="height:' + Math.max(v > 0 ? 8 : 2, v / mx * 100).toFixed(0) + '%"></i>'; }).join("");
+      return '<li class="' + (open ? "open" : "") + '"><button type="button" class="hbtn" data-hopen="' + key + '"><span class="hn">' + esc(h.name) + '<small>holding since ' + esc(h.since) +
+        "</small></span><span class=\"spark-q\">" + bars + '</span><span class="hp">' + nfmt(h.shares[0]) + "<small>" + (h.chg ? colored(h.chg, (h.chg > 0 ? "+" : "") + nfmt(h.chg)) : "no change") + "</small></span></button>" +
+        (open ? '<table class="qhist"><tr><th>Quarter</th><th>Shares</th><th>Change</th></tr>' + h.shares.map(function (v, k) {
+          var c = k + 1 < h.shares.length ? v - h.shares[k + 1] : null;
+          return "<tr><td>" + esc(q[k]) + "</td><td>" + (v ? nfmt(v) : "–") + "</td><td>" + (c == null ? "" : c === 0 ? "held" : colored(c, (c > 0 ? (h.shares[k + 1] ? "bought " : "NEW +") : "sold ") + nfmt(Math.abs(c)))) + "</td></tr>";
+        }).join("") + "</table>" + '<p class="note">' + money(h.value) + " position \u00B7 last 13F report " + esc(h.date) + "</p>" : "") + "</li>";
+    }).join("") + "</ol>";
+    var mv = function (rows, title) {
+      return rows && rows.length ? "<h4>" + title + '</h4><ol class="dm">' + rows.map(function (m) {
+        return "<li><span>" + esc(m[0]) + (m[3] ? ' <span class="badge deal">new</span>' : "") + "</span>" + colored(m[1], (m[1] > 0 ? "+" : "\u2212") + nfmt(Math.abs(m[1])) + " sh") + "</li>"; }).join("") + "</ol>" : "";
+    };
+    out += mv(d.buyers, "Biggest buyers last quarter") + mv(d.sellers, "Biggest sellers last quarter");
+    if (ins && ins.trades && ins.trades.length) {
+      out += '<h4>Insider trades (Form 4) \u00B7 12 months: ' + (ins.buys_12m == null ? "–" : ins.buys_12m) + " buys, " + (ins.sells_12m == null ? "–" : ins.sells_12m) + ' sells</h4><div class="tblwrap"><table class="itab"><tr><th>Date</th><th>Insider</th><th>Trade</th><th>Shares</th><th>Price</th><th>Holds after</th></tr>' +
+        ins.trades.map(function (x) {
+          var ty = (x[3] || "").replace(/\s*\(Non Open Market\)/i, " (not on market)");
+          var cls = /buy|purchase/i.test(ty) ? "up" : /sell|sale/i.test(ty) ? "down" : "flat";   // grants / awards / gifts: neutral
+          return "<tr><td>" + esc(x[0]) + "</td><td>" + esc(x[1]) + "<small>" + esc(x[2] || "") + "</small></td><td class=\"" + cls + "\">" + esc(ty) +
+            "</td><td>" + nfmt(x[4]) + "</td><td>" + (x[5] ? "$" + price(x[5]) : "–") + "</td><td>" + nfmt(x[6]) + "</td></tr>";
+        }).join("") + "</table></div>";
+    }
+    return out + '<p class="note">' + (d.filers || 0).toLocaleString() + " largest 13F positions tracked \u00B7 13F filings via 13f.info" + (sm ? ", holder counts and insider trades via Nasdaq" : "") + " \u00B7 updated " + esc(d.fetched || "") + "</p></div>";
+  }
+  function etfLi(r) {
+    var stats = [["Price", r.price != null ? price(r.price) : "–", r.chg != null ? colored(r.chg, sgn(r.chg, 2)) + " today" : ""],
+      ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""],
+      ["Dividend yield", r.yield == null ? "–" : r.yield.toFixed(2) + "%", ""], ["Expense ratio", r.er == null ? "–" : r.er.toFixed(2) + "%", "per year"],
+      ["Assets", money(r.aum), ""], ["YTD return", colored(r.ytd, sgn(r.ytd, 1)), ""], ["3-year avg", colored(r.r3, sgn(r.r3, 1)), "per year"],
+      ["5-year avg", colored(r.r5, sgn(r.r5, 1)), "per year"]];
+    var mx = Math.max.apply(null, (r.top || []).map(function (x) { return x[2] || 0; }).concat([1]));
+    return '<li class="idea"><div class="idea-h"><span class="rank">ETF</span><div class="idea-t"><b class="sym">' + esc(r.t) + "</b> " + esc(r.name) +
+      '<div class="meta"><span>' + esc(r.family || "") + "</span>" + (r.category ? "<span>" + esc(r.category) + "</span>" : "") + "</div></div></div>" +
+      '<dl class="stats">' + stats.map(function (x) { return "<div><dt>" + x[0] + "</dt><dd>" + x[1] + (x[2] ? "<small>" + x[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
+      (r.top && r.top.length ? '<div class="owners"><div class="owners-h"><b>What it holds</b><span>top 10 \u00B7 tap one to open it</span></div><ol class="holders">' + r.top.map(function (x) {
+        return '<li><button type="button" class="hbtn" data-pick="s:' + esc(x[0] || "") + '"><span class="hn"><b>' + esc(x[0] || "") + "</b> " + esc(x[1] || "") + '</span><span class="hb"><i style="width:' +
+          Math.max(4, (x[2] || 0) / mx * 100).toFixed(0) + '%"></i></span><span class="hp">' + (x[2] == null ? "–" : x[2].toFixed(2) + "%") + "</span></button></li>"; }).join("") + "</ol>" +
+        (r.sectors && r.sectors.length ? '<p class="note">Sectors: ' + r.sectors.map(function (x) { return esc(x[0].replace(/_/g, " ")) + " " + x[1].toFixed(1) + "%"; }).join(" \u00B7 ") + "</p>" : "") + "</div>" : "") +
+      holdersHtml(null, r) + "</li>";
   }
   function ideaLi(r, i) {
     var today = new Date().toISOString().slice(0, 10);
@@ -457,7 +535,7 @@
       '<dl class="stats">' + stats.map(function (s) {
         return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
       (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") +
-      holdersHtml(r.holders) + "</li>";
+      holdersHtml(r.holders, r) + "</li>";
   }
   // ---------- Invest search: every US-listed stock and ~2,500 coins. data/search-index.json (small) loads when the search
   // box is used; the full card comes from data/s/<shard>.json only for the result that's opened. Live headlines come from
@@ -569,7 +647,7 @@
     var r = pickedRecord(), kind = S.pick[0];
     var head = '<div class="picked-h"><h3 class="k">Search result</h3><button type="button" class="back" data-unpick="1">Close ✕</button></div>';
     if (!r) return '<section class="picked">' + head + '<p class="note">' + (SX.shards[shardOf(S.pick)] ? "No details for this one yet." : "Loading the report…") + "</p></section>";
-    return '<section class="picked">' + head + '<ol class="list ideas">' + (kind === "c" ? cryptoLi(r, 0) : ideaLi(r, 0)) + "</ol>" +
+    return '<section class="picked">' + head + '<ol class="list ideas">' + (kind === "c" ? cryptoLi(r, 0) : r.etf ? etfLi(r) : ideaLi(r, 0)) + "</ol>" +
       '<div class="pnews" id="pnews">' + newsHtml(S.pick, r) + "</div></section>";
   }
   function searchBar() {
@@ -736,7 +814,16 @@
       'placeholder="Price check: NVDA, gold, Chainlink, Dow…" value="' + esc(S.pq || "") + '" aria-label="Look up a price"></label>' +
       '<div id="presults">' + pricesHtml() + "</div></div>" +
       S.feed.sections.filter(function (s) { return s.quotes.length; }).map(function (s) {
-        return "<section><h3 class=\"k\">" + secTag(s.id) + '</h3><table class="qtable"><tbody>' + s.quotes.map(function (q) {
+        var mode = (S.msort || {})[s.id] || "", qs = s.quotes.slice();
+        if (mode) qs.sort(function (a, b) {                 // missing changes always go last
+          var x = a.chg == null ? null : a.chg, y = b.chg == null ? null : b.chg;
+          if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+          return mode === "up" ? y - x : x - y;
+        });
+        var lbl = mode === "up" ? "Top gainers" : mode === "down" ? "Top losers" : "Sort by % change";
+        return '<section><div class="qhead"><h3 class="k">' + secTag(s.id) + '</h3><button type="button" class="qsort' + (mode ? " on" : "") +
+          '" data-msort="' + esc(s.id) + '" aria-label="' + lbl + '">' + (mode === "up" ? "\u25BC " : mode === "down" ? "\u25B2 " : "\u21C5 ") + lbl +
+          '</button></div><table class="qtable"><tbody>' + qs.map(function (q) {
           return '<tr><td class="sym">' + esc(q.symbol) + '</td><td class="nm">' + esc(q.name) + '</td><td class="num">' + price(q.last) + '</td><td class="num">' + pct(q.chg) + "</td></tr>";
         }).join("") + "</tbody></table></section>";
       }).join("");
@@ -878,6 +965,16 @@
     if (!el) return;
     var d = el.dataset;
     if (d.tq) { S.tq = S.tq === d.tq ? null : d.tq; render(); return; }
+    if (d.hopen) { S.hopen = S.hopen === d.hopen ? null : d.hopen; render(); return; }
+    if (d.htab) { S.htab = d.htab; S.hopen = null; render(); return; }
+    if (d.deep) { S.deep = S.deep === d.deep ? null : d.deep; S.hopen = null; render(); return; }
+    if (d.msort) {                                     // default -> biggest gainers first -> biggest losers first
+      S.msort = S.msort || {};
+      var cur = S.msort[d.msort] || "";
+      S.msort[d.msort] = cur === "" ? "up" : cur === "up" ? "down" : "";
+      try { localStorage.setItem("mp-msort", JSON.stringify(S.msort)); } catch (err) { }
+      render(); return;
+    }
     if (d.tqclose) { S.tq = null; render(); return; }
     if (d.step) { if (!W.spinning) wheelGoTo(wheelIndex() + Number(d.step)); return; }
     if (d.go) { location.hash = d.go; return; }
@@ -900,6 +997,7 @@
     if (d.pick) { openPick(d.pick); return; }
     if (d.unpick) { S.pick = null; render(); }
   });
+  try { S.msort = JSON.parse(localStorage.getItem("mp-msort") || "{}"); } catch (err) { S.msort = {}; }
   window.addEventListener("hashchange", route);
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && S.tq) { S.tq = null; render(); } });
   document.addEventListener("visibilitychange", function () {

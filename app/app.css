@@ -241,7 +241,7 @@ h3.k { font: 700 11.5px/1.2 var(--body); text-transform: uppercase; letter-spaci
 .owners-h { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13px; margin-bottom: 8px; }
 .owners-h span { color: var(--muted); font-size: 12px; }
 .holders { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.holders li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 12.5px; }
+.holders li { display: block; font-size: 12.5px; }
 .holders .hn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .holders .hb { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; }
 .holders .hb i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
@@ -325,3 +325,39 @@ h3.k { font: 700 11.5px/1.2 var(--body); text-transform: uppercase; letter-spaci
 .qtable .nm { width: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qtable td:nth-child(3) { width: 80px; }
 .qtable td:nth-child(4) { width: 80px; }
+
+/* Markets: sort each section by % change */
+.qhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.qhead h3.k { margin: 0; }
+.qsort { font: 600 11.5px var(--body); color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px;
+  padding: 5px 11px; cursor: pointer; white-space: nowrap; }
+.qsort:hover { border-color: var(--accent); color: var(--ink); }
+.qsort.on { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
+
+/* Invest: holders second layer */
+.holders .hbtn, .dh .hbtn { all: unset; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) 90px 64px; gap: 10px; align-items: center; width: 100%; cursor: pointer; padding: 3px 0; }
+.holders .hbtn:hover .hn, .dh .hbtn:hover .hn { color: var(--accent); }
+.hn small, .hp small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+.hdetail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 6px 0 10px; padding: 10px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
+.hdetail b, .dstats b { display: block; font: 700 14px var(--mono); }
+.hdetail small, .dstats small { color: var(--muted); font-size: 11px; }
+@media (max-width: 520px) { .hdetail { grid-template-columns: repeat(2, minmax(0, 1fr)); } .holders .hbtn, .dh .hbtn { grid-template-columns: minmax(0, 1fr) 60px 70px; } }
+.htabs { display: flex; gap: 6px; margin: 4px 0 10px; }
+.htabs button { font: 600 12px var(--body); color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+.htabs button.on { color: var(--ink); border-color: var(--accent); background: var(--accent-soft); }
+.deep-btn { margin-top: 10px; width: 100%; font: 600 13px var(--body); color: var(--ink); background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 12px; padding: 10px; cursor: pointer; }
+.deep { margin-top: 12px; }
+.deep h4 { font: 700 11px var(--body); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 16px 0 8px; }
+.dstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dstats div { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+.dh, .dm { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.spark-q { display: flex; align-items: flex-end; gap: 3px; height: 26px; }
+.spark-q i { flex: 1; background: var(--accent); border-radius: 2px; opacity: .8; }
+.qhist { width: 100%; border-collapse: collapse; font: 12px var(--mono); margin: 4px 0; }
+.qhist th, .qhist td { text-align: left; padding: 4px 6px; border-top: 1px solid var(--line); }
+.qhist th { color: var(--muted); font-weight: 600; }
+.dm li { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; padding: 3px 0; border-top: 1px dashed var(--line); }
+.tblwrap { overflow-x: auto; }
+.itab { width: 100%; border-collapse: collapse; font-size: 12px; }
+.itab th, .itab td { text-align: left; padding: 5px 6px; border-top: 1px solid var(--line); white-space: nowrap; }
+.itab td small { display: block; color: var(--muted); }

@@ -46,6 +46,8 @@ def publish(cfg: dict, con, force: bool = False) -> bool:
                 shutil.copyfile(src, SITE / f)
         if (APP / "data" / "s").exists():                # search detail shards; overwrite in place (Drive can lock folders)
             shutil.copytree(APP / "data" / "s", SITE / "data" / "s", dirs_exist_ok=True)
+        if (APP / "data" / "h").exists():                # deep holder shards (13F history, insider trades)
+            shutil.copytree(APP / "data" / "h", SITE / "data" / "h", dirs_exist_ok=True)
         (SITE / "data" / "search.json").unlink(missing_ok=True)
         (SITE / ".nojekyll").write_text("", encoding="utf-8")
         owner, name = site["repo"].split("/", 1)
