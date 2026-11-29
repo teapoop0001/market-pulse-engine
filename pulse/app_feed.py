@@ -145,6 +145,57 @@ def write_prices(generated: str, stocks: list[dict], coins: list[dict], extra: l
     log(f"app feed: prices for {len(rows)} assets")
 
 
+
+# What each header price is "about": news is matched on the headline (and tagged tickers). Override per symbol with
+# config "app_tape_news": {"CL=F": "regex", ...}.
+TAPE_NEWS_KW = {
+    "CL=F": r"\b(oil|crude|brent|wti|opec\+?|barrels?|refiner(y|ies)|petroleum|gasoline|diesel|hormuz|shale)\b",
+    "GC=F": r"\b(gold|bullion|precious metals?)\b",
+    "SI=F": r"\b(silver|precious metals?)\b",
+    "^IXIC": r"\b(nasdaq|tech stocks|nvidia|apple|microsoft|alphabet|amazon|meta|magnificent seven|chip ?stocks|semiconductors?)\b",
+    "ES=F": r"\b(s&p 500|s&p|wall street|stock market|us stocks|federal reserve|the fed|fed's|powell|fomc|us inflation|cpi|jobs report|nonfarm payrolls|treasury yields)\b",
+    "^DJI": r"\b(dow|dow jones|blue[- ]chips?|wall street)\b",
+    "BTC-USD": r"\b(bitcoin|btc|crypto(currency|currencies)?)\b",
+    "ETH-USD": r"\b(ethereum|ether|eth)\b(?!\s+z[uü]rich)",
+    "LINK-USD": r"\b(chainlink|link token|ccip)\b",
+}
+
+
+# retail price lists ("Gold rates today in Delhi"), horoscopes and similar pages that mention an asset but carry no news
+TAPE_NOISE = re.compile(r"\b(rates? today|prices? today|bullion rates|per tola|tola\b|check (22|24)k|22k|24k|22 carat|24 carat|city[- ]wise|in (delhi|mumbai|chennai|"
+                        r"kolkata|bengaluru|hyderabad|karachi|lahore|dubai) today|horoscope)\b", re.I)
+
+
+def tape_news(con, cfg: dict, tape: list[dict], sec_of: dict, days: float = 3.0) -> dict:
+    """For each header price: the most important stories of the last few days (ranked like the rest of the app) and,
+    separately, rumours that carry real weight (several outlets, or a top-tier / specialist source). Ranking keeps
+    rumours out of the main news; here they are listed on their own so traders still see them, clearly labelled."""
+    patterns = {**TAPE_NEWS_KW, **(cfg.get("app_tape_news") or {})}
+    items = [dict(a) for a in db.articles_since(con, iso(utcnow() - dt.timedelta(days=days)))]
+    tiers = set(cfg["source_tiers"]["1"]) | set(cfg["source_tiers"]["2"]) | {f["name"] for f in cfg.get("feeds", [])}
+    loose = {**cfg, "rumor_share": 1.0}                          # keep every rumour here; they are shown separately
+    out = {}
+    for q in tape:
+        sym = q["symbol"]
+        pat = patterns.get(sym)
+        if not pat:
+            continue
+        rx = re.compile(pat, re.I)
+        base = sym.split("-")[0].replace("=F", "").lstrip("^").upper()
+        hits = [a for a in items if (rx.search(a.get("title") or "")
+                or base in str(a.get("tickers") or "").upper().split(",")) and not TAPE_NOISE.search(a.get("title") or "")]
+        if not hits:
+            out[sym] = {"news": [], "rumors": []}
+            continue
+        ranked = rank_stories(hits, loose, days)
+        news = [s for s in ranked if not s.get("rumor") and s["score"] > 0][:8]
+        rumors = [s for s in ranked if s.get("rumor") and rx.search(s.get("title") or "")
+                  and s["score"] >= 4 and (s.get("coverage", 1) >= 2 or s.get("source") in tiers)][:4]
+        out[sym] = {"news": [{**_story(s, sec_of), "w": round(s["score"], 1)} for s in news],
+                    "rumors": [{**_story(s, sec_of), "w": round(s["score"], 1)} for s in rumors]}
+    return out
+
+
 def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> None:
     """carry = the last published feed (cloud runs): briefs, quotes and the Invest screen are taken from it when this
     machine has none of its own. invest=False skips the heavy Invest screen and search files and carries them over."""
@@ -216,7 +267,12 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
             log(f"app feed: header prices failed: {e}")
         if not any(q["last"] is not None for q in tape) and carry.get("tape"):
             tape = carry["tape"]
-    feed = {"generated": iso(utcnow()), "version": 1, "tape": tape,
+    try:
+        tnews = tape_news(con, cfg, tape, sec_of)
+    except Exception as e:  # noqa: BLE001
+        log(f"app feed: header news failed: {e}")
+        tnews = carry.get("tape_news") or {}
+    feed = {"generated": iso(utcnow()), "version": 1, "tape": tape, "tape_news": tnews,
             "live": {"top": [_story(s, sec_of) for s in top], "stream": [_story(s, sec_of) for s in stream[:150]]},
             "sections": sections}
     if not invest and carry.get("invest"):

@@ -755,11 +755,35 @@
     var tape = S.feed && S.feed.tape;
     if (tape && tape.some(function (q) { return q.last != null; }))
       return tape.filter(function (q) { return q.last != null; }).map(function (q) {
-        return "<span><b>" + esc(q.label) + "</b>" + price(q.last) + " " + pct(q.chg) + "</span>"; }).join("");
+        var tn = S.feed.tape_news && S.feed.tape_news[q.symbol], n = tn ? tn.news.length + tn.rumors.length : 0;
+        return '<button type="button" class="tq' + (S.tq === q.symbol ? " on" : "") + '" data-tq="' + esc(q.symbol) + '" aria-expanded="' + (S.tq === q.symbol) +
+          '" aria-label="' + esc(q.label) + ' news"><b>' + esc(q.label) + "</b>" + price(q.last) + " " + pct(q.chg) +
+          (n ? '<i class="tq-dot" aria-hidden="true"></i>' : "") + "</button>"; }).join("");
     var s = (S.view === "section" && secById(S.sec)) || (S.feed && S.feed.sections[0]);
     if (!s) return "";
     return s.quotes.filter(function (q) { return q.last != null; }).map(function (q) {
       return "<span><b>" + esc(q.symbol) + "</b>" + price(q.last) + " " + pct(q.chg) + "</span>"; }).join("");
+  }
+  // tap a header price: its most important news of the last 3 days, plus rumours that carry real weight
+  function tapeNewsHtml() {
+    if (!S.tq || !S.feed || !S.feed.tape) return "";
+    var q = S.feed.tape.filter(function (x) { return x.symbol === S.tq; })[0];
+    if (!q) return "";
+    var tn = (S.feed.tape_news || {})[q.symbol] || { news: [], rumors: [] };
+    function item(st, rumor) {
+      var chips = [];
+      if (st.n > 1) chips.push('<span class="chip">' + st.n + " outlets</span>");
+      if (st.niche) chips.push('<span class="chip">specialist</span>');
+      if (rumor) chips.push('<span class="chip rumor">unconfirmed</span>');
+      return '<li><a href="' + esc(st.u) + '" target="_blank" rel="noopener">' + esc(st.t) + "</a>" +
+        '<div class="tn-meta">' + esc(st.s) + (st.p ? " \u00B7 " + ago(st.p) : "") + " " + chips.join("") + "</div></li>";
+    }
+    var body = "";
+    if (tn.news.length) body += '<h4>Important news</h4><ol class="tn-list">' + tn.news.map(function (st) { return item(st, false); }).join("") + "</ol>";
+    if (tn.rumors.length) body += '<h4 class="rumor-h">Rumors with weight</h4><ol class="tn-list">' + tn.rumors.map(function (st) { return item(st, true); }).join("") + "</ol>";
+    if (!body) body = '<p class="note">Nothing important about ' + esc(q.label) + " in the last 3 days.</p>";
+    return '<section class="tape-news" aria-label="' + esc(q.label) + ' news"><div class="tn-head"><b>' + esc(q.label) + "</b> " + price(q.last) + " " + pct(q.chg) +
+      '<span class="tn-sub">last 3 days \u00B7 ranked by weight</span><button type="button" class="tn-x" data-tqclose="1" aria-label="Close">\u00D7</button></div>' + body + "</section>";
   }
   // heartbeat trace across the header: flat line with an ECG beat every 200 units; a bright blip travels along it
   var PULSE_PATH = (function () {
@@ -816,7 +840,7 @@
       '<div class="stamp" id="stamp">' + stampHtml() + "</div>" +
       '<button type="button" class="icon-btn' + (S.loading ? " spin" : "") + '" data-refresh="1" aria-label="Refresh now">' + ICONS.refresh + "</button></div>" +
       pulseStrip((t % 3.2).toFixed(2)) +
-      '<div class="tape" aria-label="Quotes">' + tapeFor() + "</div></div></header>" +
+      '<div class="tape" aria-label="Quotes">' + tapeFor() + "</div>" + tapeNewsHtml() + "</div></header>" +
       '<main class="gutter' + (enter ? " enter" : "") + '">' + body + "</main></div>" +
       '<nav class="tabs" aria-label="Views"><div class="tabs-in">' + ["live", "sections", "deals", "invest", "markets"].map(function (t) {
         return '<button type="button" class="tab" data-go="#' + t + '"' + (tab === t ? ' aria-current="page"' : "") + ">" + ICONS[t] + t.charAt(0).toUpperCase() + t.slice(1) + "</button>";
@@ -853,6 +877,8 @@
     var el = e.target.closest("button, a.card");
     if (!el) return;
     var d = el.dataset;
+    if (d.tq) { S.tq = S.tq === d.tq ? null : d.tq; render(); return; }
+    if (d.tqclose) { S.tq = null; render(); return; }
     if (d.step) { if (!W.spinning) wheelGoTo(wheelIndex() + Number(d.step)); return; }
     if (d.go) { location.hash = d.go; return; }
     if (d.refresh) { load(); return; }
@@ -875,6 +901,7 @@
     if (d.unpick) { S.pick = null; render(); }
   });
   window.addEventListener("hashchange", route);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && S.tq) { S.tq = null; render(); } });
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden && S.feed && Date.now() - new Date(S.feed.generated).getTime() > REFRESH_MS) load();
   });
