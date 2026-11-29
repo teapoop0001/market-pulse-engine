@@ -1,7 +1,9 @@
-// Market Pulse offline support: the app shell is cached; the news feed is always fetched fresh when online and the
-// last copy is used when offline. Bump VERSION when app files change.
-const VERSION = "mp-shell-23";
+// Market Pulse offline support. The app's own files load fresh from the network whenever it answers within a few seconds
+// (so a new version shows on the very next open, with no reload mid-animation); the saved copy is used when offline or
+// slow. The news feed works the same way. Bump VERSION when app files change.
+const VERSION = "mp-shell-27";
 const SHELL = ["./", "index.html", "app.css", "app.js", "manifest.webmanifest", "icon.svg", "bg-candles.svg"];
+const WAIT_MS = 3500;
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -10,16 +12,24 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== "mp-feed").map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
+
+// network first with a time limit; a good answer also refreshes the saved copy
+function fresh(request, cacheName, cacheKey) {
+  // "no-cache": always ask the server (a quick unchanged/changed check), never reuse a possibly stale HTTP-cache copy
+  const net = fetch(request.url, { cache: "no-cache", credentials: "same-origin" }).then((r) => {
+    if (r && r.ok) { const copy = r.clone(); caches.open(cacheName).then((c) => c.put(cacheKey || request, copy)); }
+    return r;
+  });
+  const saved = () => caches.open(cacheName).then((c) => c.match(cacheKey || request, { ignoreSearch: true }));
+  const slow = new Promise((resolve) => setTimeout(resolve, WAIT_MS)).then(saved);
+  return Promise.race([net.catch(saved), slow.then((hit) => hit || net)]).then((r) => r || net);
+}
+
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  if (url.pathname.endsWith("/data/feed.json")) {            // network first, last copy when offline
-    e.respondWith(fetch(e.request).then((r) => {
-      const copy = r.clone();
-      caches.open("mp-feed").then((c) => c.put("data/feed.json", copy));
-      return r;
-    }).catch(() => caches.open("mp-feed").then((c) => c.match("data/feed.json"))));
-    return;
-  }
+  if (url.pathname.endsWith("/data/feed.json")) { e.respondWith(fresh(e.request, "mp-feed", "data/feed.json")); return; }
+  const path = url.pathname.replace(/^.*\/market-pulse\//, "").replace(/^\//, "");
+  if (e.request.mode === "navigate" || SHELL.indexOf(path) >= 0 || path === "") { e.respondWith(fresh(e.request, VERSION)); return; }
   e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
 });

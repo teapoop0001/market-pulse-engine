@@ -693,6 +693,51 @@ pattern (e.g. a company's third partnership this quarter).
     return ask_claude(prompt, cfg.get("claude_timeout_sec", 400))
 
 
+def write_crypto_market_brief(period_label: str, period: str, themes_out: list[dict], deals_ctx: dict, coins: dict,
+                              plans_ctx: dict, cfg: dict) -> str | None:
+    data, _ = _section_payload(themes_out, [])
+    horizon = {"daily": "day", "weekly": "week", "monthly": "month", "yearly": "year"}[period]
+    prompt = f"""You are a precise analyst covering CRYPTO: the top 500 coins by market cap, the exchanges, stablecoins,
+regulators, hacks and the companies and funds tied to crypto. Coins ranked 501-1,000 appear only when something crucial
+happened to them (hack, delisting, lawsuit, depeg, collapse, ETF, big deal or big move). Write the {period_label.upper()}
+brief for {dt.date.today():%A, %B %d, %Y}.
+
+{_SECTION_RULES.format(horizon=horizon)}
+## Bottom line
+3-5 bullets: what mattered most in crypto this {horizon}.
+## Market moves
+Bitcoin, Ether and the majors, then the biggest gainers and losers in the top 500 (from COINS) with the news that
+explains them when the data has it. Say plainly when no news explains a move.
+## Hacks, exploits & failures
+Every hack, exploit, drain, rug pull, depeg, insolvency or exchange outage: who, how much, status [confirmed] /
+[reported] / [claimed - unconfirmed]. Biggest first. Skip if nothing.
+## Regulation, enforcement & ETFs
+SEC, CFTC, DOJ, Treasury/OFAC, state and foreign regulators (MiCA etc.), court rulings, laws (GENIUS / CLARITY Act),
+ETF filings, approvals and flows. Cite.
+## Exchanges, stablecoins & listings
+Exchange news, listings and delistings, stablecoin supply, launches and reserve news.
+## Mergers & acquisitions
+Every acquisition and merger involving crypto companies, protocols or funds: buyer, target, price if stated, status.
+## Partnerships & collaborations
+New partnerships, integrations and institutional adoption (banks, payment companies, governments). Cite.
+## Funding, treasuries & market impact
+Funding rounds, token sales and unlocks, IPOs, corporate crypto treasuries (buys and sells), and moves in crypto stocks.
+## Rumors (low weight)
+Up to 5 one-line single-source claims, each starting "Unconfirmed:". Skip if nothing notable.
+## Watch next {horizon}
+2-4 concrete, dated items from the data (rulings, votes, upgrades, unlocks, ETF deadlines, earnings).
+
+COINS (top 20 and the biggest 7-day movers in the top 500): {json.dumps(coins, default=str)}
+DEALS (detected deals and deal talk this {horizon}): {json.dumps(deals_ctx, default=str)}
+MARKET + NEWS: {json.dumps(data, default=str)}
+PLANS (tracked ledger): {json.dumps(plans_ctx, default=str)}
+DEALS has this {horizon}'s deal headlines ("deal" = announced/done, "talk" = unconfirmed; "type" = ma / partner /
+contract / funding) and "tracker_90d", the last 90 days on record: use it to show whether a deal is new or continues a
+pattern.
+"""
+    return ask_claude(prompt, cfg.get("claude_timeout_sec", 400))
+
+
 def write_quantum_brief(period_label: str, period: str, themes_out: list[dict], deals_ctx: dict, watchlist: list[dict],
                         plans_ctx: dict, filings: list[dict], cfg: dict) -> str | None:
     data, wl = _section_payload(themes_out, watchlist)

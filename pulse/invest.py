@@ -26,6 +26,13 @@ WEIGHTS = {"fwd_growth": 0.30, "upside": 0.25, "revisions": 0.20, "consensus": 0
 RATING = {"strong_buy": 1.0, "buy": 0.75, "outperform": 0.75, "hold": 0.4, "underperform": 0.15, "sell": 0.0, "strong_sell": 0.0}
 
 
+
+def _r2(v):
+    try:
+        return None if v is None else round(float(v), 2)
+    except (TypeError, ValueError):
+        return None
+
 def _rank(vals: dict) -> dict:
     xs = sorted(v for v in vals.values() if v is not None)
     if len(xs) < 2:
@@ -253,7 +260,12 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
                   "t_high": o.get("target_high"), "y0_rev": y0r, "y1_rev": y1r, "y1_end": o.get("y1_end"),
                   "earnings": o.get("earnings_date"), "as_of": date, "flags": flags,
                   "y0_eps": o.get("y0_eps", b.get("epsCurrentYear")), "y1_eps": o.get("y1_eps", b.get("epsForward")), "y0_end": o.get("y0_end"),
-                  "ttm": o.get("revenue_growth_ttm")}
+                  "ttm": o.get("revenue_growth_ttm"),
+                  # liquidity and value (Yahoo batch quote): average daily shares traded, shares out, P/E, P/B, yield
+                  "avgvol": b.get("averageDailyVolume3Month") or b.get("regularMarketVolume"), "shares": b.get("sharesOutstanding"),
+                  "pe": _r2(b.get("trailingPE")), "fpe": _r2(b.get("forwardPE")), "pb": _r2(b.get("priceToBook")),
+                  "dy": _r2(b.get("dividendYield") if b.get("dividendYield") is not None
+                            else (b["trailingAnnualDividendYield"] * 100 if b.get("trailingAnnualDividendYield") else None))}
     ranks = {k: _rank({t: r[k] for t, r in raw.items()}) for k in WEIGHTS}
     for t, r in raw.items():
         r["score"] = round(100 * sum(w * ranks[k][t] for k, w in WEIGHTS.items()), 1)
@@ -292,7 +304,7 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
             hold["deep"] = 1
         return {**{k: r[k] for k in ("t", "name", "sec", "secs", "price", "light", "mcap", "chg52", "lo52", "hi52", "exch", "sector", "industry", "analysts", "rating", "t_low", "t_mean", "t_high", "y0_rev",
                                      "y1_rev", "y0_end", "y1_end", "y0_eps", "y1_eps", "earnings", "as_of", "flags", "score",
-                                     "tier", "deals_90d", "cur")},
+                                     "tier", "deals_90d", "cur", "avgvol", "shares", "pe", "fpe", "pb", "dy")},
                 "fwd": pct(r["fwd_growth"]), "up": pct(r["upside"]), "revs": pct(r["revisions"]), "ttm": pct(r["ttm"]),
                 "steady": not r["flags"] and r["analysts"] >= 10, "holders": hold,
                 "verdict": stock_verdict(r["rating"], r["score"], r["analysts"])}

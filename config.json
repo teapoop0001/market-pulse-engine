@@ -660,25 +660,25 @@
     {
       "name": "Decrypt",
       "url": "https://decrypt.co/feed",
-      "theme": "crypto_gaming",
+      "theme": "crypto_market",
       "filter": true
     },
     {
       "name": "CoinDesk",
       "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
-      "theme": "crypto_gaming",
+      "theme": "crypto_market",
       "filter": true
     },
     {
       "name": "Cointelegraph",
       "url": "https://cointelegraph.com/rss",
-      "theme": "crypto_gaming",
+      "theme": "crypto_market",
       "filter": true
     },
     {
       "name": "The Block",
       "url": "https://www.theblock.co/rss.xml",
-      "theme": "crypto_gaming",
+      "theme": "crypto_market",
       "filter": true
     },
     {
@@ -708,7 +708,7 @@
     {
       "name": "CoinGape",
       "url": "https://coingape.com/feed/",
-      "theme": "crypto_gaming",
+      "theme": "crypto_market",
       "filter": true
     },
     {
@@ -720,13 +720,13 @@
     {
       "name": "BeInCrypto",
       "url": "https://beincrypto.com/feed/",
-      "theme": "crypto_gaming",
+      "theme": "crypto_market",
       "filter": true
     },
     {
       "name": "The Defiant",
       "url": "https://thedefiant.io/api/feed",
-      "theme": "crypto_gaming",
+      "theme": "crypto_market",
       "filter": true
     },
     {
@@ -1559,6 +1559,230 @@
       "url": "https://www.sec.gov/news/pressreleases.rss",
       "theme": "banks",
       "filter": true
+    },
+    {
+      "name": "Bitcoin Magazine",
+      "url": "https://bitcoinmagazine.com/.rss/full/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "CryptoSlate",
+      "url": "https://cryptoslate.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Protos",
+      "url": "https://protos.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Unchained",
+      "url": "https://unchainedcrypto.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "DL News",
+      "url": "https://www.dlnews.com/arc/outboundfeeds/rss/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Bitcoinist",
+      "url": "https://bitcoinist.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Blockonomi",
+      "url": "https://blockonomi.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Crypto Briefing",
+      "url": "https://cryptobriefing.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "NewsBTC",
+      "url": "https://www.newsbtc.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "U.Today",
+      "url": "https://u.today/rss",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "The Daily Hodl",
+      "url": "https://dailyhodl.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Bitcoin.com News",
+      "url": "https://news.bitcoin.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "CryptoNews",
+      "url": "https://cryptonews.com/news/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "crypto.news",
+      "url": "https://crypto.news/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Coinspeaker",
+      "url": "https://www.coinspeaker.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "CNBC Crypto",
+      "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Investing.com Crypto",
+      "url": "https://www.investing.com/rss/news_301.rss",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Bankless",
+      "url": "https://www.bankless.com/rss/feed",
+      "theme": "crypto_market",
+      "max_items": 20
+    },
+    {
+      "name": "Wu Blockchain",
+      "url": "https://wublock.substack.com/feed",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Ledger Insights",
+      "url": "https://www.ledgerinsights.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Chainalysis",
+      "url": "https://www.chainalysis.com/blog/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "TRM Labs",
+      "url": "https://www.trmlabs.com/post/rss.xml",
+      "theme": "crypto_market",
+      "max_items": 20
+    },
+    {
+      "name": "SlowMist",
+      "url": "https://slowmist.medium.com/feed",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Halborn",
+      "url": "https://www.halborn.com/blog/rss.xml",
+      "theme": "crypto_market",
+      "max_items": 20
+    },
+    {
+      "name": "Elliptic (news)",
+      "url": "https://ellipticnews.wordpress.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "a16z crypto",
+      "url": "https://a16zcrypto.com/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Ethereum Foundation",
+      "url": "https://blog.ethereum.org/feed.xml",
+      "theme": "crypto_market",
+      "max_items": 20
+    },
+    {
+      "name": "Solana",
+      "url": "https://solana.com/news/rss.xml",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Kraken Blog",
+      "url": "https://blog.kraken.com/feed",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Tether",
+      "url": "https://tether.io/feed/",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Bitcoin Optech",
+      "url": "https://bitcoinops.org/feed.xml",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "CFTC Press",
+      "url": "https://www.cftc.gov/RSS/RSSGP/rssgp.xml",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "CFTC Enforcement",
+      "url": "https://www.cftc.gov/RSS/RSSENF/rssenf.xml",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Coinbase Blog (via Google News)",
+      "url": "https://news.google.com/rss/search?q=site:coinbase.com/blog+when:7d&hl=en-US&gl=US&ceid=US:en",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Binance Blog (via Google News)",
+      "url": "https://news.google.com/rss/search?q=site:binance.com/en/blog+when:7d&hl=en-US&gl=US&ceid=US:en",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Galaxy Research (via Google News)",
+      "url": "https://news.google.com/rss/search?q=site:galaxy.com+when:7d&hl=en-US&gl=US&ceid=US:en",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Glassnode (via Google News)",
+      "url": "https://news.google.com/rss/search?q=site:glassnode.com+when:7d&hl=en-US&gl=US&ceid=US:en",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Circle (via Google News)",
+      "url": "https://news.google.com/rss/search?q=site:circle.com+when:7d&hl=en-US&gl=US&ceid=US:en",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Ripple (via Google News)",
+      "url": "https://news.google.com/rss/search?q=site:ripple.com+when:7d&hl=en-US&gl=US&ceid=US:en",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Elliptic (via Google News)",
+      "url": "https://news.google.com/rss/search?q=site:elliptic.co+when:7d&hl=en-US&gl=US&ceid=US:en",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "CertiK (via Google News)",
+      "url": "https://news.google.com/rss/search?q=site:certik.com+when:7d&hl=en-US&gl=US&ceid=US:en",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Kaiko (via Google News)",
+      "url": "https://news.google.com/rss/search?q=site:kaiko.com+when:7d&hl=en-US&gl=US&ceid=US:en",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Messari (via Google News)",
+      "url": "https://news.google.com/rss/search?q=site:messari.io+when:7d&hl=en-US&gl=US&ceid=US:en",
+      "theme": "crypto_market"
+    },
+    {
+      "name": "Reuters Crypto (via Google News)",
+      "url": "https://news.google.com/rss/search?q=site:reuters.com+crypto+when:7d&hl=en-US&gl=US&ceid=US:en",
+      "theme": "crypto_market"
     }
   ],
   "move_rules": {
@@ -1885,6 +2109,244 @@
       ]
     },
     {
+      "id": "crypto_market",
+      "section": "crypto_market",
+      "focus": "primary",
+      "name": "Crypto (top 500 coins)",
+      "_note": "Own section (daily + weekly). Counts if it names a top-500 coin (data/crypto_tier1_names.json, refreshed every 6 h by pulse/cryptomarket.py) or uses crypto words. Coins ranked 501-1,000 (crypto_tier2_names.json) count only when the story is crucial (tier_gate.crucial: hacks, delistings, lawsuits, depegs, collapses, ETFs, big deals, big moves) and names no top-500 coin.",
+      "core_terms": [
+        "crypto",
+        "cryptocurrency",
+        "cryptocurrencies",
+        "crypto market",
+        "crypto markets",
+        "digital asset",
+        "digital assets",
+        "stablecoin",
+        "stablecoins",
+        "DeFi",
+        "decentralized finance",
+        "altcoin",
+        "altcoins",
+        "memecoin",
+        "memecoins",
+        "meme coin",
+        "meme coins",
+        "Bitcoin",
+        "Ethereum",
+        "ether",
+        "Solana",
+        "XRP",
+        "Dogecoin",
+        "Coinbase",
+        "Binance",
+        "Kraken exchange",
+        "OKX",
+        "Bybit",
+        "Bitfinex",
+        "Tether",
+        "USDC",
+        "Circle Internet",
+        "MicroStrategy",
+        "Michael Saylor",
+        "spot bitcoin ETF",
+        "bitcoin ETF",
+        "ether ETF",
+        "crypto ETF",
+        "GENIUS Act",
+        "CLARITY Act",
+        "MiCA",
+        "on-chain",
+        "onchain",
+        "airdrop",
+        "staking",
+        "hashrate",
+        "bitcoin halving",
+        "bitcoin miner",
+        "bitcoin miners",
+        "Marathon Digital",
+        "MARA Holdings",
+        "Riot Platforms",
+        "CleanSpark",
+        "Core Scientific",
+        "Galaxy Digital",
+        "Grayscale",
+        "IBIT",
+        "Vitalik Buterin",
+        "Changpeng Zhao",
+        "Brian Armstrong",
+        "Hyperliquid",
+        "pump.fun",
+        "Polymarket",
+        "crypto exchange",
+        "crypto exchanges",
+        "crypto lender",
+        "crypto treasury",
+        "token unlock",
+        "layer-2",
+        "layer 2",
+        "blockchain"
+      ],
+      "core_terms_file": [
+        "data/crypto_tier1_names.json"
+      ],
+      "tier_gate": {
+        "top_file": "data/crypto_tier1_names.json",
+        "lower_file": "data/crypto_tier2_names.json",
+        "crucial": [
+          "hack",
+          "hacked",
+          "hacker",
+          "hackers",
+          "exploit",
+          "exploited",
+          "drained",
+          "stolen",
+          "theft",
+          "breach",
+          "rug pull",
+          "rugpull",
+          "delist",
+          "delists",
+          "delisted",
+          "delisting",
+          "lawsuit",
+          "sued",
+          "sues",
+          "SEC",
+          "CFTC",
+          "DOJ",
+          "charged",
+          "indicted",
+          "arrested",
+          "sanction",
+          "sanctioned",
+          "sanctions",
+          "fraud",
+          "scam",
+          "collapse",
+          "collapsed",
+          "collapses",
+          "insolvent",
+          "bankrupt",
+          "bankruptcy",
+          "depeg",
+          "depegged",
+          "de-peg",
+          "halted",
+          "halts",
+          "frozen",
+          "freezes",
+          "shut down",
+          "shuts down",
+          "seized",
+          "investigation",
+          "probe",
+          "Wells notice",
+          "settlement",
+          "settles",
+          "fined",
+          "penalty",
+          "ETF",
+          "acquire",
+          "acquires",
+          "acquired",
+          "acquisition",
+          "merger",
+          "merge",
+          "mainnet",
+          "vulnerability",
+          "attack",
+          "outage",
+          "suspended",
+          "suspends",
+          "plunge",
+          "plunges",
+          "plunged",
+          "crash",
+          "crashes",
+          "crashed",
+          "soars",
+          "soared",
+          "surges",
+          "surged",
+          "listing on Coinbase",
+          "lists on Coinbase",
+          "Binance listing",
+          "lists on Binance",
+          "partnership with",
+          "partners with"
+        ]
+      },
+      "exclude_terms": [
+        "Seattle Kraken",
+        "Kraken Robotics",
+        "Kraken hockey",
+        "cryptography course",
+        "Crypto.com Arena"
+      ],
+      "keywords": [],
+      "borrow_themes": [
+        "deals",
+        "cyber",
+        "banks",
+        "crypto_gaming"
+      ],
+      "news_queries": [
+        "bitcoin OR ethereum OR solana OR XRP price market",
+        "crypto exchange hack OR exploit OR drained OR stolen",
+        "stablecoin Tether OR USDC OR Circle regulation OR launch OR depeg",
+        "crypto SEC OR CFTC OR DOJ lawsuit OR charges OR settlement OR approval",
+        "crypto ETF approval OR filing OR inflows OR outflows",
+        "crypto acquisition OR merger OR \"strategic partnership\" OR funding round",
+        "Coinbase OR Binance OR Kraken OR OKX OR Bybit announces",
+        "DeFi protocol OR \"layer 2\" launch OR upgrade OR mainnet",
+        "crypto treasury company buys bitcoin OR ether OR solana",
+        "token listing OR delisting Binance OR Coinbase OR Upbit"
+      ],
+      "groups": [
+        {
+          "name": "Top coins",
+          "symbols": {
+            "BTC-USD": "Bitcoin",
+            "ETH-USD": "Ethereum",
+            "SOL-USD": "Solana",
+            "XRP-USD": "XRP",
+            "BNB-USD": "BNB",
+            "ADA-USD": "Cardano",
+            "DOGE-USD": "Dogecoin",
+            "AVAX-USD": "Avalanche",
+            "LINK-USD": "Chainlink",
+            "DOT-USD": "Polkadot",
+            "TRX-USD": "TRON",
+            "TON11419-USD": "Toncoin",
+            "SUI20947-USD": "Sui",
+            "LTC-USD": "Litecoin",
+            "HBAR-USD": "Hedera",
+            "NEAR-USD": "NEAR Protocol",
+            "XLM-USD": "Stellar",
+            "BCH-USD": "Bitcoin Cash",
+            "UNI7083-USD": "Uniswap",
+            "ATOM-USD": "Cosmos"
+          }
+        },
+        {
+          "name": "Crypto stocks & funds",
+          "symbols": {
+            "COIN": "Coinbase",
+            "MSTR": "Strategy (MicroStrategy)",
+            "HOOD": "Robinhood",
+            "MARA": "MARA Holdings",
+            "RIOT": "Riot Platforms",
+            "CRCL": "Circle",
+            "GLXY": "Galaxy Digital",
+            "IBIT": "iShares Bitcoin Trust ETF",
+            "ETHA": "iShares Ethereum Trust ETF"
+          }
+        }
+      ]
+    },
+    {
       "id": "crypto_gaming",
       "section": "crypto_gaming",
       "focus": "primary",
@@ -2117,7 +2579,8 @@
         "gaming token OR \"play-to-earn\" OR \"gaming chain\" investment OR raises OR partners"
       ],
       "borrow_themes": [
-        "deals"
+        "deals",
+        "crypto_market"
       ]
     },
     {
@@ -3707,5 +4170,16 @@
   "app_site": {
     "enabled": false,
     "repo": "teapoop0001/market-pulse"
+  },
+  "crypto_market_snapshot": {
+    "BTC-USD": "Bitcoin",
+    "ETH-USD": "Ethereum",
+    "SOL-USD": "Solana",
+    "XRP-USD": "XRP",
+    "BNB-USD": "BNB",
+    "DOGE-USD": "Dogecoin",
+    "COIN": "Coinbase",
+    "MSTR": "Strategy",
+    "IBIT": "Bitcoin ETF"
   }
 }

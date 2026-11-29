@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<style>html, body { background: #000; margin: 0; }</style>
+<meta name="color-scheme" content="dark">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Market Pulse</title>
 <meta name="description" content="Live market, cybersecurity, quantum and deals news from Market Pulse.">
@@ -50,6 +52,8 @@
 #splash .sp-bar { width: 132px; height: 2px; border-radius: 2px; background: #14171c; overflow: hidden; opacity: 0; animation: sp-word .6s ease-out 2.3s forwards; }
 #splash .sp-bar i { display: block; width: 40%; height: 100%; border-radius: 2px; background: linear-gradient(90deg, transparent, #3ed6f2, #8f7bff, transparent);
   animation: sp-sweep 1.15s ease-in-out infinite; }
+#splash.fw .sp-word i, #splash.fw .sp-tag, #splash.fw .sp-bar { animation-play-state: paused; }
+#splash .sp-word { visibility: hidden; } #splash .sp-word.ready { visibility: visible; }
 @keyframes sp-grow { to { transform: scaleY(1); } }
 @keyframes sp-glow-in { to { opacity: 1; } }
 @keyframes sp-breathe { 0%, 100% { opacity: .75; } 45% { opacity: 1; } }
@@ -66,7 +70,7 @@
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true">
+<div id="splash" class="fw" aria-hidden="true">
   <svg class="sp-candles" id="spc" viewBox="0 0 600 300" preserveAspectRatio="xMidYMax slice"></svg>
   <div class="sp-glow"></div>
   <svg viewBox="0 0 600 120"><defs><linearGradient id="spg" x1="0" x2="1"><stop offset="0" stop-color="#3ed6f2"/><stop offset="1" stop-color="#8f7bff"/></linearGradient></defs>
@@ -104,6 +108,11 @@
     } else out += '<i style="--i:' + j + '">' + ch + "</i>";
   }
   w.innerHTML = out;
+  w.className += " ready";
+  var sp = document.getElementById("splash"), go = function () { sp.classList.remove("fw"); };
+  if (document.fonts && document.fonts.load) {
+    Promise.race([document.fonts.load('700 30px "Sora"'), new Promise(function (r) { setTimeout(r, 1200); })]).then(go, go);
+  } else go();
 })();
 </script>
 <script>setTimeout(function () { var s = document.getElementById("splash"); if (s) s.className = "done"; }, 9000);</script>

@@ -120,12 +120,25 @@
   // ---------- category ring (3D carousel: drag / swipe to rotate, the front card pops out, the rest fade around the back;
   // tap a side card to bring it forward, tap the front card to open that section). Cards come from the feed's
   // sections, so a new Market Pulse section appears on the ring automatically.
-  var WHEEL_SHORT = { main: "Markets", crypto_gaming: "Crypto Gaming", take_two: "Take-Two", frontier: "Frontier",
+  var WHEEL_SHORT = { main: "Markets", crypto_market: "Crypto", crypto_gaming: "Crypto Gaming", take_two: "Take-Two", frontier: "Frontier",
                       magnets: "Magnets", cyber: "Cyber", quantum: "Quantum", banks: "Banks" };
   var CARD_W = 118;
   var W = { angle: 0, vel: 0, raf: 0, spinning: false, drag: null };
+  // the Invest screen's data (data/invest.json) loads the first time Invest is opened, and again when it changes
+  function investData() {
+    if (S.feed && S.feed.invest) return S.feed.invest;          // older feed format carried it inline
+    var at = S.feed && S.feed.invest_at;
+    if (S.invest && S.investAt === at) return S.invest;
+    if (!S.investLoading && at) {
+      S.investLoading = true;
+      fetch("data/invest.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error("server said " + r.status); return r.json(); })
+        .then(function (j) { S.invest = j; S.investAt = at; }).catch(function () { S.investAt = at; })
+        .then(function () { S.investLoading = false; if (S.view === "invest") render(); });
+    }
+    return S.invest || null;
+  }
   function investCounts() {
-    var c = {}, v = S.feed && S.feed.invest;
+    var c = {}, v = investData();
     (v && v.all || []).forEach(function (r) { (r.secs || [r.sec]).forEach(function (x) { c[x] = (c[x] || 0) + 1; }); });
     if (v && v.crypto && v.crypto.length) c.crypto = v.crypto.length;
     return c;
@@ -379,8 +392,8 @@
     }).join("");
     return '<button type="button" class="back" data-go="#sections">‹ All sections</button>' +
       '<div><h2 class="v"><span class="dot" style="--sec:var(--sec-' + s.id + ');display:inline-block;margin-right:8px;vertical-align:4px"></span>' + esc(s.label) + "</h2>" +
-      '<p class="lede">' + esc(s.subtitle) + "</p></div>" + (s.money ? subTabs(s) : "") +
-      (s.money && S.subTab[s.id] === "money" ? moneyHtml(s.money) : seg +
+      '<p class="lede">' + esc(s.subtitle) + "</p></div>" + (s.money || s.coins ? subTabs(s) : "") +
+      (s.money && S.subTab[s.id] === "money" ? moneyHtml(s.money) : s.coins && S.subTab[s.id] === "coins" ? coinsHtml(s) : seg +
       (b ? '<article class="brief"><p class="brief-date">' + esc(b.title) + " · " + esc(b.date) + "</p>" + md(b.md) + "</article>"
          : '<p class="empty">This section has no brief yet. It appears after the section\'s next scheduled run.</p>') +
       "<section><h3 class=\"k\">Top stories · last 3 days</h3>" +
@@ -389,8 +402,9 @@
   }
   function subTabs(s) {                                 // sub-sections inside a section (Banks: news vs money & BSI)
     var cur = S.subTab[s.id] || "news";
+    var tabs = s.coins ? [["news", "News & deals"], ["coins", "Top 500 coins"]] : [["news", "Collapses & breaches"], ["money", "Money & BSI"]];
     return '<div class="subtabs" role="tablist" aria-label="' + esc(s.label) + ' sub-sections">' +
-      [["news", "Collapses & breaches"], ["money", "Money & BSI"]].map(function (t) {
+      tabs.map(function (t) {
         return '<button type="button" role="tab" class="chip-btn" data-subtab="' + t[0] + '" aria-selected="' + (cur === t[0]) + '" aria-pressed="' + (cur === t[0]) + '">' + t[1] + "</button>";
       }).join("") + "</div>";
   }
@@ -556,7 +570,7 @@
       if (!r.ok) throw new Error("server said " + r.status);
       return r.json();
     }).then(function (j) { SX.idx = j; SX.error = null; }).catch(function (e) { SX.error = e.message || "network error"; })
-      .then(function () { SX.loading = false; showResults(); });
+      .then(function () { SX.loading = false; showResults(); if (S.sheet && !S.sheet.key) render(); });
   }
   function searchMatches(q) {
     q = q.trim().toLowerCase();
@@ -593,7 +607,7 @@
   function pickedRecord() { var sh = S.pick ? SX.shards[shardOf(S.pick)] : null; return sh ? sh[S.pick] : null; }
   function histBlock(key) {                            // 5-year price history on a search result card
     var hs = histFor(key);
-    if (hs === undefined) { loadHist([key], function () { if (S.pick === key) render(); }); return ""; }
+    if (hs === undefined) { loadHist([key], function () { if (S.pick === key || (S.sheet && S.sheet.key === key)) render(); }); return ""; }
     if (!hs) return "";
     var cell = function (label, v, sub) {
       return "<div><dt>" + label + "</dt><dd>" + (v == null ? "–" : colored(v, sgn(v, 1))) + (sub ? "<small>" + sub + "</small>" : "") + "</dd></div>"; };
@@ -623,7 +637,10 @@
     return kind === "c" ? '"' + r.name + '" crypto OR "' + r.tk + ' token"' : '"' + r.name + '" OR "' + r.t + ' stock"';
   }
   function loadNews() {
-    var key = S.pick, r = pickedRecord();
+    var key = S.pick;
+    fetchNews(key, pickedRecord(), function (k, r) { var el = document.getElementById("pnews"); if (el && S.pick === k) el.innerHTML = newsHtml(k, r); });
+  }
+  function fetchNews(key, r, done) {
     if (!r || SX.news[key]) return;
     SX.news[key] = { loading: true };
     var feed = "https://news.google.com/rss/search?q=" + encodeURIComponent(newsQuery(key[0], r) + " when:30d") + "&hl=en-US&gl=US&ceid=US:en";
@@ -636,7 +653,7 @@
           return { t: m ? m[1] : title, src: m ? m[2] : "", u: it.link, d: it.pubDate };
         }) };
       }).catch(function (e) { SX.news[key] = { error: e.message || "news unavailable" }; })
-      .then(function () { var el = document.getElementById("pnews"); if (el && S.pick === key) el.innerHTML = newsHtml(key, r); });
+      .then(function () { done(key, r); });
   }
   function newsHtml(key, r) {
     var n = SX.news[key], gq = "https://news.google.com/search?q=" + encodeURIComponent(newsQuery(key[0], r));
@@ -744,8 +761,8 @@
   }
 
   function viewInvest() {
-    var v = S.feed.invest;
-    if (!v || !v.all) return '<p class="empty">The investment screen appears after the next update.</p>';
+    var v = investData();
+    if (!v || !v.all) return '<p class="empty">' + (S.investLoading ? "Loading the investment screen…" : "The investment screen appears after the next update.") + "</p>";
     var sec = S.investSec || "all";
     if (sec === "crypto") return viewCrypto(v, investCounts());
     var inSec = function (r) { return sec === "all" || (r.secs || [r.sec]).indexOf(sec) >= 0; };
@@ -829,7 +846,8 @@
     var kind = { s: "Stock", c: "Coin", m: "Market" };
     return '<table class="qtable ptable"><tbody>' + m.map(function (x) {
       var r = x.r;
-      return '<tr><td class="sym">' + esc(r[0]) + '</td><td class="nm">' + esc(r[1]) + ' <span class="pk">' + kind[r[4]] + '</span></td><td class="num">' +
+      return '<tr data-sheet="" data-ssym="' + esc(r[0]) + '" data-sname="' + esc(r[1]) + '" data-slast="' + (r[2] == null ? "" : r[2]) + '" data-schg="' + (r[3] == null ? "" : r[3]) +
+        '" tabindex="0"><td class="sym">' + esc(r[0]) + '</td><td class="nm">' + esc(r[1]) + ' <span class="pk">' + kind[r[4]] + '</span></td><td class="num">' +
         price(r[2]) + '</td><td class="num">' + pct(r[3]) + "</td></tr>";
     }).join("") + '</tbody></table><p class="note">Prices as of ' + (PX.gen ? esc(clock(PX.gen)) + " " + esc(ago(PX.gen)) : "the last update") +
       ". Change is on the day (coins: last 24 hours).</p>";
@@ -875,7 +893,42 @@
   var MKT = 0.09;                                       // long-run US stock market, about 9-10% a year before inflation
   var P = { holdings: [], monthly: 0, years: 5 };
   try { var savedP = JSON.parse(localStorage.getItem("mp-portfolio") || "null"); if (savedP && savedP.holdings) P = savedP; } catch (err) { }
-  function savePortfolio() { try { localStorage.setItem("mp-portfolio", JSON.stringify(P)); } catch (err) { } }
+  // Favorites: named portfolios saved on this device. The one that's open saves itself on every change.
+  var FAV = [];
+  try { FAV = JSON.parse(localStorage.getItem("mp-favs") || "[]") || []; } catch (err) { FAV = []; }
+  function favById(id) { return FAV.filter(function (f) { return f.id === id; })[0] || null; }
+  function saveFavs() { try { localStorage.setItem("mp-favs", JSON.stringify(FAV)); } catch (err) { } }
+  function savePortfolio() {
+    var f = P.fav && favById(P.fav);
+    if (f) { f.holdings = JSON.parse(JSON.stringify(P.holdings)); f.monthly = P.monthly; f.years = P.years; f.updated = Date.now(); saveFavs(); }
+    else if (P.fav) P.fav = null;                    // its favorite was deleted
+    try { localStorage.setItem("mp-portfolio", JSON.stringify(P)); } catch (err) { }
+  }
+  function openFav(id) {
+    var f = favById(id); if (!f) return;
+    P = { holdings: JSON.parse(JSON.stringify(f.holdings || [])), monthly: f.monthly || 0, years: f.years || 5, fav: f.id };
+    S.fname = null; S.fdelArm = null; S.pclearArm = false;
+    savePortfolio();
+  }
+  function favsHtml() {
+    var cur = P.fav && favById(P.fav);
+    var naming = S.fname != null ? '<div class="fname"><label class="sbox"><input id="fnamein" type="text" maxlength="40" autocomplete="off" ' +
+        'placeholder="Name this portfolio, e.g. Retirement, Tech bets" value="' + esc(S.fname) + '" aria-label="Portfolio name"></label>' +
+        '<button type="button" class="fbtn primary" data-fnameok="1">Save</button><button type="button" class="fbtn" data-fnamecancel="1">Cancel</button></div>' : "";
+    var head = '<div class="fhead"><div class="fnow"><span>' + (cur ? "Editing favorite" : "Not saved yet") + "</span><b>" + esc(cur ? cur.name : "New portfolio") + "</b>" +
+      (cur ? "<small>Changes save automatically</small>" : "") + '</div><div class="factions">' +
+      (cur ? '<button type="button" class="fbtn" data-fren="1">Rename</button><button type="button" class="fbtn" data-fnew="1">+ New</button>'
+           : (P.holdings.length ? '<button type="button" class="fbtn primary" data-fsave="1">★ Save to favorites</button>' : "") +
+             (P.holdings.length ? '<button type="button" class="fbtn" data-fnew="1">+ New</button>' : "")) + "</div></div>";
+    var list = FAV.length ? '<ol class="flist">' + FAV.slice().sort(function (a, b) { return b.updated - a.updated; }).map(function (f) {
+      var n = (f.holdings || []).length, tot = (f.holdings || []).reduce(function (t, h) { return t + (h.amt || 0); }, 0), on = f.id === P.fav;
+      return '<li class="' + (on ? "on" : "") + '"><button type="button" class="fopen" data-fopen="' + esc(f.id) + '"><span class="fstar">★</span><span class="ft"><b>' + esc(f.name) +
+        "</b><small>" + n + " holding" + (n === 1 ? "" : "s") + " · " + usd(tot) + ((f.holdings || []).length ? " · " + esc(f.holdings.slice(0, 4).map(function (h) { return h.sym; }).join(", ")) + (n > 4 ? "…" : "") : "") +
+        "</small></span></button>" + '<button type="button" class="fdel' + (S.fdelArm === f.id ? " arm" : "") + '" data-fdel="' + esc(f.id) + '" aria-label="Delete ' + esc(f.name) + '">' +
+        (S.fdelArm === f.id ? "Delete?" : "✕") + "</button></li>";
+    }).join("") + "</ol>" : '<p class="note">Save a portfolio with ★ to keep it here. Tap one to open and edit it.</p>';
+    return '<section class="favs"><h3 class="k">★ Favorites</h3>' + list + head + naming + "</section>";
+  }
   function recordFor(key) { var sh = SX.shards[shardOf(key)]; return sh ? sh[key] || null : undefined; }
   // 5-year price history (pulse/history.py -> data/p/<shard>.json, key "p:" + s:/c: key)
   var PX = { shards: {}, loading: {} };
@@ -1112,13 +1165,14 @@
     }).join("") + "</ol>" : "";
     return '<div><h2 class="v">Portfolio</h2><p class="lede">Build a practice portfolio and see an estimated yearly gain and where it could be in 1 to 10 years, ' +
       "from analyst targets, growth estimates and Market Pulse's news signals. Nothing is bought; it's saved on this device.</p></div>" +
-      '<section class="pbuild"><div class="search"><label class="sbox">' + ICONS.search +
+      favsHtml() + '<section class="pbuild"><div class="search"><label class="sbox">' + ICONS.search +
       '<input id="pfind" type="search" autocomplete="off" spellcheck="false" placeholder="Add a stock, ETF or coin: VOO, NVDA, Bitcoin…" value="' + esc(q) + '" aria-label="Add a holding"></label>' +
       '<div id="pfres">' + portfolioMatchesHtml() + "</div></div>" + holdings +
       '<div class="psettings"><label class="pamt wide"><span>Add each month $</span><input id="pmonthly" type="number" inputmode="decimal" min="0" step="50" value="' + (P.monthly || "") + '" placeholder="0"></label>' +
       '<div class="seg" role="group" aria-label="Years">' + [1, 3, 4, 5, 10].map(function (y) {
         return '<button type="button" data-pyears="' + y + '" aria-pressed="' + (P.years === y) + '">' + y + (y === 1 ? " yr" : " yrs") + "</button>"; }).join("") + "</div>" +
-      (P.holdings.length ? '<button type="button" class="back" data-pclear="1">Clear all</button>' : "") + "</div></section>" +
+      (P.holdings.length ? '<button type="button" class="back' + (S.pclearArm ? " arm" : "") + '" data-pclear="1">' + (S.pclearArm ? "Tap again to clear" : "Clear all") + "</button>" : "") +
+      "</div></section>" +
       '<section class="presults" id="presults">' + portfolioResultsHtml() + "</section>";
   }
   function portfolioMatchesHtml() {
@@ -1143,6 +1197,21 @@
     if (t.id === "pfind") { S.pq = t.value; loadSearch(); var fr = document.getElementById("pfres"); if (fr) fr.innerHTML = portfolioMatchesHtml(); return; }
     if (t.dataset.pamt != null) { var h = P.holdings[+t.dataset.pamt]; if (h) { h.amt = Math.max(0, +t.value || 0); savePortfolio(); updatePortfolio(); } return; }
     if (t.id === "pmonthly") { P.monthly = Math.max(0, +t.value || 0); savePortfolio(); updatePortfolio(); }
+  });
+  function saveFavName() {
+    var name = (S.fname || "").trim() || "My portfolio", cur = P.fav && favById(P.fav);
+    if (cur) cur.name = name;
+    else {
+      var id = "f" + Date.now().toString(36);
+      FAV.push({ id: id, name: name, holdings: [], monthly: 0, years: 5, updated: Date.now() });
+      P.fav = id;
+    }
+    S.fname = null; saveFavs(); savePortfolio(); render();
+  }
+  app.addEventListener("input", function (e) { if (e.target.id === "fnamein") S.fname = e.target.value; });
+  app.addEventListener("keydown", function (e) {
+    if (e.target.id === "fnamein" && e.key === "Enter") { e.preventDefault(); S.fname = e.target.value; saveFavName(); }
+    if (e.target.id === "fnamein" && e.key === "Escape") { S.fname = null; render(); }
   });
   app.addEventListener("pointermove", function (e) {   // chart hover: crosshair + values for the nearest year
     var c = e.target.closest && e.target.closest(".pchart");
@@ -1179,6 +1248,120 @@
         return '<li><span class="n">' + (i + 1) + "</span><div><b>" + x[0] + "</b><p>" + x[1] + "</p></div></li>"; }).join("") + "</ol>" +
       '<p class="note">Opens setuprush.com in a new tab. Setup Rush is a separate site, not part of Market Pulse.</p></section>';
   }
+  // ---------- asset sheet: tap a stock or coin anywhere in Markets or the Crypto table for its value and liquidity stats
+  function assetKey(sym) {                              // Yahoo symbol -> the app's s:/c: key (null for futures and indexes)
+    if (!SX.idx || !sym) return null;
+    if (/-USD$/.test(sym)) {
+      var tk = sym.replace(/\d*-USD$/, ""), best = null;
+      SX.idx.coins.forEach(function (r) { if (r[1] === tk && (!best || (r[6] || 1e9) < (best[6] || 1e9))) best = r; });
+      return best ? "c:" + best[0] : null;
+    }
+    return SX.idx.stocks.some(function (r) { return r[0] === sym; }) ? "s:" + sym : null;
+  }
+  function openSheet(info) {
+    S.sheet = info;
+    loadSearch();
+    render();
+  }
+  function sheetRecord() {
+    var sh = S.sheet;
+    if (!sh) return null;
+    if (!sh.key && SX.idx) sh.key = assetKey(sh.sym) || "none";
+    if (!sh.key || sh.key === "none") return null;
+    var n = shardOf(sh.key);
+    if (!SX.shards[n]) {
+      if (!(SX.loadingShard && SX.loadingShard[n])) {
+        SX.loadingShard = SX.loadingShard || {}; SX.loadingShard[n] = 1;
+        fetch("data/s/" + n + ".json?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (r) { return r.json(); })
+          .then(function (j) { SX.shards[n] = j; }).catch(function () { SX.shards[n] = {}; })
+          .then(function () { delete SX.loadingShard[n]; if (S.sheet) render(); });
+      }
+      return undefined;
+    }
+    return SX.shards[n][sh.key] || null;
+  }
+  function sheetHtml() {
+    var sh = S.sheet;
+    if (!sh) return "";
+    var r = sheetRecord(), key = sh.key && sh.key !== "none" ? sh.key : null, rows = [];
+    var row = function (label, v, sub) { if (v != null && v !== "–") rows.push("<div><dt>" + label + "</dt><dd>" + v + (sub ? "<small>" + sub + "</small>" : "") + "</dd></div>"); };
+    var nf = function (v) { return v == null ? null : v >= 1e9 ? (v / 1e9).toFixed(2) + "B" : v >= 1e6 ? (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(0) + "K" : String(Math.round(v)); };
+    var last = r && r.price != null ? r.price : sh.last;
+    if (r && key && key[0] === "c") {
+      row("Market cap", money(r.mcap), r.rank ? "#" + r.rank + " by size" : "");
+      row("24h trading volume", money(r.vol24), "how much changed hands");
+      row("Liquidity (turnover)", r.turnover == null ? null : r.turnover.toFixed(1) + "%", "a day's volume / market cap");
+      row("24 hours", colored(r.r1, sgn(r.r1, 1))); row("7 days", colored(r.r7, sgn(r.r7, 1))); row("30 days", colored(r.r30, sgn(r.r30, 1)));
+      row("1 year", r.r365 == null ? null : colored(r.r365, sgn(r.r365)));
+      row("From all-time high", r.from_ath == null ? null : colored(r.from_ath, sgn(r.from_ath)), r.ath_date ? "high on " + esc(r.ath_date) : "");
+    } else if (r && r.etf) {
+      row("Assets", money(r.aum)); row("Expense ratio", r.er == null ? null : r.er.toFixed(2) + "%", "a year");
+      row("Dividend yield", r.yield == null ? null : r.yield.toFixed(2) + "%"); row("Year to date", colored(r.ytd, sgn(r.ytd, 1)));
+      row("3 years", colored(r.r3, sgn(r.r3, 1)), "per year"); row("5 years", colored(r.r5, sgn(r.r5, 1)), "per year");
+      row("52-week range", r.lo52 != null && r.hi52 != null ? "$" + price(r.lo52) + " – $" + price(r.hi52) : null);
+    } else if (r) {
+      var dvol = r.avgvol && last ? r.avgvol * last : null;
+      row("Market cap", money(r.mcap));
+      row("Avg. daily volume", r.avgvol ? nf(r.avgvol) + " shares" : null, dvol ? "about " + money(dvol) + " a day" : "");
+      row("Liquidity (turnover)", dvol && r.mcap ? (dvol / r.mcap * 100).toFixed(2) + "%" : null, "a day's volume / market cap");
+      row("Shares outstanding", r.shares ? nf(r.shares) : null);
+      row("P/E", r.pe != null ? r.pe.toFixed(1) + "×" : null, "price / last 12 months' earnings");
+      row("Forward P/E", r.fpe != null ? r.fpe.toFixed(1) + "×" : null, "price / next year's earnings");
+      row("Price / book", r.pb != null ? r.pb.toFixed(1) + "×" : null);
+      row("Dividend yield", r.dy != null ? r.dy.toFixed(2) + "%" : null);
+      row("52-week range", r.lo52 != null && r.hi52 != null ? "$" + price(r.lo52) + " – $" + price(r.hi52) : null);
+      row("Analyst target", r.t_mean ? "$" + price(r.t_mean) : null, r.analysts ? r.analysts + " analysts · " + esc(r.rating || "") : "");
+      row("Revenue next year", r.fwd == null ? null : colored(r.fwd, sgn(r.fwd)), "growth");
+      row("Sector", r.sector ? esc(r.sector) : null, r.industry ? esc(r.industry) : "");
+    }
+    var body = r === undefined || (!SX.idx && !SX.error) ? '<p class="note">Loading the numbers…</p>'
+      : !r ? '<p class="note">' + (/=F$|^\^/.test(sh.sym || "") ? "A futures contract or index: there's no company or coin behind it, so only the price is shown."
+                                  : "No detailed numbers for this one yet.") + "</p>"
+      : '<dl class="stats sheet-stats">' + rows.join("") + "</dl>" + histBlock(key) +
+        '<div class="pnews" id="snews">' + newsHtml(key, r) + "</div>";
+    if (r && key) fetchNews(key, r, function (k, rr) { var el = document.getElementById("snews"); if (el && S.sheet && S.sheet.key === k) el.innerHTML = newsHtml(k, rr); });
+    var chg = r && key && key[0] === "c" ? r.r1 : sh.chg;
+    return '<div class="sheet-bg" data-sheetclose="1"></div><section class="sheet" role="dialog" aria-label="' + esc(sh.name || sh.sym) + '">' +
+      '<div class="sheet-grip" aria-hidden="true"></div><div class="sheet-h"><div><b class="sym">' + esc((r && (r.tk || r.t)) || sh.sym) + "</b> " +
+      esc((r && r.name) || sh.name || "") + '<div class="sheet-px">' + (last != null ? "$" + price(last) : "") + " " + pct(chg) + "</div></div>" +
+      '<button type="button" class="fpop-x" data-sheetclose="1" aria-label="Close">✕</button></div><div class="sheet-body">' + body + "</div></section>";
+  }
+
+  // ---------- Crypto section: the top 500 coins by market cap (from feed section "coins")
+  function coinsHtml(s) {
+    var rows = s.coins || [], q = (S.cq || "").trim().toLowerCase(), sort = S.csort || "rank";
+    var list = q ? rows.filter(function (r) { return r[1].toLowerCase().indexOf(q) === 0 || (r[2] || "").toLowerCase().indexOf(q) >= 0; }) : rows.slice();
+    if (sort !== "rank") {
+      var k = sort === "d1" ? 5 : 6;
+      list.sort(function (a, b) { var x = a[k], y = b[k]; if (x == null || y == null) return x == null ? 1 : -1; return y - x; });
+    }
+    var shown = S.cshown || 50;
+    return '<div class="coins"><div class="search"><label class="sbox">' + ICONS.search +
+      '<input id="csearch" type="search" autocomplete="off" spellcheck="false" placeholder="Find a coin in the top 500" value="' + esc(S.cq || "") + '" aria-label="Find a coin"></label></div>' +
+      '<div class="seg" role="group" aria-label="Sort coins">' + [["rank", "By size"], ["d1", "24h best"], ["d7", "7-day best"]].map(function (x) {
+        return '<button type="button" data-csort="' + x[0] + '" aria-pressed="' + (sort === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+      '<div id="ctable">' + coinTable(list, shown) + "</div></div>";
+  }
+  function coinTable(list, shown) {
+    if (!list.length) return '<p class="empty">No coin matches.</p>';
+    return '<table class="qtable ctable"><thead><tr><th>#</th><th>Coin</th><th class="num">Price</th><th class="num">24h</th><th class="num">7d</th><th class="num mc">Mkt cap</th></tr></thead><tbody>' +
+      list.slice(0, shown).map(function (r) {
+        return '<tr data-sheet="c:' + esc(r[0]) + '" data-ssym="' + esc(r[1]) + '" data-sname="' + esc(r[2]) + '" tabindex="0"><td class="rk">' + r[3] + '</td><td class="nm"><b class="sym">' + esc(r[1]) +
+          "</b><small>" + esc(r[2]) + '</small></td><td class="num">' + price(r[4]) + '</td><td class="num">' + pct(r[5]) + '</td><td class="num">' + pct(r[6]) +
+          '</td><td class="num mc">' + money(r[7]) + "</td></tr>";
+      }).join("") + "</tbody></table>" +
+      (list.length > shown ? '<button type="button" class="more" data-cmore="1">Show more (' + (list.length - shown) + " left)</button>" : "");
+  }
+  app.addEventListener("input", function (e) {
+    if (e.target.id !== "csearch") return;
+    S.cq = e.target.value; S.cshown = 50;
+    var s = secById("crypto_market"), el = document.getElementById("ctable");
+    if (s && el) {
+      var q = S.cq.trim().toLowerCase();
+      el.innerHTML = coinTable(q ? s.coins.filter(function (r) { return r[1].toLowerCase().indexOf(q) === 0 || (r[2] || "").toLowerCase().indexOf(q) >= 0; }) : s.coins, 50);
+    }
+  });
+
   function viewMarkets() {
     return '<div><h2 class="v">Markets</h2><p class="lede">Last price and change on the day for each section\'s key names, refreshed with every update.</p></div>' +
       '<div class="search"><label class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
@@ -1196,7 +1379,8 @@
         return '<section><div class="qhead"><h3 class="k">' + secTag(s.id) + '</h3><button type="button" class="qsort' + (mode ? " on" : "") +
           '" data-msort="' + esc(s.id) + '" aria-label="' + lbl + '">' + (mode === "up" ? "\u25BC " : mode === "down" ? "\u25B2 " : "\u21C5 ") + lbl +
           '</button></div><table class="qtable"><tbody>' + qs.map(function (q) {
-          return '<tr><td class="sym">' + esc(q.symbol) + '</td><td class="nm">' + esc(q.name) + '</td><td class="num">' + price(q.last) + '</td><td class="num">' + pct(q.chg) + "</td></tr>";
+          return '<tr data-sheet="" data-ssym="' + esc(q.symbol) + '" data-sname="' + esc(q.name) + '" data-slast="' + (q.last == null ? "" : q.last) + '" data-schg="' + (q.chg == null ? "" : q.chg) +
+            '" tabindex="0"><td class="sym">' + esc(q.symbol) + '</td><td class="nm">' + esc(q.name) + '</td><td class="num">' + price(q.last) + '</td><td class="num">' + pct(q.chg) + "</td></tr>";
         }).join("") + "</tbody></table></section>";
       }).join("");
   }
@@ -1260,6 +1444,7 @@
     return '<svg class="pulse-strip" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true"><defs>' +
       '<linearGradient id="pg" x1="0" x2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>' +
       '<path class="trace" d="' + PULSE_PATH + '" vector-effect="non-scaling-stroke"/>' +
+      '<path class="blip blip-glow" d="' + PULSE_PATH + '" pathLength="1200" vector-effect="non-scaling-stroke" style="animation-delay:-' + delay + 's"/>' +
       '<path class="blip" d="' + PULSE_PATH + '" pathLength="1200" vector-effect="non-scaling-stroke" style="animation-delay:-' + delay + 's"/></svg>';
   }
   function stampHtml() {
@@ -1305,6 +1490,7 @@
     S.lastViewKey = viewKey;
     // keep the looping animations continuous across redraws: start each one where the clock says it should be
     var t = Date.now() / 1000;
+    var osb = app.querySelector(".sheet-body"), sheetScroll = osb ? osb.scrollTop : 0;
     var ob = app.querySelector(".fpop-body"), popScroll = ob ? ob.scrollTop : 0, popFocus = document.activeElement && document.activeElement.id === "fsearch";
     var ae = document.activeElement, focusId = ae && ae.id && app.contains(ae) ? ae.id : null;
     var ot = app.querySelector(".tabs-in"), tabScroll = ot ? ot.scrollLeft : 0;
@@ -1322,7 +1508,10 @@
         return '<button type="button" class="tab" data-go="#' + t + '"' + (tab === t ? ' aria-current="page"' : "") + ">" + ICONS[t] + t.charAt(0).toUpperCase() + t.slice(1) + "</button>";
       }).join("") + "</div></nav>" +
       (S.view === "invest" && f ? (S.fpop ? fpopHtml() : "") + '<button type="button" class="fab' + (S.fpop ? " open" : window.scrollY < 160 ? " away" : "") +
-        '" data-fab="1" aria-label="' + (S.fpop ? "Close quick search" : "Quick search a stock or coin") + '">' + (S.fpop ? '<span class="fab-x">✕</span>' : ICONS.search) + "</button>" : "");
+        '" data-fab="1" aria-label="' + (S.fpop ? "Close quick search" : "Quick search a stock or coin") + '">' + (S.fpop ? '<span class="fab-x">✕</span>' : ICONS.search) + "</button>" : "") +
+      sheetHtml();
+    if (S.sheet) { var sb = app.querySelector(".sheet-body"); if (sb) sb.scrollTop = sheetScroll; }
+    document.documentElement.classList.toggle("sheet-open", !!S.sheet);
     fitTaxFrame();
     var nt = app.querySelector(".tabs-in");
     if (nt) {                                          // keep the tab bar where it was, and the current tab in view
@@ -1349,27 +1538,42 @@
       var parts = h.slice(2).split("/");
       S.view = "section";
       if (S.sec !== parts[0]) { S.sec = parts[0]; S.period = null; }
-      S.subTab[S.sec] = parts[1] === "money" ? "money" : "news";
+      S.subTab[S.sec] = parts[1] === "money" || parts[1] === "coins" ? parts[1] : "news";
     }
     else S.view = ["live", "sections", "deals", "invest", "markets", "practice", "taxes", "portfolio"].indexOf(h) >= 0 ? h : "live";
-    S.fpop = false;                                    // the quick-search bubble closes when you change screens
+    S.fpop = false; S.sheet = null;                    // the quick-search bubble and asset sheet close when you change screens
     if (S.pickIn === "pop") S.pick = null;
     render();
     window.scrollTo(0, 0);
   }
 
-  function load() {
+  function spinRefresh(on) { var b = app.querySelector("[data-refresh]"); if (b) b.classList.toggle("spin", on); }
+  function load(force) {
     if (S.loading) return;
-    S.loading = true; render();
-    fetch(FEED_URL + "?t=" + Date.now(), { cache: "no-store" }).then(function (r) {
+    S.loading = true; spinRefresh(true);
+    fetch(FEED_URL + (force ? "?t=" + Date.now() : ""), { cache: "no-cache" }).then(function (r) {
       if (!r.ok) throw new Error("server said " + r.status);
       return r.json();
-    }).then(function (j) { S.feed = j; S.error = null; })
-      .catch(function (e) { S.error = e.message || "network error"; })
-      .then(function () { S.loading = false; render(); });
+    }).then(function (j) {
+      var same = S.feed && j.generated === S.feed.generated && !S.error;
+      S.feed = j; S.error = null;
+      return same;
+    }).catch(function (e) { S.error = e.message || "network error"; return false; })
+      .then(function (same) {
+        S.loading = false;
+        if (same) { spinRefresh(false); var st = document.getElementById("stamp"); if (st) st.innerHTML = stampHtml(); return; }
+        render();
+      });
   }
 
   app.addEventListener("click", function (e) {
+    var tr = e.target.closest && e.target.closest("tr[data-ssym]");
+    if (tr) {
+      var td = tr.dataset;
+      openSheet({ key: td.sheet || null, sym: td.ssym, name: td.sname, last: td.slast === "" || td.slast == null ? null : +td.slast,
+                  chg: td.schg === "" || td.schg == null ? null : +td.schg });
+      return;
+    }
     var el = e.target.closest("button, a.card");
     if (!el) return;
     var d = el.dataset;
@@ -1397,7 +1601,7 @@
       if (S.fpop) { loadSearch(); var fi = document.getElementById("fsearch"); if (fi) fi.focus({ preventScroll: true }); }
       return;
     }
-    if (d.refresh) { load(); return; }
+    if (d.refresh) { load(true); return; }
     if (d.live) {
       var i = wheelItems().map(function (x) { return x.id; }).indexOf(d.live);
       if (i >= 0 && !W.spinning) { wheelGoTo(i); return; }   // the wheel turns to the chip's section, then filters
@@ -1405,7 +1609,10 @@
     }
     if (d.more) { S.liveShown += 40; render(); return; }
     if (d.period) { S.period = d.period; render(); return; }
-    if (d.subtab) { location.hash = "#s-" + S.sec + (d.subtab === "money" ? "/money" : ""); return; }
+    if (d.subtab) { location.hash = "#s-" + S.sec + (d.subtab !== "news" ? "/" + d.subtab : ""); return; }
+    if (d.csort) { S.csort = d.csort; S.cshown = 50; render(); return; }
+    if (d.cmore) { S.cshown = (S.cshown || 50) + 100; render(); return; }
+    if (d.sheetclose) { S.sheet = null; render(); return; }
     if (d.open) { S.openTypes[d.open] = 1; render(); return; }
     if (d.dtype) { S.dealType = d.dtype; render(); return; }
     if (d.dsec) { S.dealSec = d.dsec; render(); return; }
@@ -1419,7 +1626,24 @@
     }
     if (d.pdel) { P.holdings.splice(+d.pdel, 1); savePortfolio(); render(); return; }
     if (d.pyears) { P.years = +d.pyears; savePortfolio(); render(); return; }
-    if (d.pclear) { if (confirm("Remove every holding from the practice portfolio?")) { P.holdings = []; savePortfolio(); render(); } return; }
+    if (d.pclear) {                                    // two taps (pop-up confirms don't work inside the Android app)
+      if (S.pclearArm) { P.holdings = []; S.pclearArm = false; savePortfolio(); } else S.pclearArm = true;
+      render(); return;
+    }
+    if (d.fsave) { S.fname = ""; render(); var fi = document.getElementById("fnamein"); if (fi) fi.focus(); return; }
+    if (d.fren) { var cf = favById(P.fav); S.fname = cf ? cf.name : ""; render(); var fr = document.getElementById("fnamein"); if (fr) fr.focus(); return; }
+    if (d.fnamecancel) { S.fname = null; render(); return; }
+    if (d.fnameok) { saveFavName(); return; }
+    if (d.fnew) { P = { holdings: [], monthly: 0, years: 5, fav: null }; S.fname = null; S.pclearArm = false; savePortfolio(); render(); return; }
+    if (d.fopen) { openFav(d.fopen); render(); return; }
+    if (d.fdel) {
+      if (S.fdelArm === d.fdel) {
+        FAV = FAV.filter(function (f) { return f.id !== d.fdel; }); saveFavs();
+        if (P.fav === d.fdel) P.fav = null;
+        S.fdelArm = null; savePortfolio();
+      } else S.fdelArm = d.fdel;
+      render(); return;
+    }
     if (d.pick) { S.pickIn = el.closest(".fpop") ? "pop" : "main"; openPick(d.pick); return; }
     if (d.unpick) { S.pick = null; render(); }
   });
@@ -1430,7 +1654,9 @@
     if (b) b.classList.toggle("away", window.scrollY < 160);
   }, { passive: true });
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target.matches && e.target.matches("tr[data-ssym]")) { e.target.click(); return; }
     if (e.key !== "Escape") return;
+    if (S.sheet) { S.sheet = null; render(); return; }
     if (S.fpop) { S.fpop = false; if (S.pickIn === "pop") S.pick = null; render(); return; }
     if (S.tq) { S.tq = null; render(); }
   });
@@ -1443,10 +1669,8 @@
     if (el && S.feed) el.innerHTML = stampHtml();
   }, 60000);
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !window.MP_PREVIEW) {
-    var hadSW = !!navigator.serviceWorker.controller, reloaded = false;
-    navigator.serviceWorker.addEventListener("controllerchange", function () {   // a new app version took over: show it
-      if (hadSW && !reloaded) { reloaded = true; location.reload(); }
-    });
+    // no reload when a new version installs: the app's files already load fresh from the network (sw.js), so a reload
+    // would only restart the opening animation
     navigator.serviceWorker.register("sw.js").then(function (reg) {
       reg.update();
       document.addEventListener("visibilitychange", function () { if (!document.hidden) reg.update(); });

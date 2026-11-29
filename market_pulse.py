@@ -61,6 +61,11 @@ def load_cfg() -> dict:
 
 # ------------------------------------------------------------ collect (runs every 30 min)
 def collect(cfg: dict, con, force_all: bool = False, refresh_docs: bool = True) -> None:
+    try:                                     # top-500 / 501-1,000 coin lists for the Crypto section (every 6 hours)
+        from pulse import cryptomarket
+        cryptomarket.refresh()
+    except Exception as e:  # noqa: BLE001
+        log(f"crypto lists failed: {e}")
     matcher = Matcher(cfg)
     t0 = time.time()
     n_niche = db.add_articles(con, fetch_niche(cfg, matcher))
@@ -330,7 +335,11 @@ def run(period: str, use_ai: bool = True, open_browser: bool = True, section: st
                     "y0_eps_90d_ago", "target_mean", "price", "rating")}})
         ctx = {"changed": [{k: p[k] for k in ("ticker", "plan", "target", "status", "basis")} for p in plans_changed],
                "open_by_target": [{k: p[k] for k in ("ticker", "plan", "target", "status")} for p in plans_open][:120]}
-        if section == "crypto_gaming":
+        if section == "crypto_market":
+            from pulse import cryptomarket
+            from pulse.analysis import write_crypto_market_brief
+            brief = write_crypto_market_brief(label, period, themes_out, deals_ctx, cryptomarket.brief_ctx(), ctx, cfg)
+        elif section == "crypto_gaming":
             brief = write_crypto_gaming_brief(label, period, themes_out, deals_ctx, ctx, filings, cfg)
         elif section == "frontier":
             brief = write_frontier_brief(label, period, themes_out, deals_ctx, timeline, ctx, o_rows, filings, cfg)
@@ -352,7 +361,8 @@ def run(period: str, use_ai: bool = True, open_browser: bool = True, section: st
     REPORTS.mkdir(exist_ok=True)
     stem = f"{run_at:%Y-%m-%d}-{key.replace('_', '-')}"
     out = REPORTS / f"{stem}.html"
-    sub = {"crypto_gaming": "gaming companies x crypto projects · tokens, chains, partnerships · niche + major sources",
+    sub = {"crypto_market": "the top 500 coins · markets, regulation, hacks, exchanges, stablecoins, deals · niche + major sources",
+           "crypto_gaming": "gaming companies x crypto projects · tokens, chains, partnerships · niche + major sources",
            "take_two": "Take-Two Interactive & Grand Theft Auto VI · expansion, deals, collaborations · gaming + business press",
            "frontier": "AI-driven frontier tech with 2027-2030 milestones · freight autonomy, deep-sea robotics, robots, space, nuclear, quantum, AI bio",
            "magnets": "permanent-magnet supply chain · magnet makers, rare-earth miners & processors, policy · growth watchlist",
@@ -533,9 +543,9 @@ def main(argv: list[str]) -> int:
         if mode == "banktiers":
             run_bank_tiers(load_cfg())
             return 0
-        if mode in ("crypto", "taketwo", "frontier", "magnets", "cyber", "quantum", "banks"):
+        if mode in ("crypto", "coins", "taketwo", "frontier", "magnets", "cyber", "quantum", "banks"):
             p = args[1] if len(args) > 1 else ("weekly" if mode in ("frontier", "quantum") else "daily")
-            run(p, use_ai, open_b, section={"crypto": "crypto_gaming", "taketwo": "take_two", "frontier": "frontier",
+            run(p, use_ai, open_b, section={"crypto": "crypto_gaming", "coins": "crypto_market", "taketwo": "take_two", "frontier": "frontier",
                                             "magnets": "magnets", "cyber": "cyber", "quantum": "quantum",
                                             "banks": "banks"}[mode])
             return 0
@@ -558,10 +568,10 @@ def main(argv: list[str]) -> int:
                 todo.append("monthly")
             if today.month == 1 and today.day == 1:
                 todo.append("yearly")
-            jobs = [(p, "main") for p in todo] + [("daily", "crypto_gaming"), ("daily", "take_two"), ("daily", "magnets"),
+            jobs = [(p, "main") for p in todo] + [("daily", "crypto_market"), ("daily", "crypto_gaming"), ("daily", "take_two"), ("daily", "magnets"),
                                                 ("daily", "cyber"), ("daily", "banks")]  # every day
             if today.weekday() == 5:
-                jobs += [("weekly", "crypto_gaming"), ("weekly", "take_two"), ("weekly", "frontier"), ("weekly", "cyber"),
+                jobs += [("weekly", "crypto_market"), ("weekly", "crypto_gaming"), ("weekly", "take_two"), ("weekly", "frontier"), ("weekly", "cyber"),
                          ("weekly", "quantum"), ("weekly", "banks")]
             if today.day == 1:
                 jobs += [("monthly", "frontier"), ("monthly", "magnets"), ("monthly", "quantum")]

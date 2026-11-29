@@ -33,17 +33,24 @@ class Matcher:
         self.theme_all = {}  # theme -> (core regex, [regex per required group]): text must hit core OR every group
         self.theme_excl = {th["id"]: re.compile(r"\b(?:" + "|".join(re.escape(k) for k in th["exclude_terms"]) + r")\b", re.I)
                            for th in cfg["themes"] if th.get("exclude_terms")}
+        self.theme_gate = {}  # theme -> (top-tier regex, lower-tier regex, crucial-news regex)
         for th in cfg["themes"]:
-            if th.get("match_all"):
-                core = list(th.get("core_terms") or [])
-                if th.get("core_terms_file"):   # long generated name lists, e.g. every US bank with $5B+ (pulse/banks.py)
-                    try:
-                        core += json.loads((DATA.parent / th["core_terms_file"]).read_text(encoding="utf-8"))
-                    except (OSError, ValueError):
-                        pass
+            if th.get("match_all") or th.get("core_terms") or th.get("core_terms_file"):
+                core, tks = list(th.get("core_terms") or []), []
+                files = th.get("core_terms_file") or []
+                for fn in ([files] if isinstance(files, str) else files):   # long generated lists (banks.py, cryptomarket.py)
+                    n, k = _term_file(fn)
+                    core += n
+                    tks += k
                 self.theme_all[th["id"]] = (
-                    re.compile(r"\b(?:" + "|".join(re.escape(k) for k in core) + r")\b", re.I) if core else None,
-                    [re.compile(r"\b(?:" + "|".join(re.escape(k) for k in grp) + r")\b", re.I) for grp in th["match_all"]])
+                    _either(_alt(core, re.I), _alt(tks, 0)),                 # tickers match in capitals only
+                    [re.compile(r"\b(?:" + "|".join(re.escape(k) for k in grp) + r")\b", re.I) for grp in th.get("match_all") or []])
+            gate = th.get("tier_gate")
+            if gate:   # e.g. coins ranked 501-1,000: their news only counts when it's crucial
+                n1, k1 = _term_file(gate["top_file"])
+                n2, k2 = _term_file(gate["lower_file"])
+                self.theme_gate[th["id"]] = (_either(_alt(n1, re.I), _alt(k1, 0)), _either(_alt(n2, re.I), _alt(k2, 0)),
+                                             _alt(gate["crucial"], re.I))
             parts = []
             for kw in th.get("keywords", []):
                 parts.append(r"(?-i:\b" + re.escape(kw) + r"\b)" if kw.isupper() else r"\b" + re.escape(kw))
@@ -56,11 +63,43 @@ class Matcher:
         ex = self.theme_excl.get(theme)
         if ex and ex.search(text):
             return False
+        gate = self.theme_gate.get(theme)
+        if gate:
+            top, lower, crucial = gate
+            if lower.search(text) and not top.search(text):
+                return bool(crucial and crucial.search(text))  # a lower-ranked coin counts only when something crucial happened
         if theme in self.theme_all:
             core, groups = self.theme_all[theme]
-            return bool((core and core.search(text)) or all(g.search(text) for g in groups))
+            return bool(core.search(text) or (groups and all(g.search(text) for g in groups)))
         rx = self.theme_re.get(theme)
         return bool((rx and rx.search(text)) or self.tickers(text))
+
+
+def _term_file(fn: str) -> tuple[list, list]:
+    """(names, tickers) from a generated term file: a plain list of names, or {"names": [...], "tickers": [...]}."""
+    try:
+        d = json.loads((DATA.parent / fn).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return [], []
+    return (d, []) if isinstance(d, list) else (d.get("names") or [], d.get("tickers") or [])
+
+
+def _alt(words: list, flags):
+    words = [w for w in words if w]
+    return re.compile(r"\b(?:" + "|".join(re.escape(w) for w in words) + r")\b", flags) if words else None
+
+
+class _either:
+    """Two regexes (case-insensitive names, case-sensitive tickers) searched as one; empty = never matches."""
+    def __init__(self, a, b):
+        self.rx = [r for r in (a, b) if r]
+
+    def search(self, text: str):
+        for r in self.rx:
+            m = r.search(text)
+            if m:
+                return m
+        return None
 
 
 def companies(cfg: dict) -> dict:

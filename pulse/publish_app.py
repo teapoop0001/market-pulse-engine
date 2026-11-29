@@ -18,7 +18,7 @@ from .util import log
 SITE = DATA / "app-site"
 APP = ROOT / "app"
 FILES = ["index.html", "app.css", "app.js", "sw.js", "manifest.webmanifest", "icon.svg", "bg-candles.svg", "icon-180.png", "icon-192.png",
-         "icon-512.png", "data/feed.json", "data/search-index.json", "data/prices.json"]
+         "icon-512.png", "data/feed.json", "data/invest.json", "data/search-index.json", "data/prices.json"]
 MIN_INTERVAL = 20 * 60
 
 

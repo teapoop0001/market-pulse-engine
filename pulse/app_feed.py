@@ -22,6 +22,7 @@ SUBTITLES = {
     "quantum": "Quantum computing advances, post-quantum security, quantum & energy",
     "magnets": "Permanent-magnet supply chain, rare earths, growth watchlist",
     "frontier": "AI-driven frontier tech with 2027-2030 milestones",
+    "crypto_market": "The top 500 coins: markets, regulation, hacks, exchanges, stablecoins and deals",
     "crypto_gaming": "Gaming companies x crypto projects",
     "take_two": "Take-Two Interactive and GTA VI",
     "banks": "Bank failures, runs, rescues, breaches and enforcement ($5B+ banks and money managers)",
@@ -247,6 +248,16 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
         entry = {"id": sec, "label": meta["label"] or "Markets", "subtitle": SUBTITLES.get(sec, ""),
                  "periods": list(meta["periods"]), "briefs": briefs, "quotes": quotes,
                  "stories": [_story(s, sec_of) for s in stories], "deals": deals_ctx}
+        if sec == "crypto_market":                       # the top-500 coin table for the section's Coins tab
+            try:
+                from . import cryptomarket
+                rows = cryptomarket.top_rows(500)
+                if rows:
+                    entry["coins"] = rows
+                elif p.get("coins"):
+                    entry["coins"] = p["coins"]
+            except Exception as e:  # noqa: BLE001
+                log(f"app feed: crypto coins failed: {e}")
         if sec == "banks":
             try:
                 from . import bankmoney
@@ -275,7 +286,8 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
     feed = {"generated": iso(utcnow()), "version": 1, "tape": tape, "tape_news": tnews,
             "live": {"top": [_story(s, sec_of) for s in top], "stream": [_story(s, sec_of) for s in stream[:150]]},
             "sections": sections}
-    if not invest and carry.get("invest"):
+    feed["invest_at"] = carry.get("invest_at")          # the Invest screen lives in data/invest.json (loaded on demand)
+    if not invest and carry.get("invest") and not (APP_DATA / "invest.json").exists():   # older feed format: keep it
         feed["invest"] = carry["invest"]
     try:
         if not invest:
@@ -286,6 +298,11 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
         feed["invest"]["crypto"] = [c for c in coins if c.get("tracked") or (c.get("mcap") or 0) >= 250e6][:150]
         _extra = [*tape, *[{**q, "label": q["name"]} for s in sections for q in s["quotes"]]]
         write_search(con, feed["generated"], feed["invest"].pop("search_stocks"), coins, _extra)
+        APP_DATA.mkdir(parents=True, exist_ok=True)
+        tmp_i = APP_DATA / "invest.json.tmp"
+        tmp_i.write_text(json.dumps(feed.pop("invest"), ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
+        tmp_i.replace(APP_DATA / "invest.json")
+        feed["invest_at"] = feed["generated"]
     except _Skip:
         pass
     except Exception as e:  # noqa: BLE001

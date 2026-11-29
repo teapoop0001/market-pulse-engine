@@ -213,7 +213,8 @@ def bulk_quotes(symbols: list[str], max_age_min: int = 180) -> dict:
         log(f"universe: Nasdaq screener failed ({e})")
     keep = ("longName", "shortName", "averageAnalystRating", "epsCurrentYear", "epsForward", "epsTrailingTwelveMonths",
             "fiftyTwoWeekChangePercent", "fiftyTwoWeekLow", "fiftyTwoWeekHigh", "fullExchangeName", "targetPriceMean",
-            "regularMarketPrice", "marketCap")
+            "regularMarketPrice", "marketCap", "averageDailyVolume3Month", "regularMarketVolume", "sharesOutstanding",
+            "trailingPE", "forwardPE", "priceToBook", "dividendYield", "trailingAnnualDividendYield")
     got, misses = 0, 0
     try:
         from .sources import _yahoo_session

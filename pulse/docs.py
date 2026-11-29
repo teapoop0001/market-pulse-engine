@@ -143,6 +143,8 @@ def publish_page(cfg: dict, con, kind: str, title: str, html_path: Path, key: st
 # "main" = the commodity / metals / AI / autonomy reports; other sections get their own folder and PDFs.
 SECTIONS = {
     "main": {"label": "", "subdir": "", "periods": PERIODS, "snapshot_key": "live_snapshot"},
+    "crypto_market": {"label": "Crypto", "subdir": "Crypto", "periods": ("daily", "weekly"),
+                      "snapshot_key": "crypto_market_snapshot"},
     "crypto_gaming": {"label": "Crypto Gaming", "subdir": "Crypto Gaming", "periods": ("daily", "weekly"),
                       "snapshot_key": "crypto_gaming_snapshot"},
     "take_two": {"label": "Take-Two & GTA VI", "subdir": "Take-Two & GTA VI", "periods": ("daily", "weekly"),

@@ -25,7 +25,8 @@ from .util import log
 ENGINE = DATA / "engine-repo"
 APP_SHELL = ["index.html", "app.css", "app.js", "sw.js", "manifest.webmanifest", "icon.svg", "bg-candles.svg", "icon-180.png", "icon-192.png",
              "icon-512.png"]
-SEED_DATA = ["banks_5b.json", "banks_5b_names.json", "cik_cache.json", "gsib.json"]
+SEED_DATA = ["banks_5b.json", "banks_5b_names.json", "cik_cache.json", "gsib.json", "crypto_tier1_names.json",
+             "crypto_tier2_names.json", "crypto_top.json", "common_english_words.txt"]
 PRIVATE_KEYS = ("email", "pdf_dir", "_pdf_dir_note")       # never leave the PC
 PC_ONLY = {"mailer.py"}                                    # e-mail delivery: PC only (and switched off)
 SKIP_IF_PUBLISHED_WITHIN = 20 * 60                         # the PC published moments ago: don't overwrite it
