@@ -21,7 +21,7 @@ body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); -we
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
 /* backdrop: a faint candlestick chart behind everything. Cards keep their solid surfaces, so it only shows in the gaps
    and never sits under text; it fades out toward the header and tab bar. */
-body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .11;
+body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .16;
   background: url("bg-candles.svg") center 60% / cover no-repeat;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 70%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 70%, transparent 100%); }
@@ -396,3 +396,32 @@ h3.k { font: 700 11.5px/1.2 var(--body); text-transform: uppercase; letter-spaci
 .pr-steps b { display: block; }
 .pr-steps p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
 .practice > .note { margin: 0; font-size: 12.5px; }
+
+/* footer at the very bottom of every screen */
+.foot { text-align: center; padding: 28px 16px 0; font: 500 11.5px/1.4 var(--body); letter-spacing: .02em; color: #8fd8ff; opacity: .85; }
+
+/* quick-search bubble that pops up above the floating search button */
+.fpop { position: fixed; z-index: 8; right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 82px); width: min(380px, calc(100vw - 32px));
+  max-height: min(62vh, 520px); display: flex; flex-direction: column; background: rgba(12, 14, 17, .94);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
+  border: 1px solid rgba(62, 214, 242, .35); border-radius: 22px; box-shadow: 0 18px 40px var(--shadow-strong), 0 0 26px var(--glow);
+  transform-origin: 100% 100%; animation: fpop-in .22s cubic-bezier(.3, 1.4, .5, 1); }
+.fpop::after { content: ""; position: absolute; right: 20px; bottom: -7px; width: 12px; height: 12px; transform: rotate(45deg);
+  background: rgba(12, 14, 17, .94); border-right: 1px solid rgba(62, 214, 242, .35); border-bottom: 1px solid rgba(62, 214, 242, .35); }
+.fpop-h { display: flex; gap: 8px; align-items: center; padding: 10px; }
+.fpop-h .sbox { flex: 1; min-width: 0; }
+.fpop-h .sbox input { padding: 10px 0; font-size: 16px; }
+.fpop-x { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); cursor: pointer; }
+.fpop-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 10px 10px; }
+.fpop-body:empty, .fpop-body #fresults:empty { display: none; }
+.fpop-body .sres { background: none; border: 0; padding: 0; }
+.fpop-body .picked { margin: 0; }
+.fab.open { background: var(--surface-2); color: var(--ink); border-color: var(--line); }
+.fab-x { font-size: 20px; line-height: 1; }
+@keyframes fpop-in { from { opacity: 0; transform: scale(.85) translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .fpop { animation: none; } }
+
+/* the heartbeat mark next to the name is a button that goes back to Live */
+button.pulse-mark { padding: 0; border: 0; cursor: pointer; font: inherit; }
+button.pulse-mark:active { transform: scale(.9); }

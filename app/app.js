@@ -575,8 +575,8 @@
     out.sort(function (a, b) { return a.rank - b.rank || b.score - a.score; });
     return out.slice(0, 25);
   }
-  function resultsHtml() {
-    var q = S.q || "";
+  function resultsHtml(q) {
+    q = q == null ? (S.q || "") : q;
     if (!q.trim()) return "";
     if (!SX.idx) return '<p class="note">' + (SX.error ? "Couldn't load the search list (" + esc(SX.error) + ")." : "Loading the search list…") + "</p>";
     var m = searchMatches(q);
@@ -586,7 +586,10 @@
         '<span class="sk">' + esc(x.tag) + "</span>" + verdictPill(x.v) + "</button></li>";
     }).join("") + "</ol>";
   }
-  function showResults() { var el = document.getElementById("sresults"); if (el) el.innerHTML = resultsHtml(); }
+  function showResults() {
+    var el = document.getElementById("sresults"); if (el) el.innerHTML = resultsHtml();
+    var fl = document.getElementById("fresults"); if (fl) fl.innerHTML = resultsHtml(S.fq || "");
+  }
   function pickedRecord() { var sh = S.pick ? SX.shards[shardOf(S.pick)] : null; return sh ? sh[S.pick] : null; }
   function openPick(key) {
     S.pick = key;
@@ -597,7 +600,10 @@
       .then(function (j) { SX.shards[n] = j; }).catch(function () { SX.shards[n] = {}; })
       .then(function () { render(); scrollToPick(); loadNews(); });
   }
-  function scrollToPick() { var pk = document.querySelector(".picked"); if (pk) pk.scrollIntoView({ block: "start", behavior: "smooth" }); }
+  function scrollToPick() {
+    if (S.pickIn === "pop") { var pb = document.querySelector(".fpop-body"); if (pb) pb.scrollTop = 0; return; }   // stay put: the card opens in the bubble
+    var pk = document.querySelector(".picked"); if (pk) pk.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
 
   // live headlines + plans & moves for the opened result
   var PLAN_RE = /\b(plans?|planning|to launch|launch(es|ed)?|unveil(s|ed)?|partner(s|ship|ed)?|collaborat\w*|acquir\w*|acquisition|merg(er|es|ed|ing)|expan(d|ds|ded|sion)|files? for|filed|etf|listing|lists? on|contract|deal|agreement|joint venture|raises?|funding|roadmap|upgrade|mainnet|integrat\w*|approv\w*|buyback|guidance|offering|spin-?off|rebrand\w*|pilot|rollout|roll out|deploy\w*|signs?|inks?|lease[sd]?|sells?|letter of intent|wins?|awarded|order)\b/i;
@@ -643,8 +649,8 @@
       (items.length ? '<ol class="list">' + items.slice(0, 10).map(li).join("") + "</ol>" : '<p class="note">No headlines in the last 30 days.</p>') +
       '<p class="note"><a href="' + gq + '" target="_blank" rel="noopener">More on Google News ›</a></p>';
   }
-  function pickedHtml() {
-    if (!S.pick) return "";
+  function pickedHtml(where) {
+    if (!S.pick || (S.pickIn === "pop") !== (where === "pop")) return "";
     var r = pickedRecord(), kind = S.pick[0];
     var head = '<div class="picked-h"><h3 class="k">Search result</h3><button type="button" class="back" data-unpick="1">Close ✕</button></div>';
     if (!r) return '<section class="picked">' + head + '<p class="note">' + (SX.shards[shardOf(S.pick)] ? "No details for this one yet." : "Loading the report…") + "</p></section>";
@@ -657,6 +663,14 @@
       'placeholder="Search any stock or coin: OPTT, Tesla, ZORA, Chainlink…" value="' + esc(S.q || "") + '" aria-label="Search a stock or coin"></label>' +
       '<div id="sresults">' + resultsHtml() + "</div></div>" + pickedHtml();
   }
+  // floating search bubble (Invest): a small search that pops up by the corner button, so you never leave your place
+  function fpopHtml() {
+    var picked = pickedHtml("pop");
+    return '<div class="fpop" role="dialog" aria-label="Quick search"><div class="fpop-h"><label class="sbox">' + ICONS.search +
+      '<input id="fsearch" type="search" autocomplete="off" spellcheck="false" placeholder="Stock or coin: TSLA, Chainlink…" value="' + esc(S.fq || "") +
+      '" aria-label="Quick search a stock or coin"></label><button type="button" class="fpop-x" data-fclose="1" aria-label="Close quick search">✕</button></div>' +
+      '<div class="fpop-body">' + (picked || '<div id="fresults">' + resultsHtml(S.fq || "") + "</div>") + "</div></div>";
+  }
   app.addEventListener("input", function (e) {
     if (e.target.id !== "isearch") return;
     S.q = e.target.value;
@@ -664,6 +678,13 @@
     showResults();
   });
   app.addEventListener("focusin", function (e) { if (e.target.id === "isearch") loadSearch(); });
+  app.addEventListener("input", function (e) {
+    if (e.target.id !== "fsearch") return;
+    S.fq = e.target.value;
+    if (S.pickIn === "pop" && S.pick) { S.pick = null; render(); return; }   // typing again goes back to the result list
+    loadSearch();
+    showResults();
+  });
 
   function cryptoLi(r, i) {
     var stats = [
@@ -940,18 +961,25 @@
     S.lastViewKey = viewKey;
     // keep the looping animations continuous across redraws: start each one where the clock says it should be
     var t = Date.now() / 1000;
+    var ob = app.querySelector(".fpop-body"), popScroll = ob ? ob.scrollTop : 0, popFocus = document.activeElement && document.activeElement.id === "fsearch";
     app.innerHTML =
       '<div class="shell"><header class="top"><div class="gutter"><div class="top-row">' +
-      '<h1 class="brand"><span class="pulse-mark" style="animation-delay:-' + (t % 1.6).toFixed(2) + 's"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l2.5-7 5 14 2.5-7H22"/></svg></span>Market <span class="word2">Pulse</span></h1>' +
+      '<h1 class="brand"><button type="button" class="pulse-mark" data-go="#live" aria-label="Back to Live" title="Back to Live" style="animation-delay:-' + (t % 1.6).toFixed(2) + 's"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l2.5-7 5 14 2.5-7H22"/></svg></button>Market <span class="word2">Pulse</span></h1>' +
       '<div class="stamp" id="stamp">' + stampHtml() + "</div>" +
       '<button type="button" class="icon-btn' + (S.loading ? " spin" : "") + '" data-refresh="1" aria-label="Refresh now">' + ICONS.refresh + "</button></div>" +
       pulseStrip((t % 3.2).toFixed(2)) +
       '<div class="tape" aria-label="Quotes">' + tapeFor() + "</div>" + tapeNewsHtml() + "</div></header>" +
-      '<main class="gutter' + (enter ? " enter" : "") + '">' + body + "</main></div>" +
+      '<main class="gutter' + (enter ? " enter" : "") + '">' + body + "</main>" +
+      '<footer class="foot">© ' + new Date().getFullYear() + " Bag Benders™. All rights reserved.</footer></div>" +
       '<nav class="tabs" aria-label="Views"><div class="tabs-in">' + ["live", "sections", "deals", "invest", "markets", "practice"].map(function (t) {
         return '<button type="button" class="tab" data-go="#' + t + '"' + (tab === t ? ' aria-current="page"' : "") + ">" + ICONS[t] + t.charAt(0).toUpperCase() + t.slice(1) + "</button>";
       }).join("") + "</div></nav>" +
-      (S.view === "invest" && f ? '<button type="button" class="fab' + (window.scrollY < 160 ? " away" : "") + '" data-fab="1" aria-label="Search a stock or coin">' + ICONS.search + "</button>" : "");
+      (S.view === "invest" && f ? (S.fpop ? fpopHtml() : "") + '<button type="button" class="fab' + (S.fpop ? " open" : window.scrollY < 160 ? " away" : "") +
+        '" data-fab="1" aria-label="' + (S.fpop ? "Close quick search" : "Quick search a stock or coin") + '">' + (S.fpop ? '<span class="fab-x">✕</span>' : ICONS.search) + "</button>" : "");
+    if (S.fpop) {
+      var fb = app.querySelector(".fpop-body"); if (fb) fb.scrollTop = popScroll;
+      if (popFocus) { var fi = document.getElementById("fsearch"); if (fi) { fi.focus({ preventScroll: true }); fi.setSelectionRange(fi.value.length, fi.value.length); } }
+    }
     W.angle = ringAngleForSelection();
     wheelSet(W.angle);
   }
@@ -965,6 +993,8 @@
       S.subTab[S.sec] = parts[1] === "money" ? "money" : "news";
     }
     else S.view = ["live", "sections", "deals", "invest", "markets", "practice"].indexOf(h) >= 0 ? h : "live";
+    S.fpop = false;                                    // the quick-search bubble closes when you change screens
+    if (S.pickIn === "pop") S.pick = null;
     render();
     window.scrollTo(0, 0);
   }
@@ -997,10 +1027,15 @@
     }
     if (d.tqclose) { S.tq = null; render(); return; }
     if (d.step) { if (!W.spinning) wheelGoTo(wheelIndex() + Number(d.step)); return; }
-    if (d.go) { location.hash = d.go; return; }
-    if (d.fab) {                                       // jump back up to the Invest search box and open the keyboard
-      var box = document.getElementById("isearch");
-      if (box) { box.focus({ preventScroll: true }); box.scrollIntoView({ behavior: "smooth", block: "center" }); loadSearch(); }
+    if (d.go) {
+      if (location.hash === d.go || (d.go === "#live" && !location.hash)) { route(); return; }   // already there: back to the top
+      location.hash = d.go; return;
+    }
+    if (d.fab || d.fclose) {                           // open / close the quick-search bubble right where you are
+      S.fpop = d.fclose ? false : !S.fpop;
+      if (!S.fpop && S.pickIn === "pop") S.pick = null;
+      render();
+      if (S.fpop) { loadSearch(); var fi = document.getElementById("fsearch"); if (fi) fi.focus({ preventScroll: true }); }
       return;
     }
     if (d.refresh) { load(); return; }
@@ -1019,7 +1054,7 @@
     if (d.isec) { S.investSec = d.isec; S.investShown = 15; render(); return; }
     if (d.imore) { S.investShown = (S.investShown || 15) + 15; render(); return; }
     if (d.clist) { S.cryptoList = d.clist; S.investShown = 15; render(); return; }
-    if (d.pick) { openPick(d.pick); return; }
+    if (d.pick) { S.pickIn = el.closest(".fpop") ? "pop" : "main"; openPick(d.pick); return; }
     if (d.unpick) { S.pick = null; render(); }
   });
   try { S.msort = JSON.parse(localStorage.getItem("mp-msort") || "{}"); } catch (err) { S.msort = {}; }
@@ -1028,7 +1063,11 @@
     var b = app.querySelector(".fab");
     if (b) b.classList.toggle("away", window.scrollY < 160);
   }, { passive: true });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && S.tq) { S.tq = null; render(); } });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (S.fpop) { S.fpop = false; if (S.pickIn === "pop") S.pick = null; render(); return; }
+    if (S.tq) { S.tq = null; render(); }
+  });
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden && S.feed && Date.now() - new Date(S.feed.generated).getTime() > REFRESH_MS) load();
   });
