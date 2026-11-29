@@ -116,7 +116,8 @@ def _nasdaq(t: str, path: str) -> dict:
     for i in range(3):
         try:
             out = subprocess.run(["curl", "-s", "--max-time", "30", "-A", UA, "-H", "Accept: application/json, text/plain, */*",
-                                  f"{NQ}/{t}/{path}"], capture_output=True, timeout=40, check=True).stdout
+                                  f"{NQ}/{t}/{path}"], capture_output=True, timeout=40, check=True,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout   # no console flash
             d = json.loads(out)
             break
         except Exception:  # noqa: BLE001
