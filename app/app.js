@@ -575,6 +575,55 @@
       ". Officers from Yahoo Finance. Stock returns are monthly closes with dividends, by calendar year when only years are given; S&amp;P 500 = SPY over the same months. Past results don’t predict the future. Updated " + esc(d.fetched || "") + ".</p>";
     return '<div class="owners lead">' + btn + '<div class="deep">' + out + "</div></div>";
   }
+  // ---------- Politician trades: House and Senate buys and sells of this stock (pulse/congress.py)
+  var PLX = { shards: {}, loading: {} };
+  function polRec(t) { var sh = PLX.shards[shardOf("p:" + t)]; return sh ? (sh["p:" + t] || false) : null; }
+  function loadPol(t) {
+    var n = shardOf("p:" + t);
+    if (PLX.shards[n] || PLX.loading[n]) return;
+    PLX.loading[n] = 1;
+    fetch("data/pol/" + n + ".json", { cache: "no-cache" }).then(function (x) { return x.json(); })
+      .then(function (j) { PLX.shards[n] = j; }).catch(function () { PLX.shards[n] = {}; })
+      .then(function () { PLX.loading[n] = 0; if (S.pol && shardOf("p:" + S.pol) === +n) render(); });
+  }
+  function kfmt(v) { return v == null ? "" : v >= 1e6 ? "$" + (v / 1e6).toFixed(v % 1e6 ? 1 : 0).replace(/\.0$/, "") + "M" : "$" + Math.round(v / 1e3) + "K"; }
+  function rangeTxt(lo, hi) { return hi == null ? (lo ? "over " + kfmt(lo - 1) : "–") : kfmt(lo - (lo > 1000 ? 1 : 0)) + "–" + kfmt(hi); }
+  function partyTag(p, st, ch) {
+    var cls = p === "D" ? "pd" : p === "R" ? "pr" : "pi";
+    return '<span class="ptag ' + cls + '">' + esc((p || "?") + (st ? "-" + st : "")) + "</span>" + (ch ? '<span class="pch">' + (ch === "S" ? "Senate" : "House") + "</span>" : "");
+  }
+  function polRow(x) {     // [txDate, filed, member, party, state, chamber, type, lo, hi, owner, url, shares, price, days to report, id]
+    var big = (x[7] || 0) > 100000, ty = x[6];
+    return '<li class="ptr' + (big ? " big" : "") + '"><div class="pt1"><span class="pty ' + (ty === "buy" ? "up" : ty === "sell" ? "down" : "flat") + '">' + esc(ty === "buy" ? "BUY" : ty === "sell" ? "SELL" : (ty || "").toUpperCase()) + "</span>" +
+      "<b>" + esc(x[2]) + "</b>" + partyTag(x[3], x[4], x[5]) + (big ? '<span class="lbadge bad pbig">BIG</span>' : "") + "</div>" +
+      '<div class="pt2"><span class="pamt">' + rangeTxt(x[7], x[8]) + "</span><span>traded " + esc(x[0] || "?") + "</span><span>reported " + esc(x[1] || "?") +
+      (x[13] != null ? " (" + x[13] + " days later)" : "") + "</span>" + (x[9] && x[9] !== "self" && !/disclosed/.test(x[9]) ? "<span>owner: " + esc(x[9]) + "</span>" : "") +
+      (x[10] ? '<a href="' + esc(x[10]) + '" target="_blank" rel="noopener">filing ›</a>' : "") + "</div></li>";
+  }
+  function polHtml(r) {
+    var t = r.t, open = S.pol === t;
+    var btn = '<button type="button" class="deep-btn lead-btn" data-pol="' + esc(t) + '">' + (open ? "Hide politician trades" : "Politician trades · Congress buys & sells ›") + "</button>";
+    if (!open) return '<div class="owners lead">' + btn + "</div>";
+    var d = polRec(t);
+    if (d === null) { loadPol(t); return '<div class="owners lead">' + btn + '<p class="note">Loading politician trades…</p></div>'; }
+    if (!d) return '<div class="owners lead">' + btn + '<p class="note">No member of Congress has reported a trade in ' + esc(t) + " in the records (they go back to 2023).</p></div>";
+    var y = d.y, net = y.buy_v - y.sell_v, out = "";
+    out += '<div class="dstats">' + [[String(y.buys), "buys, 12 months"], [String(y.sells), "sells, 12 months"], [String(y.members), "members trading"],
+      [kfmt(y.buy_v) || "$0", "bought (est.)"], [kfmt(y.sell_v) || "$0", "sold (est.)"], [String(y.big_buys + y.big_sells), "big trades ($100K+)"]]
+      .map(function (s) { return "<div><b>" + s[0] + "</b><small>" + s[1] + "</small></div>"; }).join("") + "</div>";
+    if (y.buys + y.sells) out += '<p class="lsum">' + (net > 0 ? '<span class="up">Net buying</span>' : net < 0 ? '<span class="down">Net selling</span>' : "Even") +
+      " by Congress over the last 12 months" + (d.q.buys + d.q.sells ? ", with " + d.q.buys + " buys and " + d.q.sells + " sells in the last 90 days." : "; nothing in the last 90 days.") + "</p>";
+    if (d.big && d.big.length) out += '<h4>Big trades · $100K or more</h4><ol class="ptrs">' + d.big.slice(0, 8).map(polRow).join("") + "</ol>";
+    if (d.who && d.who.length) out += '<h4>Who’s trading it · 12 months</h4><ol class="lpath">' + d.who.map(function (m) {
+      return "<li><span>" + esc(m.n) + " " + partyTag(m.p, m.s, m.c) + "</span><small>" + (m.b ? '<span class="up">' + m.b + " buy" + (m.b > 1 ? "s" : "") + "</span>" : "") + (m.b && m.x ? " · " : "") +
+        (m.x ? '<span class="down">' + m.x + " sell" + (m.x > 1 ? "s" : "") + "</span>" : "") + "</small></li>"; }).join("") + "</ol>";
+    var rest = (d.trades || []).slice(0, S.polAll === t ? 40 : 10);
+    out += '<h4>Latest trades · ' + d.total + " on record since " + esc(d.first || "") + '</h4><ol class="ptrs">' + rest.map(polRow).join("") + "</ol>";
+    if ((d.trades || []).length > 10 && S.polAll !== t) out += '<button type="button" class="deep-btn" data-polall="' + esc(t) + '">Show more trades</button>';
+    out += '<p class="note">Members of Congress must report stock trades within 45 days (STOCK Act) as a dollar range, not an exact amount; estimates use each range’s midpoint. ' +
+      "Trades by spouses and children are included (owner shown). Data from the official House and Senate filings via Capitol Trades; each trade links to its filing. A disclosed trade isn’t a signal by itself. Updated " + esc(d.fetched || "") + ".</p>";
+    return '<div class="owners lead">' + btn + '<div class="deep">' + out + "</div></div>";
+  }
   function etfLi(r) {
     var stats = [["Price", r.price != null ? price(r.price) : "–", r.chg != null ? colored(r.chg, sgn(r.chg, 2)) + " today" : ""],
       ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""],
@@ -619,7 +668,7 @@
       '<dl class="stats">' + stats.map(function (s) {
         return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
       (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") +
-      leadHtml(r) + holdersHtml(r.holders, r) + "</li>";
+      leadHtml(r) + polHtml(r) + holdersHtml(r.holders, r) + "</li>";
   }
   // ---------- Invest search: every US-listed stock and ~2,500 coins. data/search-index.json (small) loads when the search
   // box is used; the full card comes from data/s/<shard>.json only for the result that's opened. Live headlines come from
@@ -1852,6 +1901,8 @@
     if (b) loadDeep(b.dataset.deep);
     var lb = e.target.closest && e.target.closest("[data-lead]");
     if (lb) loadLead(lb.dataset.lead);
+    var pb = e.target.closest && e.target.closest("[data-pol]");
+    if (pb) loadPol(pb.dataset.pol);
   }, { passive: true });
   app.addEventListener("click", function (e) {
     var tr = e.target.closest && e.target.closest("tr[data-ssym]");
@@ -1867,6 +1918,8 @@
     if (d.tq) { S.tq = S.tq === d.tq ? null : d.tq; render(); return; }
     if (d.hopen) { S.hopen = S.hopen === d.hopen ? null : d.hopen; render(); return; }
     if (d.htab) { S.htab = d.htab; S.hopen = null; render(); return; }
+    if (d.pol) { loadPol(d.pol); S.pol = S.pol === d.pol ? null : d.pol; render(); return; }
+    if (d.polall) { S.polAll = d.polall; render(); return; }
     if (d.lead) { loadLead(d.lead); S.lead = S.lead === d.lead ? null : d.lead; render(); return; }
     if (d.deep) { if (S.deep !== d.deep) loadDeep(d.deep); S.deep = S.deep === d.deep ? null : d.deep; S.hopen = null; render(); return; }
     if (d.msort) {                                     // default -> biggest gainers first -> biggest losers first

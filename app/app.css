@@ -648,3 +648,20 @@ input, select, textarea { font-size: max(16px, 1em); }
 .lprior ul small { color: var(--muted); font-family: var(--mono); }
 .lprior .note { margin: 6px 0 0; }
 .lead .note a { color: var(--accent); }
+
+/* politician trades */
+.ptrs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ptr { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+.ptr.big { border-color: rgba(255, 179, 71, .55); }
+.pt1 { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13.5px; }
+.pty { font: 700 10.5px var(--mono); padding: 2px 6px; border-radius: 6px; background: var(--surface); border: 1px solid currentColor; }
+.ptag { font: 700 10.5px var(--mono); padding: 2px 6px; border-radius: 6px; }
+.ptag.pd { background: rgba(80, 140, 255, .16); color: #8fb4ff; }
+.ptag.pr { background: rgba(255, 93, 93, .16); color: #ff9a9a; }
+.ptag.pi { background: var(--accent-soft); color: var(--ink); }
+.pch { font-size: 11px; color: var(--muted); }
+.pbig { margin-left: auto; }
+.pt2 { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px; font-size: 11.5px; color: var(--muted); }
+.pt2 .pamt { font: 700 12.5px var(--mono); color: var(--ink); }
+.pt2 a { color: var(--accent); }
+.lpath li .ptag { margin-left: 4px; }

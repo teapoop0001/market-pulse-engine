@@ -288,6 +288,12 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
         holders2.build_all(pri, max_new=int(cfg.get("deep_holders_per_run", 25)), cfg=cfg)
     except Exception as e:  # noqa: BLE001
         log(f"invest: deep holders failed: {e}")
+    # politician trades: new House/Senate disclosures since the last run (pulse/congress.py)
+    try:
+        from . import congress
+        congress.run(int(cfg.get("congress_max_pages", 400)))
+    except Exception as e:  # noqa: BLE001
+        log(f"invest: congress trades failed: {e}")
     # leadership: the CEO's background and how their earlier companies did (pulse/leaders.py), biggest first
     try:
         from . import leaders
