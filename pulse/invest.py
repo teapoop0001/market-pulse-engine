@@ -258,7 +258,7 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
     seen_p = set()
     pri = [x for x in pri if not (x[0] in seen_p or seen_p.add(x[0]))]
     try:
-        holders2.build_all(pri, max_new=int(cfg.get("deep_holders_per_run", 25)))
+        holders2.build_all(pri, max_new=int(cfg.get("deep_holders_per_run", 25)), cfg=cfg)
     except Exception as e:  # noqa: BLE001
         log(f"invest: deep holders failed: {e}")
     deep_set = holders2.deep_tickers()

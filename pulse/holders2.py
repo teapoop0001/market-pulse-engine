@@ -7,8 +7,8 @@ Sources (found with precise digging, 2026-11-28; all public, no login, honest cl
     SEC 13F filings; lining up the last 5 quarters shows when each holder first bought, added or trimmed. Covers ETFs too.
   - Nasdaq insider trades (/insider-trades): Form 4 buys and sells with date, insider, role, shares, price, shares held.
   - Ticker -> CUSIP comes from the 13F filings already cached for the bank-money tracker (data/13f, ~10,500 tickers).
-(The SEC's own bulk 13F data sets would be the most complete source, but sec.gov requires a contact e-mail in every
-request; that is only added with the user's say-so.)
+  - The SEC's own quarterly 13F data sets (pulse/sec13f.py) are used first for every quarter they cover; 13f.info fills
+    in the newest quarter until the SEC publishes its next file. (sec.gov needs a contact e-mail; the user approved it.)
 
 Holdings change quarterly, so each ticker is refreshed weekly and only ~25 new tickers are fetched per run (ETFs and
 tracked companies first). Past quarters never change and are cached for good. Output: app/data/h/<0-39>.json shards,
@@ -75,6 +75,13 @@ def quarters(n: int = 5, today: dt.date | None = None) -> list[tuple[int, int]]:
 
 def _q13(cusip: str, y: int, q: int, latest: bool) -> list:
     """[[name, cik, report date, value $, shares], ...] largest first, for one CUSIP and quarter (cached)."""
+    try:                                             # the SEC's own quarterly 13F data sets first (complete, no web call)
+        from . import sec13f
+        rows = sec13f.quarter(cusip, f"{y}Q{q}")
+        if rows:
+            return rows
+    except Exception as e:  # noqa: BLE001
+        log(f"holders2: SEC 13F lookup failed: {e}")
     QDIR.mkdir(parents=True, exist_ok=True)
     f = QDIR / f"{cusip}_{y}Q{q}.json"
     if f.exists() and (not latest or time.time() - f.stat().st_mtime < 7 * 86400):
@@ -196,10 +203,20 @@ def deep(t: str, cusip: str, etf: bool = False) -> dict:
     return rec
 
 
-def build_all(priority: list[tuple[str, bool]], max_new: int = 25, max_age_days: int = 7) -> int:
+def build_all(priority: list[tuple[str, bool]], max_new: int = 25, max_age_days: int = 7, cfg: dict | None = None) -> int:
     """priority = [(ticker, is_etf), ...] most important first. Refreshes up to max_new tickers this run, then writes
     every cached record into the app's data/h shards. Returns how many tickers have deep data."""
+    now = time.time()
     CACHE.mkdir(parents=True, exist_ok=True)
+    if cfg:                                          # new SEC quarterly file? (checked at most once a day)
+        from . import sec13f
+        stamp = sec13f.HOME / "checked.txt"
+        if not stamp.exists() or now - stamp.stat().st_mtime > 86400:
+            try:
+                sec13f.update(cfg)
+                stamp.write_text(dt.datetime.now().isoformat(), encoding="utf-8")
+            except Exception as e:  # noqa: BLE001
+                log(f"holders2: SEC 13F update failed: {e}")
     cmap = cusip_map()
     done, now = 0, time.time()
     for t, etf in priority:
