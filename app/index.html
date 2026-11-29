@@ -31,22 +31,65 @@
 #splash .sp-word { font: 700 30px/1 "Sora", "Segoe UI", system-ui, sans-serif; letter-spacing: .06em; color: #eef2f5;
   opacity: 0; transform: translateY(8px); animation: sp-word .9s ease-out 1s forwards; }
 #splash .sp-word span { background: linear-gradient(90deg, #3ed6f2, #8f7bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* extras: candles rising behind the line, a breathing glow, a shimmer on "Pulse", a tagline and a loading sweep */
+#splash .sp-candles { position: absolute; inset: auto 0 0; height: 62vh; width: 100%; opacity: .22; pointer-events: none;
+  -webkit-mask-image: linear-gradient(0deg, transparent, #000 35%, #000 70%, transparent);
+  mask-image: linear-gradient(0deg, transparent, #000 35%, #000 70%, transparent); }
+#splash .sp-candles g { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); animation: sp-grow .5s cubic-bezier(.2, .8, .2, 1) forwards; }
+#splash .sp-glow { position: absolute; left: 50%; top: 50%; width: min(120vw, 760px); aspect-ratio: 2 / 1; transform: translate(-50%, -58%);
+  background: radial-gradient(closest-side, rgba(62, 214, 242, .22), rgba(143, 123, 255, .10) 55%, transparent 75%);
+  opacity: 0; animation: sp-glow-in .9s ease-out .9s forwards, sp-breathe 1.9s ease-in-out 1.8s infinite; pointer-events: none; }
+#splash svg, #splash .sp-word, #splash .sp-tag, #splash .sp-bar { position: relative; }
+#splash .sp-word span { background-size: 220% 100%; background-image: linear-gradient(90deg, #3ed6f2, #8f7bff 40%, #ffffff 50%, #8f7bff 60%, #3ed6f2);
+  animation: sp-shine 2.6s ease-in-out 1.6s infinite; }
+#splash .sp-tag { font: 600 11px/1 "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .32em; text-transform: uppercase; color: #8b95a0;
+  opacity: 0; animation: sp-word .8s ease-out 1.45s forwards; margin-top: -6px; }
+#splash .sp-tag b { color: #3ed6f2; font-weight: 600; }
+#splash .sp-bar { width: 132px; height: 2px; border-radius: 2px; background: #14171c; overflow: hidden; opacity: 0; animation: sp-word .6s ease-out 1.6s forwards; }
+#splash .sp-bar i { display: block; width: 40%; height: 100%; border-radius: 2px; background: linear-gradient(90deg, transparent, #3ed6f2, #8f7bff, transparent);
+  animation: sp-sweep 1.15s ease-in-out infinite; }
+@keyframes sp-grow { to { transform: scaleY(1); } }
+@keyframes sp-glow-in { to { opacity: 1; } }
+@keyframes sp-breathe { 0%, 100% { opacity: .75; } 45% { opacity: 1; } }
+@keyframes sp-shine { 0% { background-position: 100% 0; } 60%, 100% { background-position: -20% 0; } }
+@keyframes sp-sweep { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
 @keyframes sp-draw { to { stroke-dashoffset: 0; } }
 @keyframes sp-blip { 0% { stroke-dashoffset: 1000; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
 @keyframes sp-word { to { opacity: 1; transform: none; letter-spacing: -.01em; } }
 @media (prefers-reduced-motion: reduce) { #splash .sp-draw { animation-duration: .01s; } #splash .sp-blip { display: none; }
-  #splash .sp-word { animation-delay: 0s; } }
+  #splash .sp-word, #splash .sp-tag, #splash .sp-bar { animation-delay: 0s; } #splash .sp-candles g { animation: none; transform: none; }
+  #splash .sp-glow, #splash .sp-word span, #splash .sp-bar i { animation: none; opacity: 1; } }
 </style>
 </head>
 <body>
 <div id="splash" aria-hidden="true">
+  <svg class="sp-candles" id="spc" viewBox="0 0 600 300" preserveAspectRatio="xMidYMax slice"></svg>
+  <div class="sp-glow"></div>
   <svg viewBox="0 0 600 120"><defs><linearGradient id="spg" x1="0" x2="1"><stop offset="0" stop-color="#3ed6f2"/><stop offset="1" stop-color="#8f7bff"/></linearGradient></defs>
     <path class="sp-trace" d="M0 60 H190 l12 -8 l12 8 h14 l8 14 l16 -54 l16 46 l8 -8 h18 l14 -10 l14 10 H600"/>
     <path class="sp-draw" d="M0 60 H190 l12 -8 l12 8 h14 l8 14 l16 -54 l16 46 l8 -8 h18 l14 -10 l14 10 H600" pathLength="1000"/>
     <path class="sp-blip" d="M0 60 H190 l12 -8 l12 8 h14 l8 14 l16 -54 l16 46 l8 -8 h18 l14 -10 l14 10 H600" pathLength="1000"/>
   </svg>
   <div class="sp-word">Market <span>Pulse</span></div>
+  <div class="sp-tag">Markets <b>·</b> News <b>·</b> Deals</div>
+  <div class="sp-bar"><i></i></div>
 </div>
+<script>
+/* rising candles behind the splash line: a seeded walk that trends up, each candle grows in a few ms after the last */
+(function () {
+  var s = document.getElementById("spc"); if (!s) return;
+  var n = 30, w = 600 / n, p = 150, seed = 7, rnd = function () { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  var html = "";
+  for (var i = 0; i < n; i++) {
+    var o = p, c = o - (rnd() - 0.38) * 26, hi = Math.min(o, c) - rnd() * 10, lo = Math.max(o, c) + rnd() * 10, up = c <= o;
+    var col = up ? "#3ddc97" : "#ff6b6b", x = i * w + w / 2, t = Math.min(o, c), h = Math.max(3, Math.abs(c - o));
+    html += '<g style="animation-delay:' + (0.05 + i * 0.035).toFixed(3) + 's"><line x1="' + x + '" y1="' + (hi + 60) + '" x2="' + x + '" y2="' + (lo + 60) +
+      '" stroke="' + col + '" stroke-width="1.5"/><rect x="' + (x - w * 0.3) + '" y="' + (t + 60) + '" width="' + (w * 0.6) + '" height="' + h + '" rx="1.5" fill="' + col + '"/></g>';
+    p = c;
+  }
+  s.innerHTML = html;
+})();
+</script>
 <script>setTimeout(function () { var s = document.getElementById("splash"); if (s) s.className = "done"; }, 9000);</script>
 <div id="app"></div>
 <script src="app.js"></script>

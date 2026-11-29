@@ -23,7 +23,7 @@ from . import DATA, ROOT
 from .util import log
 
 ENGINE = DATA / "engine-repo"
-APP_SHELL = ["index.html", "app.css", "app.js", "sw.js", "manifest.webmanifest", "icon.svg", "icon-180.png", "icon-192.png",
+APP_SHELL = ["index.html", "app.css", "app.js", "sw.js", "manifest.webmanifest", "icon.svg", "bg-candles.svg", "icon-180.png", "icon-192.png",
              "icon-512.png"]
 SEED_DATA = ["banks_5b.json", "banks_5b_names.json", "cik_cache.json", "gsib.json"]
 PRIVATE_KEYS = ("email", "pdf_dir", "_pdf_dir_note")       # never leave the PC
