@@ -341,7 +341,7 @@ def build_one(t: str, company: str, ua: str, op, crumb) -> dict:
             "others": [[re.sub(r"^(Mr|Ms|Mrs|Dr)\.?\s+", "", re.sub(r"\s+", " ", o.get("name", ""))), o.get("title"), o.get("age")] for o in offs if o is not ceo][:4]}
 
 
-def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max_age_days: int = 30) -> int:
+def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max_age_days: int = 30, budget_s: int = 420) -> int:
     """priority = [(ticker, company name), ...] most important first. Refreshes up to max_new tickers, then writes the
     app's data/ceo shards. Returns how many tickers have leadership data."""
     from .sec13f import _ua
@@ -352,8 +352,9 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
     from .analysis import find_claude
     have_ai = bool(find_claude())
     done, now = 0, time.time()
+    t_end = time.time() + budget_s                 # never hold up a Market Pulse update: the rest waits for the next run
     for t, company in priority:
-        if done >= max_new:
+        if done >= max_new or time.time() > t_end:
             break
         f = CACHE / f"{t}.json"
         if f.exists() and now - f.stat().st_mtime < max_age_days * 86400:

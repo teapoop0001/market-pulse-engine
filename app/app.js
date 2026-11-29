@@ -1072,7 +1072,10 @@
     var f = document.getElementById("taxframe");
     if (!f || f._fit) return;
     f._fit = true;
+    var show = function () { f.classList.add("ready"); };
+    setTimeout(show, 1500);                               // never stay hidden, even if the load event is missed
     f.addEventListener("load", function () {
+      show();
       try {
         var d = f.contentDocument, fit = function () { f.style.height = Math.max(600, d.documentElement.scrollHeight) + "px"; };
         fit();
