@@ -928,13 +928,16 @@
     var kind = { s: "Stock", c: "Coin", m: "Market" };
     return (PX.rows ? "" : '<p class="note">Loading every price… showing the ones already on screen.</p>') + '<table class="qtable ptable"><tbody>' + m.map(function (x) {
       var r = x.r;
-      return '<tr data-sheet="" data-ssym="' + esc(r[0]) + '" data-sname="' + esc(r[1]) + '" data-slast="' + (r[2] == null ? "" : r[2]) + '" data-schg="' + (r[3] == null ? "" : r[3]) +
+      return '<tr data-sheet="" data-skind="' + r[4] + '" data-ssym="' + esc(r[0]) + '" data-sname="' + esc(r[1]) + '" data-slast="' + (r[2] == null ? "" : r[2]) + '" data-schg="' + (r[3] == null ? "" : r[3]) +
         '" tabindex="0"><td class="sym">' + esc(r[0]) + '</td><td class="nm">' + esc(r[1]) + ' <span class="pk">' + kind[r[4]] + '</span></td><td class="num">' +
         price(r[2]) + '</td><td class="num">' + pct(r[3]) + "</td></tr>";
     }).join("") + '</tbody></table><p class="note">Prices as of ' + (PX.gen ? esc(clock(PX.gen)) + " " + esc(ago(PX.gen)) : "the last update") +
       ". Change is on the day (coins: last 24 hours).</p>";
   }
-  function showPrices() { var el = document.getElementById("presults"); if (el) el.innerHTML = pricesHtml(); }
+  function showPrices() {
+    var el = S.view === "markets" && document.getElementById("presults"); if (el) el.innerHTML = pricesHtml();
+    if (S.view === "portfolio") { trackDaily(); var tk = document.getElementById("ftrack"); if (tk) tk.outerHTML = trackHtml(); refreshFavBadges(); }
+  }
   app.addEventListener("input", function (e) {
     if (e.target.id !== "psearch") return;
     S.pq = e.target.value; loadPrices(); showPrices();
@@ -982,7 +985,11 @@
   function saveFavs() { try { localStorage.setItem("mp-favs", JSON.stringify(FAV)); } catch (err) { } }
   function savePortfolio() {
     var f = P.fav && favById(P.fav);
-    if (f) { f.holdings = JSON.parse(JSON.stringify(P.holdings)); f.monthly = P.monthly; f.years = P.years; f.updated = Date.now(); saveFavs(); }
+    if (f) {
+      f.holdings = JSON.parse(JSON.stringify(P.holdings)); f.monthly = P.monthly; f.years = P.years; f.updated = Date.now();
+      if (f.track) { baseline(f); var tk = document.getElementById("ftrack"); if (tk) tk.outerHTML = trackHtml(); }
+      saveFavs();
+    }
     else if (P.fav) P.fav = null;                    // its favorite was deleted
     try { localStorage.setItem("mp-portfolio", JSON.stringify(P)); } catch (err) { }
   }
@@ -991,6 +998,79 @@
     P = { holdings: JSON.parse(JSON.stringify(f.holdings || [])), monthly: f.monthly || 0, years: f.years || 5, fav: f.id };
     S.fname = null; S.fdelArm = null; S.pclearArm = false;
     savePortfolio();
+  }
+  // live tracking: a favorite remembers each holding's price when it was saved (or added), then follows real prices
+  function today() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function priceRow(h) {                               // [price, day change %] from the app's price list, or null
+    if (!PX.rows) return null;
+    var kind = h.key[0] === "c" ? "c" : "s", nm = (h.name || "").toLowerCase(), best = null;
+    PX.rows.forEach(function (r) {
+      if (r[0] !== h.sym || (r[4] !== kind && !(kind === "s" && r[4] === "m"))) return;
+      if (!best || (kind === "c" && String(r[1]).toLowerCase() === nm)) best = r;
+    });
+    if (!best) { var rec = recordFor(h.key); if (rec && rec.price) return [rec.price, null]; return null; }
+    return [best[2], best[3]];
+  }
+  function baseline(f) {                               // set entry prices for holdings that don't have one yet
+    if (!PX.rows) return false;
+    f.track = f.track || { since: today(), base: {}, hist: {} };
+    var changed = false;
+    (f.holdings || []).forEach(function (h) {
+      if (f.track.base[h.key] == null) { var pr = priceRow(h); if (pr && pr[0]) { f.track.base[h.key] = pr[0]; changed = true; } }
+    });
+    return changed;
+  }
+  function trackNow(f) {                               // {value, cost, day, rows} at today's prices
+    var rows = [], value = 0, cost = 0, dayBase = 0;
+    (f.holdings || []).forEach(function (h) {
+      var b = f.track && f.track.base[h.key], pr = priceRow(h);
+      if (!b || !pr || !h.amt) return;
+      var v = h.amt * pr[0] / b, chg = pr[1];
+      var prev = chg == null ? v : v / (1 + chg / 100);
+      value += v; cost += h.amt; dayBase += prev;
+      rows.push({ h: h, v: v, tot: v / h.amt - 1, day: chg == null ? null : chg / 100 });
+    });
+    return { value: value, cost: cost, day: value - dayBase, dayPct: dayBase ? value / dayBase - 1 : 0, rows: rows };
+  }
+  function trackDaily() {                              // one value point per day for every favorite
+    if (!PX.rows) return;
+    var d = today(), dirty = false;
+    FAV.forEach(function (f) {
+      if (!(f.holdings || []).length) return;
+      if (baseline(f)) dirty = true;
+      var t = trackNow(f);
+      if (t.cost && (!f.track.hist || f.track.hist[d] !== Math.round(t.value))) { f.track.hist = f.track.hist || {}; f.track.hist[d] = Math.round(t.value); dirty = true; }
+      var keys = Object.keys(f.track.hist || {}).sort(); if (keys.length > 400) keys.slice(0, keys.length - 400).forEach(function (k) { delete f.track.hist[k]; });
+    });
+    if (dirty) saveFavs();
+  }
+  function sgnMoney(v) { return (v >= 0 ? "+" : "−") + usd(Math.abs(v)); }
+  function trackHtml() {
+    var f = P.fav && favById(P.fav);
+    if (!f || !(f.holdings || []).length) return '<div id="ftrack"></div>';
+    if (!PX.rows) return '<div id="ftrack" class="track"><p class="note">Loading live prices…</p></div>';
+    var t = trackNow(f);
+    if (!t.cost) return '<div id="ftrack" class="track"><p class="note">Tracking starts once these holdings have a live price.</p></div>';
+    var gain = t.value - t.cost, gp = t.cost ? gain / t.cost : 0, hist = f.track.hist || {}, keys = Object.keys(hist).sort();
+    var days = Math.max(0, Math.round((new Date(today()) - new Date(f.track.since)) / 864e5));
+    var line = keys.length >= 2 ? sparkHtml(keys.map(function (k) { return hist[k]; })) :
+      '<p class="note">Your daily line fills in as the days go by: one point for every day you open Market Pulse.</p>';
+    return '<div id="ftrack" class="track"><div class="tr-head"><span class="lbl">Live tracking · since ' + esc(f.track.since) + (days ? " · day " + (days + 1) : " · day 1") + "</span>" +
+      '<span class="live-pill"><i></i>LIVE</span></div>' +
+      '<div class="tr-main"><div><span class="lbl">Worth now</span><b class="tr-val">' + usd(t.value) + "</b><small>you put in " + usd(t.cost) + "</small></div>" +
+      '<div class="tr-today ' + (t.day >= 0 ? "up" : "down") + '"><span class="lbl">Today</span><b>' + sgnMoney(t.day) + "</b><small>" + sgn(t.dayPct * 100, 2) + "</small></div></div>" +
+      '<div class="tr-since ' + (gain >= 0 ? "up" : "down") + '">' + (gain >= 0 ? "▲ " : "▼ ") + sgnMoney(gain) + " (" + sgn(gp * 100, 2) + ") since you saved it</div>" + line +
+      '<ol class="tr-rows">' + t.rows.sort(function (a, b) { return b.v - a.v; }).map(function (r) {
+        return '<li><b class="sym">' + esc(r.h.sym) + '</b><span class="trv">' + usd(r.v) + '</span><span class="' + (r.day == null ? "" : r.day >= 0 ? "up" : "down") + '">' +
+          (r.day == null ? "–" : sgn(r.day * 100, 2)) + '</span><span class="' + (r.tot >= 0 ? "up" : "down") + '">' + sgn(r.tot * 100, 1) + "</span></li>";
+      }).join("") + '</ol><p class="note tr-note">Today = each holding\'s move on the day (coins: last 24 h). Since saved = from the price when you saved or added it. Practice money only.</p></div>';
+  }
+  function refreshFavBadges() {
+    document.querySelectorAll("[data-fbadge]").forEach(function (el) {
+      var f = favById(el.dataset.fbadge); if (!f || !f.track) return;
+      var t = trackNow(f); if (!t.cost) return;
+      el.className = "fbadge " + (t.day >= 0 ? "up" : "down"); el.textContent = sgn(t.dayPct * 100, 2); el.title = "Today";
+    });
   }
   function favsHtml() {
     var cur = P.fav && favById(P.fav);
@@ -1006,10 +1086,10 @@
       var n = (f.holdings || []).length, tot = (f.holdings || []).reduce(function (t, h) { return t + (h.amt || 0); }, 0), on = f.id === P.fav;
       return '<li class="' + (on ? "on" : "") + '"><button type="button" class="fopen" data-fopen="' + esc(f.id) + '"><span class="fstar">★</span><span class="ft"><b>' + esc(f.name) +
         "</b><small>" + n + " holding" + (n === 1 ? "" : "s") + " · " + usd(tot) + ((f.holdings || []).length ? " · " + esc(f.holdings.slice(0, 4).map(function (h) { return h.sym; }).join(", ")) + (n > 4 ? "…" : "") : "") +
-        "</small></span></button>" + '<button type="button" class="fdel' + (S.fdelArm === f.id ? " arm" : "") + '" data-fdel="' + esc(f.id) + '" aria-label="Delete ' + esc(f.name) + '">' +
+        "</small></span>" + '<span class="fbadge" data-fbadge="' + esc(f.id) + '"></span></button>' + '<button type="button" class="fdel' + (S.fdelArm === f.id ? " arm" : "") + '" data-fdel="' + esc(f.id) + '" aria-label="Delete ' + esc(f.name) + '">' +
         (S.fdelArm === f.id ? "Delete?" : "✕") + "</button></li>";
     }).join("") + "</ol>" : '<p class="note">Save a portfolio with ★ to keep it here. Tap one to open and edit it.</p>';
-    return '<section class="favs"><h3 class="k">★ Favorites</h3>' + list + head + naming + "</section>";
+    return '<section class="favs"><h3 class="k">★ Favorites</h3>' + list + head + naming + (cur ? trackHtml() : "") + "</section>";
   }
   function recordFor(key) { var sh = SX.shards[shardOf(key)]; return sh ? sh[key] || null : undefined; }
   // 5-year price history (pulse/history.py -> data/p/<shard>.json, key "p:" + s:/c: key)
@@ -1239,7 +1319,8 @@
   }
   function viewPortfolio() {
     needShards(); loadSearch();
-    var q = S.pq || "";
+    if (FAV.length) { loadPrices(); trackDaily(); setTimeout(refreshFavBadges, 0); }
+    var q = S.pfq || "";
     var holdings = P.holdings.length ? '<ol class="pholds">' + P.holdings.map(function (h, i) {
       return '<li><div class="ph-t"><b class="sym">' + esc(h.sym) + "</b><span class=\"sn\">" + esc(h.name) + "</span></div>" +
         '<label class="pamt"><span>$</span><input id="pamt-' + i + '" data-pamt="' + i + '" type="number" inputmode="decimal" min="0" step="100" value="' + (h.amt || "") +
@@ -1255,10 +1336,10 @@
         return '<button type="button" data-pyears="' + y + '" aria-pressed="' + (P.years === y) + '">' + y + (y === 1 ? " yr" : " yrs") + "</button>"; }).join("") + "</div>" +
       (P.holdings.length ? '<button type="button" class="back' + (S.pclearArm ? " arm" : "") + '" data-pclear="1">' + (S.pclearArm ? "Tap again to clear" : "Clear all") + "</button>" : "") +
       "</div></section>" +
-      '<section class="presults" id="presults">' + portfolioResultsHtml() + "</section>";
+      '<section class="presults" id="portres">' + portfolioResultsHtml() + "</section>";
   }
   function portfolioMatchesHtml() {
-    var q = (S.pq || "").trim();
+    var q = (S.pfq || "").trim();
     if (!q) return "";
     if (!SX.idx) return '<p class="note">Loading the search list…</p>';
     var m = searchMatches(q).slice(0, 8);
@@ -1271,12 +1352,12 @@
   }
   function updatePortfolio(all) {                      // redraw only the results (keeps the keyboard up while typing)
     if (all) needShards();
-    var el = document.getElementById("presults"); if (el) el.innerHTML = portfolioResultsHtml();
+    var el = document.getElementById("portres"); if (el) el.innerHTML = portfolioResultsHtml();
     var fr = document.getElementById("pfres"); if (fr) fr.innerHTML = portfolioMatchesHtml();
   }
   app.addEventListener("input", function (e) {
     var t = e.target;
-    if (t.id === "pfind") { S.pq = t.value; loadSearch(); var fr = document.getElementById("pfres"); if (fr) fr.innerHTML = portfolioMatchesHtml(); return; }
+    if (t.id === "pfind") { S.pfq = t.value; loadSearch(); var fr = document.getElementById("pfres"); if (fr) fr.innerHTML = portfolioMatchesHtml(); return; }
     if (t.dataset.pamt != null) { var h = P.holdings[+t.dataset.pamt]; if (h) { h.amt = Math.max(0, +t.value || 0); savePortfolio(); updatePortfolio(); } return; }
     if (t.id === "pmonthly") { P.monthly = Math.max(0, +t.value || 0); savePortfolio(); updatePortfolio(); }
   });
@@ -1285,10 +1366,10 @@
     if (cur) cur.name = name;
     else {
       var id = "f" + Date.now().toString(36);
-      FAV.push({ id: id, name: name, holdings: [], monthly: 0, years: 5, updated: Date.now() });
+      FAV.push({ id: id, name: name, holdings: [], monthly: 0, years: 5, updated: Date.now(), track: { since: today(), base: {}, hist: {} } });
       P.fav = id;
     }
-    S.fname = null; saveFavs(); savePortfolio(); render();
+    S.fname = null; saveFavs(); savePortfolio(); loadPrices(); trackDaily(); render();
   }
   app.addEventListener("input", function (e) { if (e.target.id === "fnamein") S.fname = e.target.value; });
   app.addEventListener("keydown", function (e) {
@@ -1349,11 +1430,15 @@
       '<p class="note">Opens setuprush.com in a new tab. Setup Rush is a separate site, not part of Market Pulse.</p></section>';
   }
   // ---------- asset sheet: tap a stock or coin anywhere in Markets or the Crypto table for its value and liquidity stats
-  function assetKey(sym) {                              // Yahoo symbol -> the app's s:/c: key (null for futures and indexes)
+  function assetKey(sym, kind, name) {                  // symbol -> the app's s:/c: key (null for futures and indexes)
     if (!SX.idx || !sym) return null;
-    if (/-USD$/.test(sym)) {
-      var tk = sym.replace(/\d*-USD$/, ""), best = null;
-      SX.idx.coins.forEach(function (r) { if (r[1] === tk && (!best || (r[6] || 1e9) < (best[6] || 1e9))) best = r; });
+    if (/-USD$/.test(sym) || kind === "c") {
+      var tk = sym.replace(/\d*-USD$/, ""), best = null, nm = (name || "").toLowerCase();
+      SX.idx.coins.forEach(function (r) {
+        if (r[1] !== tk) return;
+        if (kind === "c" && nm && r[2].toLowerCase() === nm) { best = r; return; }                 // same ticker, this exact coin
+        if (!best || (best[2].toLowerCase() !== nm && (r[6] || 1e9) < (best[6] || 1e9))) best = r;
+      });
       return best ? "c:" + best[0] : null;
     }
     return SX.idx.stocks.some(function (r) { return r[0] === sym; }) ? "s:" + sym : null;
@@ -1366,7 +1451,7 @@
   function sheetRecord() {
     var sh = S.sheet;
     if (!sh) return null;
-    if (!sh.key && SX.idx) sh.key = assetKey(sh.sym) || "none";
+    if (!sh.key && SX.idx) sh.key = assetKey(sh.sym, sh.kind, sh.name) || "none";
     if (!sh.key || sh.key === "none") return null;
     var n = shardOf(sh.key);
     if (!SX.shards[n]) {
@@ -1378,6 +1463,7 @@
       }
       return undefined;
     }
+    if (histFor(sh.key) === undefined) loadHist([sh.key], function () { if (S.sheet) render(); });
     return SX.shards[n][sh.key] || null;
   }
   function qKey(sh) { return "q:" + (sh.sym || sh.name || ""); }              // news key for assets without a record
@@ -1397,6 +1483,9 @@
       row("24 hours", colored(r.r1, sgn(r.r1, 1))); row("7 days", colored(r.r7, sgn(r.r7, 1))); row("30 days", colored(r.r30, sgn(r.r30, 1)));
       row("1 year", r.r365 == null ? null : colored(r.r365, sgn(r.r365)));
       row("From all-time high", r.from_ath == null ? null : colored(r.from_ath, sgn(r.from_ath)), r.ath_date ? "high on " + esc(r.ath_date) : "");
+      var hc = histFor(key);
+      if (hc && hc.r5 != null) row("Avg. yearly gain, 5 yrs", colored(hc.r5, sgn(hc.r5, 1)), "real prices");
+      else if (hc && hc.all != null) row("Avg. yearly gain", colored(hc.all, sgn(hc.all, 1)), "since " + hc.s);
     } else if (r && r.etf) {
       row("Assets", money(r.aum)); row("Expense ratio", r.er == null ? null : r.er.toFixed(2) + "%", "a year");
       row("Dividend yield", r.yield == null ? null : r.yield.toFixed(2) + "%"); row("Year to date", colored(r.ytd, sgn(r.ytd, 1)));
@@ -1414,7 +1503,14 @@
       row("Dividend yield", r.dy != null ? r.dy.toFixed(2) + "%" : null);
       row("52-week range", r.lo52 != null && r.hi52 != null ? "$" + price(r.lo52) + " – $" + price(r.hi52) : null);
       row("Analyst target", r.t_mean ? "$" + price(r.t_mean) : null, r.analysts ? r.analysts + " analysts · " + esc(r.rating || "") : "");
-      row("Revenue next year", r.fwd == null ? null : colored(r.fwd, sgn(r.fwd)), "growth");
+      var hs5 = histFor(key), fy = function (e) { return e ? "FY ending " + esc(String(e).slice(0, 7)) : ""; };
+      row("Revenue this year", r.y0_rev ? money(r.y0_rev) : null, fy(r.y0_end));
+      row("Revenue next year", r.y1_rev ? money(r.y1_rev) : null, r.fwd == null ? fy(r.y1_end) : colored(r.fwd, sgn(r.fwd)) + " growth");
+      row("Revenue growth, last 12 mo.", r.ttm == null ? null : colored(r.ttm, sgn(r.ttm)), "vs the year before");
+      row("Earnings per share", r.y0_eps != null ? "$" + r.y0_eps.toFixed(2) + (r.y1_eps != null ? " → $" + r.y1_eps.toFixed(2) : "") : null, "this year → next year");
+      row("Analysts' estimates", r.revs == null ? null : colored(r.revs, sgn(r.revs, 1)), "change in the last 90 days");
+      row("Next earnings", r.earnings ? esc(r.earnings) : null);
+      row("Avg. yearly gain, 5 yrs", hs5 && hs5.r5 != null ? colored(hs5.r5, sgn(hs5.r5, 1)) : null, "stock price, real history");
       row("Sector", r.sector ? esc(r.sector) : null, r.industry ? esc(r.industry) : "");
     }
     var body = r === undefined || (!SX.idx && !SX.error) ? '<p class="note">Loading the numbers…</p>'
@@ -1579,6 +1675,26 @@
       pulseStrip((t % 3.2).toFixed(2)) +
       '<div class="tape" aria-label="Quotes">' + tapeFor() + "</div>" + tapeNewsHtml() + "</div></header>";
   }
+  // bottom tab bar: outside #app, so redraws never rebuild (or jiggle) it; only the highlighted tab changes
+  var TABS = ["live", "sections", "deals", "invest", "markets", "practice", "taxes", "portfolio"];
+  function tabBar(tab) {
+    var nav = document.getElementById("tabbar");
+    if (!nav) {
+      nav = document.createElement("nav");
+      nav.id = "tabbar"; nav.className = "tabs"; nav.setAttribute("aria-label", "Views");
+      nav.innerHTML = '<div class="tabs-in">' + TABS.map(function (t) {
+        return '<button type="button" class="tab" data-go="#' + t + '">' + ICONS[t] + t.charAt(0).toUpperCase() + t.slice(1) + "</button>"; }).join("") + "</div>";
+      document.body.appendChild(nav);
+      nav.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-go]"); if (!b) return;
+        if (location.hash === b.dataset.go || (b.dataset.go === "#live" && !location.hash)) route(); else location.hash = b.dataset.go;
+      });
+    }
+    nav.querySelectorAll(".tab").forEach(function (b) {
+      var on = b.dataset.go === "#" + tab;
+      if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+  }
   function render() {
     if (S.feed || S.error) hideSplash();
     if (W.spinning || W.drag) return;              // never redraw under a spinning wheel
@@ -1598,7 +1714,6 @@
     var osb = app.querySelector(".sheet-body"), sheetScroll = osb ? osb.scrollTop : 0;
     var ob = app.querySelector(".fpop-body"), popScroll = ob ? ob.scrollTop : 0, popFocus = document.activeElement && document.activeElement.id === "fsearch";
     var ae = document.activeElement, focusId = ae && ae.id && app.contains(ae) ? ae.id : null;
-    var ot = app.querySelector(".tabs-in"), tabScroll = ot ? ot.scrollLeft : 0;
     if (S.view === "taxes" && !enter && document.getElementById("taxframe")) {   // a refresh: update the header only, never reload the calculator
       var tmp = document.createElement("div");
       tmp.innerHTML = headerHtml(t);
@@ -1609,22 +1724,13 @@
       '<div class="shell">' + headerHtml(t) +
       '<main class="gutter' + (enter ? " enter" : "") + '">' + body + "</main>" +
       '<footer class="foot">© ' + new Date().getFullYear() + " Bag Benders™. All rights reserved.</footer></div>" +
-      '<nav class="tabs" aria-label="Views"><div class="tabs-in">' + ["live", "sections", "deals", "invest", "markets", "practice", "taxes", "portfolio"].map(function (t) {
-        return '<button type="button" class="tab" data-go="#' + t + '"' + (tab === t ? ' aria-current="page"' : "") + ">" + ICONS[t] + t.charAt(0).toUpperCase() + t.slice(1) + "</button>";
-      }).join("") + "</div></nav>" +
       (S.view === "invest" && f ? (S.fpop ? fpopHtml() : "") + '<button type="button" class="fab' + (S.fpop ? " open" : window.scrollY < 160 ? " away" : "") +
         '" data-fab="1" aria-label="' + (S.fpop ? "Close quick search" : "Quick search a stock or coin") + '">' + (S.fpop ? '<span class="fab-x">✕</span>' : ICONS.search) + "</button>" : "") +
       sheetHtml();
     if (S.sheet) { var sb = app.querySelector(".sheet-body"); if (sb) sb.scrollTop = sheetScroll; }
     document.documentElement.classList.toggle("sheet-open", !!S.sheet);
     fitTaxFrame();
-    var nt = app.querySelector(".tabs-in");
-    if (nt) {                                          // keep the tab bar where it was, and the current tab in view
-      nt.scrollLeft = tabScroll;
-      var cur = nt.querySelector('[aria-current="page"]');
-      if (cur && (cur.offsetLeft < nt.scrollLeft || cur.offsetLeft + cur.offsetWidth > nt.scrollLeft + nt.clientWidth))
-        nt.scrollLeft = cur.offsetLeft - (nt.clientWidth - cur.offsetWidth) / 2;
-    }
+    tabBar(tab);
     if (focusId && focusId !== "fsearch") {           // a redraw while typing keeps the keyboard and cursor
       var fe = document.getElementById(focusId);
       if (fe) { fe.focus({ preventScroll: true }); try { fe.setSelectionRange(fe.value.length, fe.value.length); } catch (err) { } }
@@ -1680,7 +1786,7 @@
     var tr = e.target.closest && e.target.closest("tr[data-ssym]");
     if (tr) {
       var td = tr.dataset;
-      openSheet({ key: td.sheet || null, sym: td.ssym, name: td.sname, last: td.slast === "" || td.slast == null ? null : +td.slast,
+      openSheet({ key: td.sheet || null, kind: td.skind || null, sym: td.ssym, name: td.sname, last: td.slast === "" || td.slast == null ? null : +td.slast,
                   chg: td.schg === "" || td.schg == null ? null : +td.schg });
       return;
     }
@@ -1732,10 +1838,14 @@
     if (d.clist) { S.cryptoList = d.clist; S.investShown = 15; render(); return; }
     if (d.padd) {                                      // portfolio: add a holding ($1,000 to start), clear the search
       if (!P.holdings.some(function (h) { return h.key === d.padd; })) P.holdings.push({ key: d.padd, sym: d.psym, name: d.pname, amt: 1000 });
-      S.pq = ""; savePortfolio(); render(); return;
+      S.pfq = ""; savePortfolio(); render(); return;
     }
     if (d.pdel) { P.holdings.splice(+d.pdel, 1); savePortfolio(); render(); return; }
-    if (d.pyears) { P.years = +d.pyears; savePortfolio(); render(); return; }
+    if (d.pyears) {
+      P.years = +d.pyears; savePortfolio();
+      el.parentNode.querySelectorAll("[data-pyears]").forEach(function (b) { b.setAttribute("aria-pressed", String(b === el)); });
+      updatePortfolio(); return;
+    }
     if (d.pclear) {                                    // two taps (pop-up confirms don't work inside the Android app)
       if (S.pclearArm) { P.holdings = []; S.pclearArm = false; savePortfolio(); } else S.pclearArm = true;
       render(); return;

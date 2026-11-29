@@ -185,7 +185,8 @@ def nasdaq_screener() -> dict:
         try:
             out[r["symbol"].strip().replace("/", "-").replace("^", "-P")] = {
                 "regularMarketPrice": num(r.get("lastsale")), "regularMarketChangePercent": num(r.get("pctchange")),
-                "marketCap": num(r.get("marketCap")) or None, "sector": r.get("sector") or None,
+                "marketCap": num(r.get("marketCap")) or None, "regularMarketVolume": num(r.get("volume")) or None,
+                "sector": r.get("sector") or None,
                 "industry": r.get("industry") or None, "country": r.get("country") or None}
         except ValueError:
             continue
