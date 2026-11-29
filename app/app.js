@@ -519,7 +519,8 @@
       ["Analysts", String(r.analysts || "–"), esc(r.rating || "")],
       ["Deals, 90 days", String(r.deals_90d || 0), "headlines"],
       [r.earnings && r.earnings < today ? "Last earnings" : "Next earnings", esc(r.earnings || "–"), ""],
-      ["Price", r.price != null ? price(r.price) : "–", r.as_of ? "as of " + esc(r.as_of) : (r.exch ? esc(r.exch) : "")],
+      ["Price", r.price != null ? price(r.price) + (r.cur && r.cur !== "USD" ? " " + esc(r.cur === "GBp" ? "pence" : r.cur) : "") : "–",
+        (r.cur && r.cur !== "USD" ? "home listing \u00B7 targets in " + esc(r.cur === "GBp" ? "pence" : r.cur) + " \u00B7 " : "") + (r.as_of ? "as of " + esc(r.as_of) : (r.exch ? esc(r.exch) : ""))],
       ["Market cap", money(r.mcap), ""],
       ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""]
     ];

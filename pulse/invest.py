@@ -173,6 +173,21 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
     from .universe import refresh_stock_outlook, sp500
     entries = [(t, c["name"], sec_of_theme.get(c["theme"], "main"), secs_of.get(t) or [sec_of_theme.get(c["theme"], "main")])
                for t, c in comps.items()]
+    # tracked companies listed abroad (Paris, Brussels, Sydney, Toronto...): searchable too, priced in their own currency
+    foreign = {}
+    for th in cfg["themes"]:
+        if th.get("section") == "deals_wire":
+            continue
+        for g in th["groups"]:
+            for sym, name in g["symbols"].items():
+                if "." in sym and not (sym.startswith("^") or "=" in sym or "ETF" in name or sym.endswith("-USD")):
+                    foreign.setdefault(sym, (name, th.get("section", "main")))
+    missing = sorted(t for t in comps if t not in outlook)           # e.g. US over-the-counter shares (GLNCY): not in the screener
+    if foreign or missing:
+        refresh_stock_outlook(con, sorted(foreign) + missing)
+        outlook = {r["ticker"]: (json.loads(r["data"]), r["date"]) for r in con.execute(
+            "SELECT ticker, data, date FROM outlook o WHERE date = (SELECT max(date) FROM outlook WHERE ticker = o.ticker)")}
+    entries += [(t, n, s, secs_of.get(t) or [s]) for t, (n, s) in foreign.items()]
     extra = {t: n for t, n in sp500().items() if t not in comps}
     if extra:
         refresh_stock_outlook(con, sorted(extra))
@@ -228,7 +243,7 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
             flags.append("growth from a small base")
         if price is not None and price < 1:
             flags.append("under $1")
-        raw[t] = {"t": t, "name": cname, "sec": csec, "secs": csecs, "price": price, "light": light,
+        raw[t] = {"t": t, "name": cname, "sec": csec, "secs": csecs, "price": price, "light": light, "cur": o.get("currency"),
                   "mcap": b.get("marketCap"), "chg52": b.get("fiftyTwoWeekChangePercent"), "lo52": b.get("fiftyTwoWeekLow"),
                   "hi52": b.get("fiftyTwoWeekHigh"), "exch": b.get("fullExchangeName"),
                   "sector": b.get("sector"), "industry": b.get("industry"),
@@ -277,7 +292,7 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
             hold["deep"] = 1
         return {**{k: r[k] for k in ("t", "name", "sec", "secs", "price", "light", "mcap", "chg52", "lo52", "hi52", "exch", "sector", "industry", "analysts", "rating", "t_low", "t_mean", "t_high", "y0_rev",
                                      "y1_rev", "y0_end", "y1_end", "y0_eps", "y1_eps", "earnings", "as_of", "flags", "score",
-                                     "tier", "deals_90d")},
+                                     "tier", "deals_90d", "cur")},
                 "fwd": pct(r["fwd_growth"]), "up": pct(r["upside"]), "revs": pct(r["revisions"]), "ttm": pct(r["ttm"]),
                 "steady": not r["flags"] and r["analysts"] >= 10, "holders": hold,
                 "verdict": stock_verdict(r["rating"], r["score"], r["analysts"])}

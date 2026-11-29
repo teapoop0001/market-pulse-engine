@@ -81,7 +81,9 @@
       "Rio Tinto"
     ],
     "VALE": [
-      "Vale"
+      "Vale",
+      "Vale Base Metals",
+      "Vale S.A."
     ],
     "NEM": [
       "Newmont"
@@ -183,10 +185,12 @@
       "Kodiak Robotics"
     ],
     "TMC": [
-      "The Metals Company",
-      "TMC the metals company"
+      "TMC the metals company",
+      "The Metals Company"
     ],
     "OMEX": [
+      "AOMC",
+      "American Ocean Minerals",
       "Odyssey Marine"
     ],
     "OII": [
@@ -237,6 +241,17 @@
     ],
     "KTOS": [
       "Kratos Defense"
+    ],
+    "GLNCY": [
+      "Glencore"
+    ],
+    "ERA.PA": [
+      "Eramet"
+    ],
+    "DEME.BR": [
+      "DEME Group",
+      "Global Sea Mineral Resources",
+      "DEME Concessions"
     ]
   },
   "sec_cik": {
@@ -2541,7 +2556,23 @@
         "Permag",
         "Cyclic Materials",
         "Ionic Rare Earths",
-        "Solvay rare earth"
+        "Solvay rare earth",
+        "The Metals Company",
+        "TMC the metals company",
+        "Odyssey Marine",
+        "American Ocean Minerals",
+        "DEME Group",
+        "Global Sea Mineral Resources",
+        "Impossible Metals",
+        "Vale S.A.",
+        "Glencore",
+        "Eramet",
+        "deep-sea mining",
+        "deep sea mining",
+        "seabed mining",
+        "polymetallic nodules",
+        "Vale",
+        "DEME"
       ],
       "match_all": [
         [
@@ -2580,7 +2611,10 @@
         "magnet schools",
         "fridge magnet",
         "chick magnet",
-        "magnet fishing"
+        "magnet fishing",
+        "Vale of",
+        "Vale Park",
+        "Vale do"
       ],
       "keywords": [],
       "groups": [
@@ -2612,6 +2646,17 @@
           }
         },
         {
+          "name": "Deep-sea & critical-minerals majors",
+          "symbols": {
+            "TMC": "TMC the metals company (deep-sea nodules)",
+            "OMEX": "Odyssey Marine Exploration (merging with American Ocean Minerals, to trade as AOMC)",
+            "DEME.BR": "DEME Group (owns deep-sea miner GSR)",
+            "VALE": "Vale",
+            "GLNCY": "Glencore (US-traded shares)",
+            "ERA.PA": "Eramet"
+          }
+        },
+        {
           "name": "Superconducting magnets & sector ETF",
           "symbols": {
             "AMSC": "American Superconductor",
@@ -2625,7 +2670,11 @@
         "\"Lynas\" OR \"Iluka\" OR \"Arafura\" OR \"Neo Performance\" OR \"Energy Fuels\" rare earths",
         "rare earth export controls OR dysprosium OR terbium OR NdPr price China",
         "magnet Pentagon OR \"Defense Department\" OR DOE rare earth contract OR loan OR offtake",
-        "\"JL Mag\" OR \"Ningbo Yunsheng\" OR \"China Northern Rare Earth\" OR \"Shin-Etsu\" magnet"
+        "\"JL Mag\" OR \"Ningbo Yunsheng\" OR \"China Northern Rare Earth\" OR \"Shin-Etsu\" magnet",
+        "\"The Metals Company\" OR \"Odyssey Marine\" OR \"American Ocean Minerals\" OR \"Impossible Metals\" OR \"deep-sea mining\"",
+        "DEME GSR OR \"Global Sea Mineral Resources\" OR \"seabed mining\" OR \"polymetallic nodules\"",
+        "Vale OR Glencore OR Eramet nickel OR cobalt OR manganese OR \"rare earths\" OR \"critical minerals\"",
+        "Vale OR Glencore OR Eramet acquisition OR merger OR partnership OR stake OR offtake"
       ],
       "borrow_themes": [
         "deals"
@@ -3580,7 +3629,13 @@
     "UUUU": "Energy Fuels",
     "300748.SZ": "JL Mag",
     "AMSC": "American Superconductor",
-    "REMX": "Rare-earth ETF"
+    "REMX": "Rare-earth ETF",
+    "TMC": "TMC",
+    "OMEX": "Odyssey Marine",
+    "DEME.BR": "DEME (GSR)",
+    "VALE": "Vale",
+    "GLNCY": "Glencore",
+    "ERA.PA": "Eramet"
   },
   "cyber_snapshot": {
     "CRWD": "CrowdStrike",

@@ -350,7 +350,7 @@ def fetch_outlook(tickers: list[str]) -> dict:
 
     def one(t):
         try:
-            res = _summary(op, crumb, t, "calendarEvents,earningsTrend,financialData")
+            res = _summary(op, crumb, t, "calendarEvents,earningsTrend,financialData,price")
         except Exception as e:  # noqa: BLE001
             return t, {"error": str(e)[:80]}
         cal = res.get("calendarEvents", {}).get("earnings", {})
@@ -365,6 +365,7 @@ def fetch_outlook(tickers: list[str]) -> dict:
             "target_low": _raw(fin, "targetLowPrice"), "rating": fin.get("recommendationKey"),
             "analysts": _raw(fin, "numberOfAnalystOpinions"),
             "revenue_growth_ttm": _raw(fin, "revenueGrowth"),
+            "currency": (res.get("price") or {}).get("currency"),
         }
         for p, key in (("0q", "q0"), ("+1q", "q1"), ("0y", "y0"), ("+1y", "y1")):
             tr = trend.get(p, {})
