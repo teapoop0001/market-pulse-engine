@@ -666,3 +666,12 @@ input, select, textarea { font-size: max(16px, 1em); }
 .pt2 .pamt { font: 700 12.5px var(--mono); color: var(--ink); }
 .pt2 a { color: var(--accent); }
 .lpath li .ptag { margin-left: 4px; }
+
+/* dividends */
+.owners.divs { margin-top: 10px; }
+.dstats2 { margin-top: 8px; }
+.divs .deep-btn { margin-top: 8px; }
+.dyears { display: grid; gap: 5px; }
+.dyears div { display: grid; grid-template-columns: 44px 1fr 64px; align-items: center; gap: 8px; font: 500 12px var(--mono); }
+.dyears i { display: block; height: 8px; border-radius: 4px; background: var(--accent); opacity: .75; }
+.dyears b { text-align: right; font-weight: 700; }

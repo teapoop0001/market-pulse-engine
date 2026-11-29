@@ -325,6 +325,13 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
                 "verdict": stock_verdict(r["rating"], r["score"], r["analysts"])}
 
     everything = sorted(raw.values(), key=lambda r: r["score"], reverse=True)    # search: every US stock
+    # dividends for every search card: one cheap quote pass for all, payment histories for payers (biggest first, weekly)
+    try:
+        from . import dividends
+        dividends.run([e["t"] for e in etfs] + [r["t"] for r in sorted(raw.values(), key=lambda r: -(r["mcap"] or 0))],
+                      max_hist=int(cfg.get("dividend_histories_per_run", 400)))
+    except Exception as e:  # noqa: BLE001
+        log(f"invest: dividends failed: {e}")
     covered = [r for r in covered_all if r["secs"]]                               # rankings: tracked sections only
     ideas = sorted(covered, key=lambda r: r["score"], reverse=True)
     growth = sorted((r for r in covered if r["fwd_growth"] is not None), key=lambda r: r["fwd_growth"], reverse=True)

@@ -507,6 +507,48 @@
     }
     return out + '<p class="note">' + (d.filers || 0).toLocaleString() + " largest 13F positions tracked \u00B7 13F filings via 13f.info" + (sm ? ", holder counts and insider trades via Nasdaq" : "") + " \u00B7 updated " + esc(d.fetched || "") + "</p></div>";
   }
+  // ---------- Dividends: yield, yearly rate, schedule, per-payment amount, dates and history (pulse/dividends.py)
+  function dmoney(v) { return v == null ? "–" : "$" + (v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toFixed(v < 0.1 ? 4 : 3).replace(/0+$/, "").replace(/\.$/, ".00")); }
+  function ddate(s) { if (!s) return "–"; var p = String(s).split("-"); return MON[+p[1] - 1] + " " + (+p[2]) + ", " + p[0]; }
+  function divHtml(r) {
+    var d = r.div;
+    if (!d) return r.dy != null ? '<div class="owners divs"><div class="owners-h"><b>Dividend</b><span>' + r.dy.toFixed(2) + "% yield</span></div></div>" : "";
+    if (d.none || (!d.rate && d.freq !== "Stopped")) return '<div class="owners divs"><div class="owners-h"><b>Dividend</b><span>Doesn’t pay a dividend</span></div></div>';
+    if (d.freq === "Stopped") return '<div class="owners divs"><div class="owners-h"><b>Dividend</b><span>No regular dividend now</span></div><p class="note">Last paid ' +
+      dmoney(d.each) + " (ex-dividend " + ddate(d.last_ex) + "); nothing since, so it looks suspended or stopped.</p></div>";
+    var freq = d.freq || "", each = d.each, per100 = d.rate ? d.rate * 100 : null;
+    var head = '<div class="owners-h"><b>Dividend</b><span>' + (d.yield != null ? d.yield.toFixed(2) + "% yield · " : "") + esc(freq) + "</span></div>";
+    var stats = [
+      ["Yield", d.yield != null ? d.yield.toFixed(2) + "%" : "–", d.t_yield != null && Math.abs(d.t_yield - (d.yield || 0)) > 0.05 ? d.t_yield.toFixed(2) + "% on the last 12 months" : "at today’s price"],
+      ["Per year", dmoney(d.rate), "per share" + (d.t_rate && Math.abs(d.t_rate - d.rate) / d.rate > 0.02 ? " · last 12 mo. " + dmoney(d.t_rate) : "")],
+      ["Pays", esc(freq), each != null ? dmoney(each) + " each time" : ""],
+      ["Last ex-dividend", ddate(d.last_ex), "own it before this day to get paid"],
+      d.pay ? [d.pay >= new Date().toISOString().slice(0, 10) ? "Next payment" : "Last payment", ddate(d.pay), d.next_ex_est ? "next ex-date ~" + ddate(d.next_ex_est) + " (est.)" : ""]
+        : ["Next ex-date", d.next_ex_est ? "~" + ddate(d.next_ex_est) : "–", d.next_ex_est ? "estimated from the usual schedule" : ""],
+      ["Growth", d.growth == null ? "–" : colored(d.growth, sgn(d.growth, 1)), "this payment vs a year ago"],
+      ["Raised", d.streak ? d.streak + (d.streak_max ? "+" : "") + " yr" + (d.streak > 1 ? "s" : "") : "–", d.streak ? "in a row" : "no recent raise"],
+      ["Payout ratio", d.payout == null ? "–" : d.payout + "%", d.payout == null ? "" : d.payout > 100 ? "of earnings (REITs and funds pay from cash flow)" : "of earnings"]
+    ];
+    if (r.etf) stats.splice(6, 2, ["Paid, last 12 mo.", dmoney(d.last12 || d.t_rate), "per share · fund payouts vary"], ["History since", esc(d.since || "–"), ""]);
+    var out = '<dl class="stats dstats2">' + stats.map(function (s) { return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>";
+    if (per100) out += '<p class="lsum">100 shares pay about <b>' + money(per100) + "</b> a year" + (d.n > 1 ? ", about " + money(per100 / d.n) + " " + ({ 12: "a month", 4: "a quarter", 3: "every 4 months", 2: "every 6 months" }[d.n] || "each time") : "") + ".</p>";
+    var open = S.divOpen === r.t;
+    out += '<button type="button" class="deep-btn" data-divopen="' + esc(r.t) + '">' + (open ? "Hide payment history" : "Payment history ›") + "</button>";
+    if (open) {
+      if (d.years && d.years.length) {
+        var mx = Math.max.apply(null, d.years.map(function (y) { return y[1]; }).concat([1e-9]));
+        out += '<h4>Paid per share by year</h4><div class="dyears">' + d.years.map(function (y) {
+          return '<div><span>' + y[0] + '</span><i style="width:' + Math.max(3, y[1] / mx * 100).toFixed(0) + '%"></i><b>' + dmoney(y[1]) + "</b></div>"; }).join("") + "</div>";
+      }
+      out += '<h4>Recent payments · ex-dividend date</h4><ol class="lpath">' + (d.recent || []).map(function (x) {
+        var sp = (d.special || []).some(function (s) { return s[0] === x[0]; });
+        return "<li><span>" + ddate(x[0]) + (sp ? ' <span class="lbadge found">special</span>' : "") + "</span><small>" + dmoney(x[1]) + " per share</small></li>"; }).join("") + "</ol>";
+      out += '<p class="note">Payments from Yahoo Finance (adjusted for splits), history since ' + esc(d.since || "") + ". The ex-dividend date is the day you must already own the shares to get that payment. " +
+        "Yield = yearly rate ÷ today’s price. Next ex-date is estimated from the usual schedule until the company announces it. Dividends can be cut at any time.</p>";
+      out = out.replace('<h4>Paid per share', '<div class="deep"><h4>Paid per share').replace(/(<h4>Recent payments)/, out.indexOf("<h4>Paid per share") >= 0 ? "$1" : '<div class="deep">$1') + "</div>";
+    }
+    return '<div class="owners divs">' + head + out + "</div>";
+  }
   // ---------- Leadership: the CEO, where they came from, and how the companies they came from did (pulse/leaders.py)
   var LX = { shards: {}, loading: {} };
   function leadRec(t) { var sh = LX.shards[shardOf("c:" + t)]; return sh ? (sh["c:" + t] || false) : null; }
@@ -638,7 +680,7 @@
         return '<li><button type="button" class="hbtn" data-pick="s:' + esc(x[0] || "") + '"><span class="hn"><b>' + esc(x[0] || "") + "</b> " + esc(x[1] || "") + '</span><span class="hb"><i style="width:' +
           Math.max(4, (x[2] || 0) / mx * 100).toFixed(0) + '%"></i></span><span class="hp">' + (x[2] == null ? "–" : x[2].toFixed(2) + "%") + "</span></button></li>"; }).join("") + "</ol>" +
         (r.sectors && r.sectors.length ? '<p class="note">Sectors: ' + r.sectors.map(function (x) { return esc(x[0].replace(/_/g, " ")) + " " + x[1].toFixed(1) + "%"; }).join(" \u00B7 ") + "</p>" : "") + "</div>" : "") +
-      holdersHtml(null, r) + "</li>";
+      divHtml(r) + holdersHtml(null, r) + "</li>";
   }
   function ideaLi(r, i) {
     var today = new Date().toISOString().slice(0, 10);
@@ -668,7 +710,7 @@
       '<dl class="stats">' + stats.map(function (s) {
         return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
       (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") +
-      leadHtml(r) + polHtml(r) + holdersHtml(r.holders, r) + "</li>";
+      divHtml(r) + leadHtml(r) + polHtml(r) + holdersHtml(r.holders, r) + "</li>";
   }
   // ---------- Invest search: every US-listed stock and ~2,500 coins. data/search-index.json (small) loads when the search
   // box is used; the full card comes from data/s/<shard>.json only for the result that's opened. Live headlines come from
@@ -1921,6 +1963,7 @@
     if (d.tq) { S.tq = S.tq === d.tq ? null : d.tq; render(); return; }
     if (d.hopen) { S.hopen = S.hopen === d.hopen ? null : d.hopen; render(); return; }
     if (d.htab) { S.htab = d.htab; S.hopen = null; render(); return; }
+    if (d.divopen) { S.divOpen = S.divOpen === d.divopen ? null : d.divopen; render(); return; }
     if (d.pol) { loadPol(d.pol); S.pol = S.pol === d.pol ? null : d.pol; render(); return; }
     if (d.polall) { S.polAll = d.polall; render(); return; }
     if (d.lead) { loadLead(d.lead); S.lead = S.lead === d.lead ? null : d.lead; render(); return; }

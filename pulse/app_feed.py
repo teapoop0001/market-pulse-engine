@@ -83,10 +83,25 @@ def write_search(con, generated: str, stocks: list[dict], coins: list[dict], ext
             plans[p["ticker"]].append({"plan": p["plan"], "target": p["target"], "status": p["status"], "url": p["source_url"]})
     shards = [dict() for _ in range(SHARDS)]
     idx_s, idx_c = [], []
+    try:
+        from . import dividends
+    except Exception:  # noqa: BLE001
+        dividends = None
     for r in stocks:
         key = "s:" + r["t"]
         if r["t"] in plans:
             r["plans"] = plans[r["t"]]
+        if dividends:                                  # dividend details for the card (pulse/dividends.py)
+            try:
+                dv = dividends.card(r["t"])
+            except Exception:  # noqa: BLE001
+                dv = None
+            if dv:
+                r["div"] = dv
+                if r.get("dy") is None and dv.get("yield") is not None:
+                    r["dy"] = dv["yield"]
+                if r.get("etf") and r.get("yield") is None and dv.get("yield") is not None:
+                    r["yield"] = dv["yield"]
         shards[shard_of(key)][key] = r
         idx_s.append([r["t"], r["name"], r["verdict"]["label"], 1 if r["verdict"]["strong"] else 0, round(r["score"]),
                       1 if r["secs"] else 0])
