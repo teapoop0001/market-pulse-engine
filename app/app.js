@@ -591,6 +591,18 @@
     var fl = document.getElementById("fresults"); if (fl) fl.innerHTML = resultsHtml(S.fq || "");
   }
   function pickedRecord() { var sh = S.pick ? SX.shards[shardOf(S.pick)] : null; return sh ? sh[S.pick] : null; }
+  function histBlock(key) {                            // 5-year price history on a search result card
+    var hs = histFor(key);
+    if (hs === undefined) { loadHist([key], function () { if (S.pick === key) render(); }); return ""; }
+    if (!hs) return "";
+    var cell = function (label, v, sub) {
+      return "<div><dt>" + label + "</dt><dd>" + (v == null ? "–" : colored(v, sgn(v, 1))) + (sub ? "<small>" + sub + "</small>" : "") + "</dd></div>"; };
+    return '<div class="hist5"><h3 class="k">Price history · ' + (hs.yrs >= 4.9 ? "5 years" : "since " + hs.s) + "</h3>" + sparkHtml(hs.m) +
+      '<dl class="stats">' + cell("1 year", hs.r1) + cell("3 years", hs.r3, "per year") + cell("5 years", hs.r5, "per year") +
+      "<div><dt>Worst drop</dt><dd>" + colored(hs.mdd, sgn(hs.mdd)) + "</dd></div>" +
+      "<div><dt>Swings</dt><dd>±" + Math.round(hs.vol) + "%<small>a year (volatility)</small></dd></div>" +
+      (hs.beta != null ? "<div><dt>Moves with market</dt><dd>" + hs.beta.toFixed(2) + "×<small>beta to the S&amp;P 500</small></dd></div>" : "") + "</dl></div>";
+  }
   function openPick(key) {
     S.pick = key;
     var n = shardOf(key);
@@ -655,7 +667,7 @@
     var head = '<div class="picked-h"><h3 class="k">Search result</h3><button type="button" class="back" data-unpick="1">Close ✕</button></div>';
     if (!r) return '<section class="picked">' + head + '<p class="note">' + (SX.shards[shardOf(S.pick)] ? "No details for this one yet." : "Loading the report…") + "</p></section>";
     return '<section class="picked">' + head + '<ol class="list ideas">' + (kind === "c" ? cryptoLi(r, 0) : r.etf ? etfLi(r) : ideaLi(r, 0)) + "</ol>" +
-      '<div class="pnews" id="pnews">' + newsHtml(S.pick, r) + "</div></section>";
+      histBlock(S.pick) + '<div class="pnews" id="pnews">' + newsHtml(S.pick, r) + "</div></section>";
   }
   function searchBar() {
     return '<div class="search"><label class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
@@ -829,6 +841,328 @@
   });
   app.addEventListener("focusin", function (e) { if (e.target.id === "psearch") loadPrices(); });
 
+  // ---------- Taxes: the Trading Tax Calculator (copied into app/taxes with the Market Pulse skin by packaging/build_taxes.py).
+  // Same site, so the frame grows to the calculator's full height and the page scrolls as one.
+  function viewTaxes() {
+    return '<div><h2 class="v">Taxes</h2><p class="lede">Federal + California tax estimate for prop-firm payouts, futures and day trading. ' +
+      "Type your numbers in the boxes; results update as you go. Your numbers stay on this device.</p></div>" +
+      '<iframe id="taxframe" class="taxframe" src="taxes/index.html" title="Trading Tax Calculator" loading="eager"></iframe>';
+  }
+  function fitTaxFrame() {
+    var f = document.getElementById("taxframe");
+    if (!f || f._fit) return;
+    f._fit = true;
+    f.addEventListener("load", function () {
+      try {
+        var d = f.contentDocument, fit = function () { f.style.height = Math.max(600, d.documentElement.scrollHeight) + "px"; };
+        fit();
+        if (window.ResizeObserver) new ResizeObserver(fit).observe(d.body);
+        else setInterval(fit, 1000);
+      } catch (e) { f.style.height = "80vh"; }          // not same-site (e.g. opened from a file): scroll inside the frame
+    });
+  }
+
+  // ---------- Portfolio simulator: a practice portfolio, an estimated yearly gain and a 1-10 year projection.
+  // Each holding gets an expected yearly return and a volatility from the data the app already has:
+  //  stocks  - analysts' average 12-month target (counted at half: targets run optimistic), next year's earnings or
+  //            revenue growth (partly priced in), estimate revisions and the Market Pulse signal score, blended with
+  //            the long-run stock market return and fading back to it over the years; volatility from company size and
+  //            how far apart the analysts' targets are.
+  //  ETFs    - their own 5-year (else 3-year) yearly return, blended half and half with the long-run market.
+  //  crypto  - no forecasts exist: a base rate by size plus a small momentum tilt, with very high volatility.
+  // Holdings move together (stocks ~0.4 correlated, crypto ~0.7 with each other), the portfolio is rebalanced yearly,
+  // and 2,000 simulated paths give the bad case (1 in 10), typical (median) and good case (1 in 10).
+  var MKT = 0.09;                                       // long-run US stock market, about 9-10% a year before inflation
+  var P = { holdings: [], monthly: 0, years: 5 };
+  try { var savedP = JSON.parse(localStorage.getItem("mp-portfolio") || "null"); if (savedP && savedP.holdings) P = savedP; } catch (err) { }
+  function savePortfolio() { try { localStorage.setItem("mp-portfolio", JSON.stringify(P)); } catch (err) { } }
+  function recordFor(key) { var sh = SX.shards[shardOf(key)]; return sh ? sh[key] || null : undefined; }
+  // 5-year price history (pulse/history.py -> data/p/<shard>.json, key "p:" + s:/c: key)
+  var PX = { shards: {}, loading: {} };
+  function histFor(key) { var sh = PX.shards[shardOf("p:" + key)]; return sh ? sh["p:" + key] || null : undefined; }
+  function loadHist(keys, done) {
+    var miss = {};
+    keys.forEach(function (k) { var n = shardOf("p:" + k); if (!PX.shards[n]) miss[n] = 1; });
+    Object.keys(miss).forEach(function (n) {
+      if (PX.loading[n]) return;
+      PX.loading[n] = 1;
+      fetch("data/p/" + n + ".json?t=" + Math.floor(Date.now() / 3600000), { cache: "no-store" }).then(function (r) { if (!r.ok) throw 0; return r.json(); })
+        .then(function (j) { PX.shards[n] = j; }).catch(function () { PX.shards[n] = {}; })
+        .then(function () { delete PX.loading[n]; if (done) done(); });
+    });
+  }
+  function needShards() {                              // load the detail shards the holdings need, then redraw once
+    var miss = {};
+    loadHist(P.holdings.map(function (h) { return h.key; }), function () { if (S.view === "portfolio") updatePortfolio(); });
+    P.holdings.forEach(function (h) { var n = shardOf(h.key); if (!SX.shards[n]) miss[n] = 1; });
+    Object.keys(miss).forEach(function (n) {
+      if (SX.loadingShard && SX.loadingShard[n]) return;
+      SX.loadingShard = SX.loadingShard || {}; SX.loadingShard[n] = 1;
+      fetch("data/s/" + n + ".json?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (r) { return r.json(); })
+        .then(function (j) { SX.shards[n] = j; }).catch(function () { SX.shards[n] = {}; })
+        .then(function () { delete SX.loadingShard[n]; if (S.view === "portfolio") updatePortfolio(true); });
+    });
+  }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  // the real 5-year record adjusts the estimate: volatility comes mostly from actual price swings (more so the longer
+  // the record), and the past yearly return gets a small say in the outlook (past returns predict little on their own)
+  function modelFor(key, r) {
+    var m = modelBase(key, r), hs = histFor(key);
+    if (!m || !hs || hs.vol == null) return m;
+    m.hist = hs;
+    var wv = hs.yrs >= 2 ? 0.75 : hs.yrs >= 1 ? 0.5 : 0.25;
+    m.sigma = wv * hs.vol / 100 + (1 - wv) * m.sigma;
+    var past = hs.r5 != null ? hs.r5 : hs.r3 != null ? hs.r3 : hs.yrs >= 1 ? hs.all : null;
+    if (past != null) {
+      var crypto = m.kind === "crypto", pr = clamp(past / 100, crypto ? -0.5 : -0.3, crypto ? 0.6 : 0.4);
+      if (m.kind === "etf") {
+        m.mu1 = clamp(0.5 * MKT + 0.5 * pr, -0.05, 0.16);
+        m.why = m.why.filter(function (w) { return !/-year average/.test(w); });
+      } else m.mu1 = clamp(0.85 * m.mu1 + 0.15 * pr, -0.3, 0.45);
+      m.why.unshift("Past " + (hs.r5 != null ? "5 years" : hs.r3 != null ? "3 years" : hs.yrs + " years") + " " + sgn(past, 1) + "/yr" +
+        (m.kind === "etf" ? ", blended with the long-run market" : " (counted at 15%)") + ", worst drop " + sgn(hs.mdd));
+    } else m.why.unshift("Only " + hs.yrs + " year" + (hs.yrs === 1 ? "" : "s") + " of trading history");
+    return m;
+  }
+  function modelBase(key, r) {                          // -> { mu1, sigma, kind, why[] } from forecasts and size alone
+    var why = [];
+    if (!r) return null;
+    if (key[0] === "c") {
+      var base = r.rank && r.rank <= 2 ? 0.12 : r.rank && r.rank <= 20 ? 0.08 : 0.02;
+      var mom = r.r365 != null ? clamp(r.r365 / 100 * 0.08, -0.04, 0.06) : 0;
+      why.push(r.rank && r.rank <= 20 ? "Large coin (#" + r.rank + "): base rate " + Math.round(base * 100) + "%/yr" : "Smaller coin: most fade over a few years, base rate " + Math.round(base * 100) + "%/yr");
+      if (r.r365 != null) why.push("Past year " + sgn(r.r365) + " (small momentum tilt)");
+      return { mu1: base + mom, sigma: r.rank && r.rank <= 2 ? 0.6 : r.rank && r.rank <= 20 ? 0.8 : 1.0, kind: "crypto", fade: 0.85, why: why };
+    }
+    if (r.etf) {
+      var hist = r.r5 != null ? r.r5 : r.r3;
+      var mu = hist != null ? clamp(0.5 * MKT + 0.5 * hist / 100, -0.05, 0.16) : MKT;
+      if (hist != null) why.push((r.r5 != null ? "5" : "3") + "-year average " + sgn(hist, 1) + "/yr, blended with the long-run market");
+      if (r.yield) why.push("Pays about " + r.yield.toFixed(1) + "% a year in dividends (included)");
+      var es = /Large|Total|S&P|Blend|Value/i.test(r.category || "") ? 0.16 : 0.22;
+      return { mu1: mu, sigma: hist != null && hist > 15 ? Math.max(es, 0.22) : es, kind: "etf", fade: 1, why: why };
+    }
+    var cap = r.mcap || 0, sigma = cap >= 2e11 ? 0.30 : cap >= 1e10 ? 0.35 : cap >= 2e9 ? 0.45 : 0.6;
+    if (r.price && r.t_high && r.t_low) sigma += clamp(((r.t_high - r.t_low) / r.price - 0.4) * 0.15, 0, 0.15);   // wide target range: a bit jumpier
+    if (!r.t_mean || !r.price) {
+      why.push("No analyst coverage: assumes a bit under the market's long-run return");
+      return { mu1: MKT - 0.01, sigma: Math.max(sigma, 0.5), kind: "stock", fade: 0.6, why: why };
+    }
+    var a = clamp((r.t_mean / r.price - 1) * 0.5, -0.4, 0.4);
+    var g = r.y0_eps > 0 && r.y1_eps > 0 ? r.y1_eps / r.y0_eps - 1 : r.fwd != null ? r.fwd / 100 : 0;
+    g = clamp(g, -0.3, 0.5);
+    var tilt = clamp((r.revs || 0) / 100 * 0.1, -0.02, 0.02) + clamp(((r.score || 50) - 50) / 50 * 0.02, -0.02, 0.02);
+    var mu1 = clamp(0.5 * MKT + 0.3 * (MKT + a) + 0.2 * (MKT + 0.35 * g) + tilt, -0.25, 0.45);
+    why.push("Analysts' average target " + sgn((r.t_mean / r.price - 1) * 100) + " (" + (r.analysts || "some") + " analysts; counted at half)");
+    why.push((r.y0_eps > 0 && r.y1_eps > 0 ? "Earnings growth next year " : "Revenue growth next year ") + sgn(g * 100));
+    if (r.revs) why.push("Analysts' estimates " + (r.revs > 0 ? "rising " : "falling ") + sgn(r.revs, 1) + " in 90 days");
+    why.push("Market Pulse signal " + Math.round(r.score || 0) + "/100 (news, deals, momentum)");
+    return { mu1: mu1, sigma: sigma, kind: "stock", fade: 0.6, why: why };
+  }
+  function muAt(m, year) { return MKT + (m.mu1 - MKT) * Math.pow(m.fade, year); }   // year 0 = the coming year
+  function corr(a, b) {                                // real monthly correlation (2+ shared years) blended with a simple model
+    var c = { stock: 0.65, etf: 0.9, crypto: 0.5 };
+    var f = c[a.kind] * c[b.kind] + (a.kind === "crypto" && b.kind === "crypto" ? 0.45 : 0);
+    var real = a.hist && b.hist ? realCorr(a.hist, b.hist) : null;
+    return real == null ? f : clamp(0.7 * real + 0.3 * f, -0.5, 0.98);
+  }
+  function monthIdx(ym) { var p = ym.split("-"); return +p[0] * 12 + (+p[1] - 1); }
+  function monthlyReturns(h) {                         // {monthIndex: log return}
+    var out = {}, s0 = monthIdx(h.s);
+    for (var i = 1; i < h.m.length; i++) if (h.m[i - 1] > 0 && h.m[i] > 0) out[s0 + i] = Math.log(h.m[i] / h.m[i - 1]);
+    return out;
+  }
+  function realCorr(ha, hb) {
+    var ra = ha._r || (ha._r = monthlyReturns(ha)), rb = hb._r || (hb._r = monthlyReturns(hb)), xs = [], ys = [];
+    Object.keys(ra).forEach(function (k) { if (rb[k] != null) { xs.push(ra[k]); ys.push(rb[k]); } });
+    if (xs.length < 24) return null;
+    var mx = xs.reduce(function (s, v) { return s + v; }, 0) / xs.length, my = ys.reduce(function (s, v) { return s + v; }, 0) / ys.length;
+    var sxy = 0, sxx = 0, syy = 0;
+    for (var i = 0; i < xs.length; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) * (xs[i] - mx); syy += (ys[i] - my) * (ys[i] - my); }
+    return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : null;
+  }
+  // what this exact mix would have done over the months every holding has traded (rebalanced monthly)
+  function backtest(rows) {
+    var hs = rows.map(function (x) { return x.m.hist; });
+    if (hs.some(function (h) { return !h || !h.m || h.m.length < 13; })) return null;
+    var from = Math.max.apply(null, hs.map(function (h) { return monthIdx(h.s); }));
+    var to = Math.min.apply(null, hs.map(function (h) { return monthIdx(h.e); }));
+    if (to - from < 12) return null;
+    var v = 1, peak = 1, mdd = 0, series = [1];
+    for (var k = from + 1; k <= to; k++) {
+      var g = 0;
+      rows.forEach(function (x) { var h = x.m.hist, i = k - monthIdx(h.s); g += x.w * (h.m[i] / h.m[i - 1]); });
+      v *= g; series.push(v); peak = Math.max(peak, v); mdd = Math.min(mdd, v / peak - 1);
+    }
+    var yrs = (to - from) / 12, yy = Math.floor(from / 12), mm = from % 12 + 1;
+    return { cagr: Math.pow(v, 1 / yrs) - 1, total: v - 1, mdd: mdd, yrs: yrs, from: (mm < 10 ? "0" : "") + mm + "/" + yy, series: series };
+  }
+  function sparkHtml(series) {
+    var W = 300, H = 60, mn = Math.min.apply(null, series), mx = Math.max.apply(null, series), n = series.length - 1;
+    var d = series.map(function (v, i) { return (i ? "L" : "M") + (W * i / n).toFixed(1) + " " + (H - 4 - (H - 8) * (v - mn) / ((mx - mn) || 1)).toFixed(1); }).join(" ");
+    return '<svg class="spark" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" aria-hidden="true"><path d="' + d + '" class="' +
+      (series[n] >= series[0] ? "sp-up" : "sp-down") + '" vector-effect="non-scaling-stroke"/></svg>';
+  }
+  function simulate(rows, years, start, monthly) {
+    var total = rows.reduce(function (s, x) { return s + x.amt; }, 0);
+    rows.forEach(function (x) { x.w = x.amt / total; });
+    var varP = 0;
+    rows.forEach(function (a) { rows.forEach(function (b) { varP += a.w * b.w * a.m.sigma * b.m.sigma * (a === b ? 1 : corr(a.m, b.m)); }); });
+    var sig = Math.sqrt(varP), mus = [];
+    for (var y = 0; y < years; y++) mus.push(rows.reduce(function (s, x) { return s + x.w * muAt(x.m, y); }, 0));
+    var seed = 12345, rnd = function () { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    var gauss = function () { var u = 1 - rnd(), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    var N = 2000, ends = [], paths = [];
+    for (var y2 = 0; y2 <= years; y2++) paths.push([]);
+    for (var i = 0; i < N; i++) {
+      var v = start;
+      paths[0].push(v);
+      for (var yr = 0; yr < years; yr++) {
+        var drift = (Math.log(1 + mus[yr]) - sig * sig / 2) / 12, sd = sig / Math.sqrt(12);
+        for (var mo = 0; mo < 12; mo++) v = v * Math.exp(drift + sd * gauss()) + monthly;
+        paths[yr + 1].push(v);
+      }
+    }
+    var q = function (arr, p) { var s = arr.slice().sort(function (a, b) { return a - b; }); return s[Math.floor(p * (s.length - 1))]; };
+    var out = paths.map(function (arr, y) {
+      return { y: y, lo: q(arr, 0.1), mid: q(arr, 0.5), hi: q(arr, 0.9), put: start + monthly * 12 * y };
+    });
+    var avg = mus.reduce(function (s, m) { return s + m; }, 0) / years;
+    return { pts: out, avg: avg, sigma: sig, typical: Math.exp(mus.reduce(function (s, m) { return s + Math.log(1 + m) - sig * sig / 2; }, 0) / years) - 1 };
+  }
+  function usd(v) { return "$" + Math.round(v).toLocaleString(); }
+  function usdShort(v) { var a = Math.abs(v); return a >= 1e6 ? "$" + (v / 1e6).toFixed(a >= 1e7 ? 0 : 1) + "M" : a >= 1e3 ? "$" + (v / 1e3).toFixed(a >= 1e4 ? 0 : 1) + "k" : "$" + Math.round(v); }
+  function chartHtml(pts) {
+    var mainW = (app.querySelector("main") || {}).clientWidth || 360;   // draw at the real width so labels stay readable
+    var W = Math.round(clamp(mainW - 50, 280, 720)), H = Math.round(clamp(W * 0.55, 200, 300)), L = 50, R = 14, T = 12, B = 26, n = pts.length - 1;
+    S.pgeo = { W: W, L: L, R: R };
+    var max = Math.max.apply(null, pts.map(function (p) { return p.hi; })) * 1.05, step = Math.pow(10, Math.floor(Math.log10(max / 4)));
+    step = [1, 2, 2.5, 5, 10].map(function (m) { return m * step; }).filter(function (s) { return max / s <= 5; })[0] || step * 10;
+    var top = Math.ceil(max / step) * step, x = function (i) { return L + (W - L - R) * i / n; }, y = function (v) { return T + (H - T - B) * (1 - v / top); };
+    var grid = "", ax = "";
+    for (var g = 0; g <= top + 1e-9; g += step) grid += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(g) + '" y2="' + y(g) + '"/><text x="' + (L - 8) + '" y="' + (y(g) + 4) + '" text-anchor="end">' + usdShort(g) + "</text>";
+    pts.forEach(function (p, i) { ax += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + (i === 0 ? "Now" : i + "y") + "</text>"; });
+    var line = function (k) { return pts.map(function (p, i) { return (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p[k]).toFixed(1); }).join(" "); };
+    var band = line("hi") + " " + pts.slice().reverse().map(function (p, j) { return "L" + x(n - j).toFixed(1) + " " + y(p.lo).toFixed(1); }).join(" ") + " Z";
+    var last = pts[n];
+    return '<div class="pchart"><svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Projected portfolio value over ' + n + ' years">' +
+      '<g class="pc-grid">' + grid + "</g><g class=\"pc-ax\">" + ax + "</g>" +
+      '<path class="pc-band" d="' + band + '"/><path class="pc-put" d="' + line("put") + '"/><path class="pc-mid" d="' + line("mid") + '"/>' +
+      '<circle class="pc-dot" cx="' + x(n) + '" cy="' + y(last.mid) + '" r="4.5"/>' +
+      '<line class="pc-cross" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '" style="display:none"/></svg>' +
+      '<div class="pc-tip" hidden></div>' +
+      '<div class="pc-legend"><span><i class="k-mid"></i>Typical (median)</span><span><i class="k-band"></i>Bad to good case (1 in 10 each way)</span>' +
+      '<span><i class="k-put"></i>Money you put in</span></div></div>';
+  }
+  function portfolioResultsHtml() {
+    var rows = [], missing = [], loading = false;
+    P.holdings.forEach(function (h) {
+      var r = recordFor(h.key);
+      if (r === undefined || histFor(h.key) === undefined) { loading = true; return; }
+      var m = modelFor(h.key, r);
+      if (!m) { missing.push(h.sym); return; }
+      if (h.amt > 0) rows.push({ h: h, r: r, m: m, amt: h.amt });
+    });
+    if (!P.holdings.length) return '<p class="empty">Add a few stocks, ETFs or coins above to see the estimate.</p>';
+    if (loading) return '<p class="note">Loading the data for your holdings…</p>';
+    if (!rows.length) return '<p class="empty">Give each holding a dollar amount to see the estimate.</p>';
+    var start = rows.reduce(function (s, x) { return s + x.amt; }, 0), sim = simulate(rows, P.years, start, P.monthly || 0), end = sim.pts[P.years];
+    S.pchart = sim.pts;
+    var crypto = rows.filter(function (x) { return x.m.kind === "crypto"; }).reduce(function (s, x) { return s + x.w; }, 0);
+    var biggest = rows.slice().sort(function (a, b) { return b.w - a.w; })[0];
+    var warns = [];
+    if (rows.length < 5 && !rows.some(function (x) { return x.m.kind === "etf"; })) warns.push("Only " + rows.length + " holding" + (rows.length > 1 ? "s" : "") + ": one bad stock can swing the whole portfolio.");
+    if (biggest.w > 0.4 && rows.length > 1) warns.push(biggest.h.sym + " is " + Math.round(biggest.w * 100) + "% of the portfolio.");
+    if (crypto > 0.25) warns.push(Math.round(crypto * 100) + "% crypto: expect very large swings both ways.");
+    if (missing.length) warns.push("No data yet for " + missing.join(", ") + "; left out.");
+    var bt = backtest(rows);
+    var past = bt ? '<div class="ptile past"><span>This mix over the past ' + (bt.yrs >= 4.9 ? "5 years" : bt.yrs.toFixed(1) + " years (since " + bt.from + ")") + "</span>" +
+      '<div class="past-row"><div><b class="' + (bt.cagr >= 0 ? "up" : "down") + '">' + sgn(bt.cagr * 100, 1) + "</b><small>a year (real prices)</small></div>" +
+      '<div><b class="down">' + sgn(bt.mdd * 100) + "</b><small>worst drop along the way</small></div>" +
+      "<div><b>" + usd(start * (1 + bt.total)) + "</b><small>what " + usd(start) + " became</small></div></div>" + sparkHtml(bt.series) + "</div>"
+      : '<p class="note">Past performance shows once every holding has at least a year of price history.</p>';
+    var tiles = '<div class="ptiles">' +
+      '<div class="ptile hero"><span>Estimated average yearly gain</span><b class="' + (sim.avg >= 0 ? "up" : "down") + '">' + sgn(sim.avg * 100, 1) + "</b>" +
+        "<small>The typical (median) path grows about " + sgn(sim.typical * 100, 1) + " a year: ups and downs eat into the average.</small></div>" +
+      '<div class="ptile"><span>Typical value in ' + P.years + " year" + (P.years > 1 ? "s" : "") + "</span><b>" + usd(end.mid) + "</b><small>you put in " + usd(end.put) + "</small></div>" +
+      '<div class="ptile"><span>Bad case · good case</span><b class="range">' + usdShort(end.lo) + " – " + usdShort(end.hi) + "</b><small>1 in 10 outcomes land below / above</small></div>" +
+      '<div class="ptile"><span>Expected swings</span><b>±' + Math.round(sim.sigma * 100) + "%</b><small>in a normal year (volatility)</small></div></div>";
+    var table = '<div class="ptable-wrap"><table class="ptable"><thead><tr><th>Year</th><th>Bad case</th><th>Typical</th><th>Good case</th><th>Put in</th></tr></thead><tbody>' +
+      sim.pts.slice(1).map(function (p) { return "<tr><td>" + (new Date().getFullYear() + p.y) + "</td><td>" + usd(p.lo) + "</td><td><b>" + usd(p.mid) + "</b></td><td>" + usd(p.hi) + "</td><td>" + usd(p.put) + "</td></tr>"; }).join("") +
+      "</tbody></table></div>";
+    var hold = '<ol class="pwhy">' + rows.slice().sort(function (a, b) { return b.w - a.w; }).map(function (x) {
+      var mu = muAt(x.m, 0);
+      return '<li><div class="pwhy-h"><b class="sym">' + esc(x.h.sym) + "</b><span class=\"sn\">" + esc(x.h.name) + "</span>" +
+        '<span class="pw">' + Math.round(x.w * 100) + "%</span><span class=\"pmu " + (mu >= 0 ? "up" : "down") + '">' + sgn(mu * 100, 1) + "/yr</span></div>" +
+        '<p class="note">' + x.m.why.map(esc).join(" · ") + " · expected swings ±" + Math.round(x.m.sigma * 100) + "% a year" + (x.m.hist ? " (mostly from real prices)" : "") + "</p></li>";
+    }).join("") + "</ol>";
+    return tiles + past + (warns.length ? '<ul class="pwarn">' + warns.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul>" : "") +
+      chartHtml(sim.pts) + table +
+      '<h3 class="k">Why each holding is expected to do what it does</h3>' + hold +
+      '<p class="banner">A simulation, not a prediction or advice. It uses 5 years of real prices plus today\'s analyst targets, growth estimates and news signals, ' +
+      "which change every day and are often wrong; real results can land outside the range. Before taxes, fees and inflation.</p>";
+  }
+  function viewPortfolio() {
+    needShards(); loadSearch();
+    var q = S.pq || "";
+    var holdings = P.holdings.length ? '<ol class="pholds">' + P.holdings.map(function (h, i) {
+      return '<li><div class="ph-t"><b class="sym">' + esc(h.sym) + "</b><span class=\"sn\">" + esc(h.name) + "</span></div>" +
+        '<label class="pamt"><span>$</span><input id="pamt-' + i + '" data-pamt="' + i + '" type="number" inputmode="decimal" min="0" step="100" value="' + (h.amt || "") +
+        '" aria-label="Dollars in ' + esc(h.sym) + '"></label><button type="button" class="pdel" data-pdel="' + i + '" aria-label="Remove ' + esc(h.sym) + '">✕</button></li>';
+    }).join("") + "</ol>" : "";
+    return '<div><h2 class="v">Portfolio</h2><p class="lede">Build a practice portfolio and see an estimated yearly gain and where it could be in 1 to 10 years, ' +
+      "from analyst targets, growth estimates and Market Pulse's news signals. Nothing is bought; it's saved on this device.</p></div>" +
+      '<section class="pbuild"><div class="search"><label class="sbox">' + ICONS.search +
+      '<input id="pfind" type="search" autocomplete="off" spellcheck="false" placeholder="Add a stock, ETF or coin: VOO, NVDA, Bitcoin…" value="' + esc(q) + '" aria-label="Add a holding"></label>' +
+      '<div id="pfres">' + portfolioMatchesHtml() + "</div></div>" + holdings +
+      '<div class="psettings"><label class="pamt wide"><span>Add each month $</span><input id="pmonthly" type="number" inputmode="decimal" min="0" step="50" value="' + (P.monthly || "") + '" placeholder="0"></label>' +
+      '<div class="seg" role="group" aria-label="Years">' + [1, 3, 4, 5, 10].map(function (y) {
+        return '<button type="button" data-pyears="' + y + '" aria-pressed="' + (P.years === y) + '">' + y + (y === 1 ? " yr" : " yrs") + "</button>"; }).join("") + "</div>" +
+      (P.holdings.length ? '<button type="button" class="back" data-pclear="1">Clear all</button>' : "") + "</div></section>" +
+      '<section class="presults" id="presults">' + portfolioResultsHtml() + "</section>";
+  }
+  function portfolioMatchesHtml() {
+    var q = (S.pq || "").trim();
+    if (!q) return "";
+    if (!SX.idx) return '<p class="note">Loading the search list…</p>';
+    var m = searchMatches(q).slice(0, 8);
+    if (!m.length) return '<p class="empty">No match for "' + esc(q) + '".</p>';
+    return '<ol class="sres">' + m.map(function (x) {
+      var key = (x.kind === "coin" ? "c:" : "s:") + x.id;
+      return '<li><button type="button" data-padd="' + esc(key) + '" data-psym="' + esc(x.sym) + '" data-pname="' + esc(x.name) + '"><b class="sym">' + esc(x.sym) +
+        '</b><span class="sn">' + esc(x.name) + '</span><span class="sk">' + esc(x.tag) + "</span><span class=\"padd\">+ Add</span></button></li>";
+    }).join("") + "</ol>";
+  }
+  function updatePortfolio(all) {                      // redraw only the results (keeps the keyboard up while typing)
+    if (all) needShards();
+    var el = document.getElementById("presults"); if (el) el.innerHTML = portfolioResultsHtml();
+    var fr = document.getElementById("pfres"); if (fr) fr.innerHTML = portfolioMatchesHtml();
+  }
+  app.addEventListener("input", function (e) {
+    var t = e.target;
+    if (t.id === "pfind") { S.pq = t.value; loadSearch(); var fr = document.getElementById("pfres"); if (fr) fr.innerHTML = portfolioMatchesHtml(); return; }
+    if (t.dataset.pamt != null) { var h = P.holdings[+t.dataset.pamt]; if (h) { h.amt = Math.max(0, +t.value || 0); savePortfolio(); updatePortfolio(); } return; }
+    if (t.id === "pmonthly") { P.monthly = Math.max(0, +t.value || 0); savePortfolio(); updatePortfolio(); }
+  });
+  app.addEventListener("pointermove", function (e) {   // chart hover: crosshair + values for the nearest year
+    var c = e.target.closest && e.target.closest(".pchart");
+    if (!c || !S.pchart) {                             // pointer left the chart: hide the crosshair
+      var oc = app.querySelector(".pchart"); if (!oc) return;
+      var ocr = oc.querySelector(".pc-cross"), otip = oc.querySelector(".pc-tip"); if (ocr) ocr.style.display = "none"; if (otip) otip.hidden = true;
+      return;
+    }
+    var svg = c.querySelector("svg"), b = svg.getBoundingClientRect(), n = S.pchart.length - 1;
+    var G = S.pgeo, span = G.W - G.L - G.R;
+    var fx = (e.clientX - b.left) / b.width * G.W, i = Math.round(clamp((fx - G.L) / span * n, 0, n)), p = S.pchart[i];
+    var cx = G.L + span * i / n, cr = svg.querySelector(".pc-cross"), tip = c.querySelector(".pc-tip");
+    cr.setAttribute("x1", cx); cr.setAttribute("x2", cx); cr.style.display = "";
+    tip.hidden = false;
+    tip.innerHTML = "<b>" + (i === 0 ? "Now" : "In " + i + " year" + (i > 1 ? "s" : "")) + "</b><span>Good case " + usd(p.hi) + "</span><span>Typical <b>" + usd(p.mid) +
+      "</b></span><span>Bad case " + usd(p.lo) + "</span><span>Put in " + usd(p.put) + "</span>";
+    var left = cx / G.W * b.width;
+    tip.style.left = Math.min(Math.max(left - 80, 0), b.width - 170) + "px";
+  });
+
   // ---------- Practice: Setup Rush, a candlestick game on real market data. The site refuses to load inside other
   // pages (X-Frame-Options: SAMEORIGIN), so this tab launches it in its own tab instead of framing it.
   var PRACTICE_URL = "https://setuprush.com/";
@@ -875,6 +1209,8 @@
     invest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2s1.2 1.7 2.8 2 2.8.8 2.8 2.1-1.2 2.1-2.8 2.1c-1.3 0-2.4-.6-2.9-1.5M12 6.3v1.5M12 16v1.6"/></svg>',
     markets: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>',
     practice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r=".6" fill="currentColor"/><circle cx="17.5" cy="13.8" r=".6" fill="currentColor"/></svg>',
+    taxes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8.5 7h7M8.5 11h1M12 11h1M15.5 11h0M8.5 14.5h1M12 14.5h1M8.5 18h1M12 18h1M15.5 14.5v3.5"/></svg>',
+    portfolio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 2.6A9 9 0 0 1 21.4 9H15z"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>'
   };
@@ -945,6 +1281,14 @@
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 700);
     }, wait);
   }
+  function headerHtml(t) {                           // the top bar: brand, update time, refresh, heartbeat strip, quotes
+    return '<header class="top"><div class="gutter"><div class="top-row">' +
+      '<h1 class="brand"><button type="button" class="pulse-mark" data-go="#live" aria-label="Back to Live" title="Back to Live" style="animation-delay:-' + (t % 1.6).toFixed(2) + 's"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l2.5-7 5 14 2.5-7H22"/></svg></button>Market <span class="word2">Pulse</span></h1>' +
+      '<div class="stamp" id="stamp">' + stampHtml() + "</div>" +
+      '<button type="button" class="icon-btn' + (S.loading ? " spin" : "") + '" data-refresh="1" aria-label="Refresh now">' + ICONS.refresh + "</button></div>" +
+      pulseStrip((t % 3.2).toFixed(2)) +
+      '<div class="tape" aria-label="Quotes">' + tapeFor() + "</div>" + tapeNewsHtml() + "</div></header>";
+  }
   function render() {
     if (S.feed || S.error) hideSplash();
     if (W.spinning || W.drag) return;              // never redraw under a spinning wheel
@@ -953,7 +1297,7 @@
       body = S.error ? '<p class="banner">Couldn\'t load the news: ' + esc(S.error) + ". Check your connection and tap refresh.</p>" : '<p class="empty">Loading the latest news…</p>';
     } else {
       body = (S.error ? '<p class="banner">Showing the last copy; the newest update couldn\'t load (' + esc(S.error) + ").</p>" : "") +
-        ({ live: viewLive, sections: viewSections, section: viewSection, deals: viewDeals, invest: viewInvest, practice: viewPractice, markets: viewMarkets }[S.view] || viewLive)();
+        ({ live: viewLive, sections: viewSections, section: viewSection, deals: viewDeals, invest: viewInvest, practice: viewPractice, taxes: viewTaxes, portfolio: viewPortfolio, markets: viewMarkets }[S.view] || viewLive)();
     }
     var tab = S.view === "section" ? "sections" : S.view;
     var viewKey = S.view + "|" + (S.sec || "") + "|" + (S.investList || "") + "|" + (S.investSec || "") + "|" + (S.cryptoList || "") + "|" + (f ? 1 : 0);
@@ -962,20 +1306,35 @@
     // keep the looping animations continuous across redraws: start each one where the clock says it should be
     var t = Date.now() / 1000;
     var ob = app.querySelector(".fpop-body"), popScroll = ob ? ob.scrollTop : 0, popFocus = document.activeElement && document.activeElement.id === "fsearch";
+    var ae = document.activeElement, focusId = ae && ae.id && app.contains(ae) ? ae.id : null;
+    var ot = app.querySelector(".tabs-in"), tabScroll = ot ? ot.scrollLeft : 0;
+    if (S.view === "taxes" && !enter && document.getElementById("taxframe")) {   // a refresh: update the header only, never reload the calculator
+      var tmp = document.createElement("div");
+      tmp.innerHTML = headerHtml(t);
+      var oh = app.querySelector("header.top"); if (oh) oh.parentNode.replaceChild(tmp.firstChild, oh);
+      return;
+    }
     app.innerHTML =
-      '<div class="shell"><header class="top"><div class="gutter"><div class="top-row">' +
-      '<h1 class="brand"><button type="button" class="pulse-mark" data-go="#live" aria-label="Back to Live" title="Back to Live" style="animation-delay:-' + (t % 1.6).toFixed(2) + 's"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l2.5-7 5 14 2.5-7H22"/></svg></button>Market <span class="word2">Pulse</span></h1>' +
-      '<div class="stamp" id="stamp">' + stampHtml() + "</div>" +
-      '<button type="button" class="icon-btn' + (S.loading ? " spin" : "") + '" data-refresh="1" aria-label="Refresh now">' + ICONS.refresh + "</button></div>" +
-      pulseStrip((t % 3.2).toFixed(2)) +
-      '<div class="tape" aria-label="Quotes">' + tapeFor() + "</div>" + tapeNewsHtml() + "</div></header>" +
+      '<div class="shell">' + headerHtml(t) +
       '<main class="gutter' + (enter ? " enter" : "") + '">' + body + "</main>" +
       '<footer class="foot">© ' + new Date().getFullYear() + " Bag Benders™. All rights reserved.</footer></div>" +
-      '<nav class="tabs" aria-label="Views"><div class="tabs-in">' + ["live", "sections", "deals", "invest", "markets", "practice"].map(function (t) {
+      '<nav class="tabs" aria-label="Views"><div class="tabs-in">' + ["live", "sections", "deals", "invest", "markets", "practice", "taxes", "portfolio"].map(function (t) {
         return '<button type="button" class="tab" data-go="#' + t + '"' + (tab === t ? ' aria-current="page"' : "") + ">" + ICONS[t] + t.charAt(0).toUpperCase() + t.slice(1) + "</button>";
       }).join("") + "</div></nav>" +
       (S.view === "invest" && f ? (S.fpop ? fpopHtml() : "") + '<button type="button" class="fab' + (S.fpop ? " open" : window.scrollY < 160 ? " away" : "") +
         '" data-fab="1" aria-label="' + (S.fpop ? "Close quick search" : "Quick search a stock or coin") + '">' + (S.fpop ? '<span class="fab-x">✕</span>' : ICONS.search) + "</button>" : "");
+    fitTaxFrame();
+    var nt = app.querySelector(".tabs-in");
+    if (nt) {                                          // keep the tab bar where it was, and the current tab in view
+      nt.scrollLeft = tabScroll;
+      var cur = nt.querySelector('[aria-current="page"]');
+      if (cur && (cur.offsetLeft < nt.scrollLeft || cur.offsetLeft + cur.offsetWidth > nt.scrollLeft + nt.clientWidth))
+        nt.scrollLeft = cur.offsetLeft - (nt.clientWidth - cur.offsetWidth) / 2;
+    }
+    if (focusId && focusId !== "fsearch") {           // a redraw while typing keeps the keyboard and cursor
+      var fe = document.getElementById(focusId);
+      if (fe) { fe.focus({ preventScroll: true }); try { fe.setSelectionRange(fe.value.length, fe.value.length); } catch (err) { } }
+    }
     if (S.fpop) {
       var fb = app.querySelector(".fpop-body"); if (fb) fb.scrollTop = popScroll;
       if (popFocus) { var fi = document.getElementById("fsearch"); if (fi) { fi.focus({ preventScroll: true }); fi.setSelectionRange(fi.value.length, fi.value.length); } }
@@ -992,7 +1351,7 @@
       if (S.sec !== parts[0]) { S.sec = parts[0]; S.period = null; }
       S.subTab[S.sec] = parts[1] === "money" ? "money" : "news";
     }
-    else S.view = ["live", "sections", "deals", "invest", "markets", "practice"].indexOf(h) >= 0 ? h : "live";
+    else S.view = ["live", "sections", "deals", "invest", "markets", "practice", "taxes", "portfolio"].indexOf(h) >= 0 ? h : "live";
     S.fpop = false;                                    // the quick-search bubble closes when you change screens
     if (S.pickIn === "pop") S.pick = null;
     render();
@@ -1054,6 +1413,13 @@
     if (d.isec) { S.investSec = d.isec; S.investShown = 15; render(); return; }
     if (d.imore) { S.investShown = (S.investShown || 15) + 15; render(); return; }
     if (d.clist) { S.cryptoList = d.clist; S.investShown = 15; render(); return; }
+    if (d.padd) {                                      // portfolio: add a holding ($1,000 to start), clear the search
+      if (!P.holdings.some(function (h) { return h.key === d.padd; })) P.holdings.push({ key: d.padd, sym: d.psym, name: d.pname, amt: 1000 });
+      S.pq = ""; savePortfolio(); render(); return;
+    }
+    if (d.pdel) { P.holdings.splice(+d.pdel, 1); savePortfolio(); render(); return; }
+    if (d.pyears) { P.years = +d.pyears; savePortfolio(); render(); return; }
+    if (d.pclear) { if (confirm("Remove every holding from the practice portfolio?")) { P.holdings = []; savePortfolio(); render(); } return; }
     if (d.pick) { S.pickIn = el.closest(".fpop") ? "pop" : "main"; openPick(d.pick); return; }
     if (d.unpick) { S.pick = null; render(); }
   });

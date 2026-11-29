@@ -89,6 +89,12 @@ def build_app_feed(cfg: dict, con) -> None:
     except Exception as e:  # noqa: BLE001
         log(f"app feed failed: {e}")
         return
+    try:                                     # keep the 5-year price history fresh: the 30 stalest assets per run
+        from pulse import history
+        if history.run(limit=30):
+            history.export()
+    except Exception as e:  # noqa: BLE001
+        log(f"price history failed: {e}")
     from pulse import publish_app
     if publish_app.publish(cfg, con):        # push the app + fresh data to GitHub Pages (throttled; never raises)
         from pulse import cloud              # then keep the cloud engine on the same code
@@ -521,6 +527,9 @@ def main(argv: list[str]) -> int:
             con = db.connect()
             build_app_feed(cfg, con)
             return 0 if publish_app.publish(cfg, con, force=True) else 1
+        if mode == "history":                    # 5-year price history: backfill | refresh N | export (pulse/history.py)
+            from pulse import history
+            return history.main(args[1:])
         if mode == "banktiers":
             run_bank_tiers(load_cfg())
             return 0
