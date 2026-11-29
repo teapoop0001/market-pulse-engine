@@ -17,20 +17,24 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&family=Sora:wght@600;700&display=swap">
 <link rel="stylesheet" href="app.css">
 <style>
-/* opening screen: the heartbeat line draws itself, then "Market Pulse" fades in; it dissolves once the news is ready */
+/* opening screen: the heartbeat line draws itself, then "Market Pulse" spells out letter by letter in a wave; it dissolves once the news is ready */
 #splash { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: 18px; transition: opacity .55s ease, visibility .55s; }
 #splash.done { opacity: 0; visibility: hidden; }
 #splash svg { width: min(86vw, 520px); height: auto; overflow: visible; }
 #splash .sp-trace { fill: none; stroke: #1e232a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#splash .sp-draw { fill: none; stroke: url(#spg); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
-  stroke-dasharray: 1000; stroke-dashoffset: 1000; filter: drop-shadow(0 0 6px rgba(62, 214, 242, .85));
-  animation: sp-draw 1.3s cubic-bezier(.45, .05, .25, 1) .15s forwards; }
+#splash .sp-draw { fill: none; stroke: url(#spg); stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1000; stroke-dashoffset: 1000; filter: drop-shadow(0 0 9px rgba(62, 214, 242, .95));
+  animation: sp-draw 1.5s cubic-bezier(.45, .05, .25, 1) .15s forwards; }
 #splash .sp-blip { fill: none; stroke: #fff; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0;
-  stroke-dasharray: 60 940; filter: drop-shadow(0 0 8px rgba(62, 214, 242, 1)); animation: sp-blip 1.9s linear 1.45s infinite; }
+  stroke-dasharray: 60 940; filter: drop-shadow(0 0 8px rgba(62, 214, 242, 1)); animation: sp-blip 1.9s linear 1.65s infinite; }
 #splash .sp-word { font: 700 30px/1 "Sora", "Segoe UI", system-ui, sans-serif; letter-spacing: .06em; color: #eef2f5;
-  opacity: 0; transform: translateY(8px); animation: sp-word .9s ease-out 1s forwards; }
-#splash .sp-word span { background: linear-gradient(90deg, #3ed6f2, #8f7bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  animation: sp-ls 1.6s ease-out 1s forwards; white-space: nowrap; }
+#splash .sp-word i { display: inline-block; font-style: normal; opacity: 0; transform: translateY(18px) scale(.9); filter: blur(5px);
+  animation: sp-letter .7s cubic-bezier(.2, .9, .3, 1.25) forwards; animation-delay: calc(1s + var(--i) * .09s); }
+#splash .sp-word i.sp { width: .32em; }
+#splash .sp-word i.g { color: var(--c); animation: sp-letter .7s cubic-bezier(.2, .9, .3, 1.25) forwards, sp-shine 2.6s ease-in-out infinite;
+  animation-delay: calc(1s + var(--i) * .09s), calc(2.3s + var(--i) * .1s); }
 /* extras: candles rising behind the line, a breathing glow, a shimmer on "Pulse", a tagline and a loading sweep */
 #splash .sp-candles { position: absolute; inset: auto 0 0; height: 62vh; width: 100%; opacity: .22; pointer-events: none;
   -webkit-mask-image: linear-gradient(0deg, transparent, #000 35%, #000 70%, transparent);
@@ -40,25 +44,25 @@
   background: radial-gradient(closest-side, rgba(62, 214, 242, .22), rgba(143, 123, 255, .10) 55%, transparent 75%);
   opacity: 0; animation: sp-glow-in .9s ease-out .9s forwards, sp-breathe 1.9s ease-in-out 1.8s infinite; pointer-events: none; }
 #splash svg, #splash .sp-word, #splash .sp-tag, #splash .sp-bar { position: relative; }
-#splash .sp-word span { background-size: 220% 100%; background-image: linear-gradient(90deg, #3ed6f2, #8f7bff 40%, #ffffff 50%, #8f7bff 60%, #3ed6f2);
-  animation: sp-shine 2.6s ease-in-out 1.6s infinite; }
 #splash .sp-tag { font: 600 11px/1 "IBM Plex Mono", ui-monospace, monospace; letter-spacing: .32em; text-transform: uppercase; color: #8b95a0;
-  opacity: 0; animation: sp-word .8s ease-out 1.45s forwards; margin-top: -6px; }
+  opacity: 0; animation: sp-word .8s ease-out 2.15s forwards; margin-top: -6px; }
 #splash .sp-tag b { color: #3ed6f2; font-weight: 600; }
-#splash .sp-bar { width: 132px; height: 2px; border-radius: 2px; background: #14171c; overflow: hidden; opacity: 0; animation: sp-word .6s ease-out 1.6s forwards; }
+#splash .sp-bar { width: 132px; height: 2px; border-radius: 2px; background: #14171c; overflow: hidden; opacity: 0; animation: sp-word .6s ease-out 2.3s forwards; }
 #splash .sp-bar i { display: block; width: 40%; height: 100%; border-radius: 2px; background: linear-gradient(90deg, transparent, #3ed6f2, #8f7bff, transparent);
   animation: sp-sweep 1.15s ease-in-out infinite; }
 @keyframes sp-grow { to { transform: scaleY(1); } }
 @keyframes sp-glow-in { to { opacity: 1; } }
 @keyframes sp-breathe { 0%, 100% { opacity: .75; } 45% { opacity: 1; } }
-@keyframes sp-shine { 0% { background-position: 100% 0; } 60%, 100% { background-position: -20% 0; } }
+@keyframes sp-shine { 0%, 70%, 100% { text-shadow: none; } 35% { color: #fff; text-shadow: 0 0 14px rgba(62, 214, 242, .95), 0 0 2px #fff; } }
+@keyframes sp-letter { 60% { opacity: 1; filter: blur(0); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes sp-ls { to { letter-spacing: -.01em; } }
 @keyframes sp-sweep { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
 @keyframes sp-draw { to { stroke-dashoffset: 0; } }
 @keyframes sp-blip { 0% { stroke-dashoffset: 1000; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
 @keyframes sp-word { to { opacity: 1; transform: none; letter-spacing: -.01em; } }
 @media (prefers-reduced-motion: reduce) { #splash .sp-draw { animation-duration: .01s; } #splash .sp-blip { display: none; }
-  #splash .sp-word, #splash .sp-tag, #splash .sp-bar { animation-delay: 0s; } #splash .sp-candles g { animation: none; transform: none; }
-  #splash .sp-glow, #splash .sp-word span, #splash .sp-bar i { animation: none; opacity: 1; } }
+  #splash .sp-word, #splash .sp-tag, #splash .sp-bar { animation-delay: 0s; } #splash .sp-word i { animation: none; opacity: 1; transform: none; filter: none; } #splash .sp-candles g { animation: none; transform: none; }
+  #splash .sp-glow, #splash .sp-bar i { animation: none; opacity: 1; } }
 </style>
 </head>
 <body>
@@ -66,11 +70,11 @@
   <svg class="sp-candles" id="spc" viewBox="0 0 600 300" preserveAspectRatio="xMidYMax slice"></svg>
   <div class="sp-glow"></div>
   <svg viewBox="0 0 600 120"><defs><linearGradient id="spg" x1="0" x2="1"><stop offset="0" stop-color="#3ed6f2"/><stop offset="1" stop-color="#8f7bff"/></linearGradient></defs>
-    <path class="sp-trace" d="M0 60 H190 l12 -8 l12 8 h14 l8 14 l16 -54 l16 46 l8 -8 h18 l14 -10 l14 10 H600"/>
-    <path class="sp-draw" d="M0 60 H190 l12 -8 l12 8 h14 l8 14 l16 -54 l16 46 l8 -8 h18 l14 -10 l14 10 H600" pathLength="1000"/>
-    <path class="sp-blip" d="M0 60 H190 l12 -8 l12 8 h14 l8 14 l16 -54 l16 46 l8 -8 h18 l14 -10 l14 10 H600" pathLength="1000"/>
+    <path class="sp-trace" d="M0 60 H122 l14 -10 l14 10 h11 l8 12 l17 -50 l17 62 l11 -24 h14 l17 -14 l17 14 h14 l8 10 l20 -58 l20 70 l11 -22 h14 l14 -12 l14 12 h11 l8 8 l14 -36 l14 44 l8 -16 h17 l14 -8 l14 8 H600"/>
+    <path class="sp-draw" d="M0 60 H122 l14 -10 l14 10 h11 l8 12 l17 -50 l17 62 l11 -24 h14 l17 -14 l17 14 h14 l8 10 l20 -58 l20 70 l11 -22 h14 l14 -12 l14 12 h11 l8 8 l14 -36 l14 44 l8 -16 h17 l14 -8 l14 8 H600" pathLength="1000"/>
+    <path class="sp-blip" d="M0 60 H122 l14 -10 l14 10 h11 l8 12 l17 -50 l17 62 l11 -24 h14 l17 -14 l17 14 h14 l8 10 l20 -58 l20 70 l11 -22 h14 l14 -12 l14 12 h11 l8 8 l14 -36 l14 44 l8 -16 h17 l14 -8 l14 8 H600" pathLength="1000"/>
   </svg>
-  <div class="sp-word">Market <span>Pulse</span></div>
+  <div class="sp-word" id="spw" aria-label="Market Pulse">Market <span>Pulse</span></div>
   <div class="sp-tag">Markets <b>·</b> News <b>·</b> Deals</div>
   <div class="sp-bar"><i></i></div>
 </div>
@@ -88,6 +92,18 @@
     p = c;
   }
   s.innerHTML = html;
+  // "Market Pulse" letter by letter: each letter gets its place in the wave; "Pulse" shades from cyan to violet
+  var w = document.getElementById("spw"); if (!w) return;
+  var word = "Market Pulse", a = [62, 214, 242], b = [143, 123, 255], out = "", k = word.indexOf("P");
+  for (var j = 0; j < word.length; j++) {
+    var ch = word[j];
+    if (ch === " ") { out += '<i class="sp" style="--i:' + j + '"></i>'; continue; }
+    if (j >= k) {
+      var f = (j - k) / (word.length - 1 - k), c = a.map(function (v, m) { return Math.round(v + (b[m] - v) * f); });
+      out += '<i class="g" style="--i:' + j + ";--c:rgb(" + c.join(",") + ')">' + ch + "</i>";
+    } else out += '<i style="--i:' + j + '">' + ch + "</i>";
+  }
+  w.innerHTML = out;
 })();
 </script>
 <script>setTimeout(function () { var s = document.getElementById("splash"); if (s) s.className = "done"; }, 9000);</script>

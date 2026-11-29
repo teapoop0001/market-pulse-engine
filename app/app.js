@@ -808,6 +808,22 @@
   });
   app.addEventListener("focusin", function (e) { if (e.target.id === "psearch") loadPrices(); });
 
+  // ---------- Practice: Setup Rush, a candlestick game on real market data. The site refuses to load inside other
+  // pages (X-Frame-Options: SAMEORIGIN), so this tab launches it in its own tab instead of framing it.
+  var PRACTICE_URL = "https://setuprush.com/";
+  function viewPractice() {
+    var steps = [["Spot it", "Watch for a candlestick setup as each candle closes."],
+                 ["Hold to go long", "Press and hold when you think price is heading up."],
+                 ["Slide down to go short", "Drag down when you think it's about to drop."],
+                 ["Let go to cash out", "Release to close the trade and bank the result."]];
+    return '<div><h2 class="v">Practice</h2></div>' +
+      '<section class="practice"><div class="pr-hero"><div class="pr-badge">' + ICONS.practice + "</div>" +
+      '<div><h3>Setup Rush</h3><p class="note">Gamified trading on real market data. Practice reading candlesticks with no money at risk.</p></div></div>' +
+      '<a class="pr-play" href="' + PRACTICE_URL + '" target="_blank" rel="noopener">Play Setup Rush<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg></a>' +
+      '<ol class="pr-steps">' + steps.map(function (x, i) {
+        return '<li><span class="n">' + (i + 1) + "</span><div><b>" + x[0] + "</b><p>" + x[1] + "</p></div></li>"; }).join("") + "</ol>" +
+      '<p class="note">Opens setuprush.com in a new tab. Setup Rush is a separate site, not part of Market Pulse.</p></section>';
+  }
   function viewMarkets() {
     return '<div><h2 class="v">Markets</h2><p class="lede">Last price and change on the day for each section\'s key names, refreshed with every update.</p></div>' +
       '<div class="search"><label class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
@@ -837,6 +853,8 @@
     deals: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h11l-3-3M16 17H5l3 3"/></svg>',
     invest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2s1.2 1.7 2.8 2 2.8.8 2.8 2.1-1.2 2.1-2.8 2.1c-1.3 0-2.4-.6-2.9-1.5M12 6.3v1.5M12 16v1.6"/></svg>',
     markets: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>',
+    practice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r=".6" fill="currentColor"/><circle cx="17.5" cy="13.8" r=".6" fill="currentColor"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>'
   };
   function tapeFor() {
@@ -894,7 +912,7 @@
     return '<span class="live-dot"' + (stale ? ' style="background:var(--warn);animation:none"' : "") + "></span><b>Updated " + clock(f.generated) + "</b><br>" + ago(f.generated);
   }
   // opening screen: keep it up long enough for the line to draw and "Pulse" to appear, then dissolve it
-  var SPLASH_MIN = 2300, splashGone = false;
+  var SPLASH_MIN = 3100, splashGone = false;
   function hideSplash() {
     if (splashGone) return;
     splashGone = true;
@@ -914,7 +932,7 @@
       body = S.error ? '<p class="banner">Couldn\'t load the news: ' + esc(S.error) + ". Check your connection and tap refresh.</p>" : '<p class="empty">Loading the latest news…</p>';
     } else {
       body = (S.error ? '<p class="banner">Showing the last copy; the newest update couldn\'t load (' + esc(S.error) + ").</p>" : "") +
-        ({ live: viewLive, sections: viewSections, section: viewSection, deals: viewDeals, invest: viewInvest, markets: viewMarkets }[S.view] || viewLive)();
+        ({ live: viewLive, sections: viewSections, section: viewSection, deals: viewDeals, invest: viewInvest, practice: viewPractice, markets: viewMarkets }[S.view] || viewLive)();
     }
     var tab = S.view === "section" ? "sections" : S.view;
     var viewKey = S.view + "|" + (S.sec || "") + "|" + (S.investList || "") + "|" + (S.investSec || "") + "|" + (S.cryptoList || "") + "|" + (f ? 1 : 0);
@@ -930,9 +948,10 @@
       pulseStrip((t % 3.2).toFixed(2)) +
       '<div class="tape" aria-label="Quotes">' + tapeFor() + "</div>" + tapeNewsHtml() + "</div></header>" +
       '<main class="gutter' + (enter ? " enter" : "") + '">' + body + "</main></div>" +
-      '<nav class="tabs" aria-label="Views"><div class="tabs-in">' + ["live", "sections", "deals", "invest", "markets"].map(function (t) {
+      '<nav class="tabs" aria-label="Views"><div class="tabs-in">' + ["live", "sections", "deals", "invest", "markets", "practice"].map(function (t) {
         return '<button type="button" class="tab" data-go="#' + t + '"' + (tab === t ? ' aria-current="page"' : "") + ">" + ICONS[t] + t.charAt(0).toUpperCase() + t.slice(1) + "</button>";
-      }).join("") + "</div></nav>";
+      }).join("") + "</div></nav>" +
+      (S.view === "invest" && f ? '<button type="button" class="fab' + (window.scrollY < 160 ? " away" : "") + '" data-fab="1" aria-label="Search a stock or coin">' + ICONS.search + "</button>" : "");
     W.angle = ringAngleForSelection();
     wheelSet(W.angle);
   }
@@ -945,7 +964,7 @@
       if (S.sec !== parts[0]) { S.sec = parts[0]; S.period = null; }
       S.subTab[S.sec] = parts[1] === "money" ? "money" : "news";
     }
-    else S.view = ["live", "sections", "deals", "invest", "markets"].indexOf(h) >= 0 ? h : "live";
+    else S.view = ["live", "sections", "deals", "invest", "markets", "practice"].indexOf(h) >= 0 ? h : "live";
     render();
     window.scrollTo(0, 0);
   }
@@ -979,6 +998,11 @@
     if (d.tqclose) { S.tq = null; render(); return; }
     if (d.step) { if (!W.spinning) wheelGoTo(wheelIndex() + Number(d.step)); return; }
     if (d.go) { location.hash = d.go; return; }
+    if (d.fab) {                                       // jump back up to the Invest search box and open the keyboard
+      var box = document.getElementById("isearch");
+      if (box) { box.focus({ preventScroll: true }); box.scrollIntoView({ behavior: "smooth", block: "center" }); loadSearch(); }
+      return;
+    }
     if (d.refresh) { load(); return; }
     if (d.live) {
       var i = wheelItems().map(function (x) { return x.id; }).indexOf(d.live);
@@ -1000,6 +1024,10 @@
   });
   try { S.msort = JSON.parse(localStorage.getItem("mp-msort") || "{}"); } catch (err) { S.msort = {}; }
   window.addEventListener("hashchange", route);
+  window.addEventListener("scroll", function () {      // the floating search shows once the search box has scrolled away
+    var b = app.querySelector(".fab");
+    if (b) b.classList.toggle("away", window.scrollY < 160);
+  }, { passive: true });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && S.tq) { S.tq = null; render(); } });
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden && S.feed && Date.now() - new Date(S.feed.generated).getTime() > REFRESH_MS) load();

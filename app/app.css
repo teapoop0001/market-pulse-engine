@@ -184,9 +184,9 @@ h3.k { font: 700 11.5px/1.2 var(--body); text-transform: uppercase; letter-spaci
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--glass); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
   border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
-.tabs-in { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); height: var(--nav-h); align-items: center; }
+.tabs-in { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(6, 1fr); height: var(--nav-h); align-items: center; }
 .tab { border: 0; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  font-size: 11px; font-weight: 600; color: var(--muted); height: 52px; margin: 0 3px; border-radius: 18px; transition: color .2s, background .25s; }
+  font-size: 10.5px; font-weight: 600; color: var(--muted); height: 52px; margin: 0 1px; min-width: 0; white-space: nowrap; border-radius: 18px; transition: color .2s, background .25s; }
 .tab svg { width: 22px; height: 22px; transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
 .tab:hover { color: var(--ink); }
 .tab[aria-current="page"] { color: var(--accent); background: radial-gradient(circle at 50% 30%, rgba(62, 214, 242, .18), rgba(143, 123, 255, .08) 70%, transparent);
@@ -367,3 +367,32 @@ h3.k { font: 700 11.5px/1.2 var(--body); text-transform: uppercase; letter-spaci
 .itab { width: 100%; border-collapse: collapse; font-size: 12px; }
 .itab th, .itab td { text-align: left; padding: 5px 6px; border-top: 1px solid var(--line); white-space: nowrap; }
 .itab td small { display: block; color: var(--muted); }
+
+/* floating search on Invest: bottom right, above the tab bar; hidden while the real search box is on screen */
+.fab { position: fixed; z-index: 7; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 16px);
+  width: 54px; height: 54px; border-radius: 50%; border: 1px solid rgba(62, 214, 242, .45); cursor: pointer; display: grid; place-items: center;
+  color: #001014; background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 8px 24px var(--shadow), 0 0 22px var(--glow);
+  transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; }
+.fab svg { width: 24px; height: 24px; }
+.fab:active { transform: scale(.92); }
+.fab.away { opacity: 0; transform: scale(.6) translateY(10px); pointer-events: none; }
+
+/* Practice tab */
+.practice { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; display: flex; flex-direction: column; gap: 16px;
+  box-shadow: inset 0 1px 0 var(--hl); }
+.pr-hero { display: flex; gap: 14px; align-items: center; }
+.pr-hero h3 { font: 700 20px/1.2 var(--display); margin: 0 0 4px; }
+.pr-hero .note { margin: 0; }
+.pr-badge { width: 52px; height: 52px; flex: none; border-radius: 16px; display: grid; place-items: center; color: var(--accent);
+  background: radial-gradient(circle at 50% 30%, rgba(62, 214, 242, .22), rgba(143, 123, 255, .12) 70%); box-shadow: 0 0 18px var(--glow); }
+.pr-badge svg { width: 30px; height: 30px; }
+.pr-play { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; font: 700 16px var(--display); color: #001014;
+  padding: 14px 18px; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); box-shadow: 0 0 22px var(--glow); }
+.pr-play svg { width: 18px; height: 18px; }
+.pr-play:active { transform: scale(.98); }
+.pr-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pr-steps li { display: flex; gap: 12px; align-items: flex-start; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.pr-steps .n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 600 13px var(--mono); color: var(--accent); background: var(--accent-soft); }
+.pr-steps b { display: block; }
+.pr-steps p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+.practice > .note { margin: 0; font-size: 12.5px; }
