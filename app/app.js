@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-47";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-48";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -2180,8 +2180,11 @@
       setTimeout(function () { location.reload(); }, 400);
     });
   }
+  var lastCheck = 0;
   function checkVersion(resumed) {
-    if (!/^https?:$/.test(location.protocol) || window.MP_PREVIEW) return;
+    if (!/^https?:$/.test(location.protocol) || window.MP_PREVIEW || navigator.onLine === false) return;
+    if (Date.now() - lastCheck < 15000) return;      // coming back fires several events at once (visibility, focus, pageshow)
+    lastCheck = Date.now();
     fetch("sw.js?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
       var m = /VERSION\s*=\s*"([^"]+)"/.exec(t || "");
       if (!m || m[1] === APP_VERSION) return;
@@ -2194,6 +2197,8 @@
   });
   setInterval(function () { if (NEWER && Date.now() - lastTouch > 60000) reloadForUpdate(); else if (!document.hidden) checkVersion(false); }, REFRESH_MS);
   window.addEventListener("focus", function () { checkVersion(true); });
+  // iPhone home-screen app / Safari: coming back can restore the page from memory without a visibility event
+  window.addEventListener("pageshow", function (e) { if (e.persisted) { lastCheck = 0; checkVersion(true); } });
   checkVersion(true);
   route();
   load();
