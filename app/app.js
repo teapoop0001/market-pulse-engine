@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-59";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-61";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -122,7 +122,7 @@
   // tap a side card to bring it forward, tap the front card to open that section). Cards come from the feed's
   // sections, so a new Market Pulse section appears on the ring automatically.
   var WHEEL_SHORT = { main: "Markets", crypto_market: "Crypto", crypto_gaming: "Crypto Gaming", take_two: "Take-Two", frontier: "Frontier",
-                      magnets: "Magnets", cyber: "Cyber", quantum: "Quantum", banks: "Banks" };
+                      magnets: "Magnets", cyber: "Cyber", quantum: "Quantum", banks: "Banks", global: "Important" };
   var CARD_W = 118;
   var W = { angle: 0, vel: 0, raf: 0, spinning: false, drag: null };
   // the Invest screen's data (data/invest.json) loads the first time Invest is opened, and again when it changes

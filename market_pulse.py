@@ -75,6 +75,14 @@ def collect(cfg: dict, con, force_all: bool = False, refresh_docs: bool = True) 
     if force_all or not last_g or (now - dt.datetime.fromisoformat(last_g)).total_seconds() > 50 * 60:
         n_g = db.add_articles(con, fetch_gnews(cfg, matcher, "1d"))
         db.set_state(con, "last_gnews", now.isoformat())
+        db.set_state(con, "last_gnews_fast", now.isoformat())
+    else:                                    # Important news (US + global markets): its Google News searches every run (~15 min)
+        last_f = db.get_state(con, "last_gnews_fast")
+        if not last_f or (now - dt.datetime.fromisoformat(last_f)).total_seconds() > 13 * 60:
+            fast = [t["id"] for t in cfg["themes"] if t.get("fast_news")]
+            if fast:
+                n_g = db.add_articles(con, fetch_gnews(cfg, matcher, "1d", themes=fast))
+                db.set_state(con, "last_gnews_fast", now.isoformat())
     last_s = db.get_state(con, "last_sec")
     if force_all or not last_s or (now - dt.datetime.fromisoformat(last_s)).total_seconds() > 50 * 60:
         n_f = db.add_filings(con, fetch_filings(cfg))

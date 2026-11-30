@@ -18,6 +18,7 @@ from .util import iso, log, utcnow
 
 APP_DATA = ROOT / "app" / "data"
 SUBTITLES = {
+    "global": "The market-moving news across US and global markets: indices, central banks, inflation, jobs, trade, bonds, oil and big earnings",
     "main": "Commodities first, metals & mining, AI, self-driving and autonomy",
     "cyber": "Breaches and hacks, threat actors, zero-days, government security testing",
     "quantum": "Quantum computing advances, post-quantum security, quantum & energy",
@@ -293,7 +294,9 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
             break
 
     sections = []
-    for sec, meta in docs.SECTIONS.items():
+    # app-only sections (no PDF reports): Important news across US + global markets (theme "global")
+    app_only = {"global": {"label": "Important news", "periods": (), "snapshot_key": "global_snapshot"}}
+    for sec, meta in list(app_only.items()) + list(docs.SECTIONS.items()):
         scfg = docs.section_cfg(cfg, sec)
         if not scfg["themes"]:
             continue
@@ -311,14 +314,14 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
         try:
             quotes = [{"symbol": q["symbol"], "name": q["name"], "last": q["last"],
                        "chg": None if q["chg_day"] is None else round(q["chg_day"] * 100, 2)}
-                      for q in docs.snapshot_quotes(cfg, sec)]
+                      for q in (fetch_live_quotes(cfg.get(meta["snapshot_key"]) or {}) if sec in app_only else docs.snapshot_quotes(cfg, sec))]
         except Exception as e:  # noqa: BLE001
             log(f"app feed: quotes failed for {sec}: {e}")
             quotes = []
         p = prev.get(sec, {})
         if not any(q["last"] is not None for q in quotes) and p.get("quotes"):
             quotes = p["quotes"]
-        briefs = {**p.get("briefs", {}), **_latest_briefs(sec)}
+        briefs = {**p.get("briefs", {}), **(_latest_briefs(sec) if sec in docs.SECTIONS else {})}   # app-only sections have no reports
         entry = {"id": sec, "label": meta["label"] or "Markets", "subtitle": SUBTITLES.get(sec, ""),
                  "periods": list(meta["periods"]), "briefs": briefs, "quotes": quotes,
                  "stories": [_story(s, sec_of) for s in stories], "deals": deals_ctx}

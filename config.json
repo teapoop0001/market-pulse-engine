@@ -4120,7 +4120,9 @@
         "tariffs trade markets",
         "European stocks close FTSE DAX",
         "Asian markets Nikkei Hang Seng"
-      ]
+      ],
+      "fast_news": true,
+      "_fast_news_note": "Google News searches for this theme run every collect (~15 min); other themes every 50 min."
     }
   ],
   "source_tiers": {

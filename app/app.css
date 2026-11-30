@@ -6,7 +6,7 @@
   --accent: #3ed6f2; --accent-2: #8f7bff; --accent-soft: rgba(62, 214, 242, .12); --glow: rgba(62, 214, 242, .35);
   --up: #3ddc97; --down: #ff6b6b; --warn: #ffc266; --warn-soft: rgba(255, 194, 102, .12); --ok-soft: rgba(61, 220, 151, .12);
   --hl: rgba(255, 255, 255, .05); --shadow: rgba(0, 0, 0, .6); --shadow-strong: rgba(0, 0, 0, .85); --glass: rgba(8, 10, 13, .72);
-  --sec-main: #6ea8ff; --sec-cyber: #ff6b6b; --sec-quantum: #b59cff; --sec-magnets: #ffa45c; --sec-frontier: #3ee0c8;
+  --sec-global: #ffd166; --sec-main: #6ea8ff; --sec-cyber: #ff6b6b; --sec-quantum: #b59cff; --sec-magnets: #ffa45c; --sec-frontier: #3ee0c8;
   --sec-crypto_gaming: #ff7ac8; --sec-take_two: #a8b4c2; --sec-banks: #4fd69c; --sec-crypto: #f7b93e; --sec-crypto_market: #f7b93e; --sec-sp500: #c9d3dd; --sec-all: #eef2f5;
   --display: "Sora", "Segoe UI", system-ui, sans-serif;
   --body: "Manrope", "Segoe UI", Roboto, system-ui, sans-serif;
