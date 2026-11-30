@@ -125,7 +125,7 @@ def stock_source(t: str, op, crumb) -> dict | None:
     return None
 
 
-_PACE = {"cg": 6.5, "pap": 1.2, "cr": 13.0, "site": 0.0}      # seconds between calls per source (free-tier limits)
+_PACE = {"cg": 12.0, "pap": 1.2, "cr": 13.0, "site": 0.0}      # seconds between calls per source (free-tier limits)
 _LAST: dict = {}
 _OFF: dict = {}                                                # source -> time it may be used again after a 429 / 402 wave
 
