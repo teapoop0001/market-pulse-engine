@@ -640,14 +640,28 @@
     var cls = p === "D" ? "pd" : p === "R" ? "pr" : "pi";
     return '<span class="ptag ' + cls + '">' + esc((p || "?") + (st ? "-" + st : "")) + "</span>" + (ch ? '<span class="pch">' + (ch === "S" ? "Senate" : "House") + "</span>" : "");
   }
-  function polRow(x) {     // [txDate, filed, member, party, state, chamber, type, lo, hi, owner, url, shares, price, days to report, id]
-    var big = (x[7] || 0) > 100000, ty = x[6];
+  // what happened after a trade, late reports, committee overlap (pulse/congress_plus.py: row + [stock %, S&P %, overlap])
+  function pctS(v) { return v == null ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : 1) + "%"; }
+  function polExtra(ty, gap, ret, spy, over) {
+    var b = "", t = "";
+    if (gap != null && gap > 45) b += '<span class="lbadge bad">LATE · ' + gap + " days</span>";
+    if (over) { b += '<span class="lbadge warn">COMMITTEE OVERLAP</span>'; t += '<span class="pover">sits on ' + esc(over) + "</span>"; }
+    if (ret != null) {
+      var good = ty === "buy" ? ret - (spy || 0) >= 0 : ret - (spy || 0) <= 0;
+      t += '<span class="pperf">' + (ty === "buy" ? "since the buy: " : "since the sale: ") + '<b class="' + (ret >= 0 ? "up" : "down") + '">' + pctS(ret) + "</b> · S&amp;P 500 " + pctS(spy) +
+        ' <span class="lbadge ' + (good ? "good" : "bad") + '">' + (ty === "buy" ? (good ? "beat the market" : "trailed the market") : (good ? "good time to sell" : "kept rising")) + "</span></span>";
+    }
+    return { badges: b, text: t };
+  }
+  function memBtn(name, id) { return id ? '<button type="button" class="pmem" data-pmem="' + esc(id) + '">' + esc(name) + "</button>" : "<b>" + esc(name) + "</b>"; }
+  function polRow(x) {     // [txDate, filed, member, party, state, chamber, type, lo, hi, owner, url, shares, price, days to report, id, option, stock %, S&P %, overlap]
+    var big = (x[7] || 0) > 100000, ty = x[6], ex = polExtra(ty, x[13], x[16], x[17], x[18]);
     return '<li class="ptr' + (big ? " big" : "") + '"><div class="pt1"><span class="pty ' + (ty === "buy" ? "up" : ty === "sell" ? "down" : "flat") + '">' + esc(ty === "buy" ? "BUY" : ty === "sell" ? "SELL" : (ty || "").toUpperCase()) + "</span>" +
       (x[15] ? '<span class="lbadge found">' + esc(x[15]) + " OPTIONS</span>" : "") +
-      "<b>" + esc(x[2]) + "</b>" + partyTag(x[3], x[4], x[5]) + (big ? '<span class="lbadge bad pbig">BIG</span>' : "") + "</div>" +
+      memBtn(x[2], x[14]) + partyTag(x[3], x[4], x[5]) + (big ? '<span class="lbadge bad pbig">BIG</span>' : "") + ex.badges + "</div>" +
       '<div class="pt2"><span class="pamt">' + rangeTxt(x[7], x[8]) + "</span><span>traded " + esc(x[0] || "?") + "</span><span>reported " + esc(x[1] || "?") +
       (x[13] != null ? " (" + x[13] + " days later)" : "") + "</span>" + (x[9] && x[9] !== "self" && !/disclosed/.test(x[9]) ? "<span>owner: " + esc(x[9]) + "</span>" : "") +
-      (x[10] ? '<a href="' + esc(x[10]) + '" target="_blank" rel="noopener">filing ›</a>' : "") + "</div></li>";
+      (x[10] ? '<a href="' + esc(x[10]) + '" target="_blank" rel="noopener">filing ›</a>' : "") + "</div>" + (ex.text ? '<div class="pt2 pt4">' + ex.text + "</div>" : "") + "</li>";
   }
   function polHtml(r) {
     var t = r.t, open = S.pol === t;
@@ -1013,12 +1027,12 @@
     return key ? '<button type="button" class="ptk' + (ck ? " cr" : "") + '" data-polpick="' + esc(key) + '">' + esc(t) + "</button>" : '<span class="ptk cr">' + esc(t) + "</span>";
   }
   function trkRow(x) {   // [ticker, issuer, coin id, crypto kind] + [txDate, filed, member, party, state, chamber, type, lo, hi, owner, url, shares, price, days, id]
-    var y = x.slice(4), big = (y[7] || 0) > 100000, ty = y[6];
+    var y = x.slice(4), big = (y[7] || 0) > 100000, ty = y[6], ex = polExtra(ty, y[13], y[16], y[17], y[18]);
     return '<li class="ptr' + (big ? " big" : "") + '"><div class="pt1">' + tkBtn(x[0], x[2], x[3]) + '<span class="pty ' + (ty === "buy" ? "up" : "down") + '">' + (ty === "buy" ? "BUY" : "SELL") + "</span>" +
-      "<b>" + esc(y[2]) + "</b>" + partyTag(y[3], y[4], y[5]) + (big ? '<span class="lbadge bad pbig">BIG</span>' : "") + (x[3] === 2 ? '<span class="lbadge found">CRYPTO</span>' : "") + (y[15] ? '<span class="lbadge found">' + esc(y[15]) + " OPTIONS</span>" : "") + "</div>" +
+      memBtn(y[2], y[14]) + partyTag(y[3], y[4], y[5]) + (big ? '<span class="lbadge bad pbig">BIG</span>' : "") + (x[3] === 2 ? '<span class="lbadge found">CRYPTO</span>' : "") + (y[15] ? '<span class="lbadge found">' + esc(y[15]) + " OPTIONS</span>" : "") + ex.badges + "</div>" +
       '<div class="pt2"><span class="pnm">' + esc(x[1]) + '</span><span class="pamt">' + rangeTxt(y[7], y[8]) + "</span><span>traded " + esc(y[0] || "?") + "</span><span>reported " + esc(y[1] || "?") +
       (y[13] != null ? " (" + y[13] + " days later)" : "") + "</span>" + (y[9] && y[9] !== "self" && !/disclosed/.test(y[9]) ? "<span>owner: " + esc(y[9]) + "</span>" : "") +
-      (y[10] ? '<a href="' + esc(y[10]) + '" target="_blank" rel="noopener">filing ›</a>' : "") + "</div></li>";
+      (y[10] ? '<a href="' + esc(y[10]) + '" target="_blank" rel="noopener">filing ›</a>' : "") + "</div>" + (ex.text ? '<div class="pt2 pt4">' + ex.text + "</div>" : "") + "</li>";
   }
   var COINLIKE = /^(BTC|ETH|LTC|SOL|XRP|SUI|GRT|AERO|VIRTUAL|VELO|SKI|USDC|DOGE|ADA|AVAX|LINK|DOT)$/;
   function trkMost(rows, kind) {     // [ticker, name, trades, members, est $, last, some members]
@@ -1028,7 +1042,80 @@
         '<div class="pt2"><span class="' + (kind === "buy" ? "up" : "down") + '">' + a[2] + " " + (kind === "buy" ? "buy" : "sell") + (a[2] > 1 ? "s" : "") + "</span><span>" + a[3] + " member" + (a[3] > 1 ? "s" : "") +
         '</span><span class="pamt">~' + (kfmt(a[4]) || "$0") + "</span><span>latest " + esc(a[5]) + "</span><span>" + a[6].map(esc).join(", ") + (a[3] > a[6].length ? " +" + (a[3] - a[6].length) : "") + "</span></div></li>"; }).join("") + "</ol>";
   }
+  var PM = { list: null, loading: false, recs: {}, busy: {} };
+  function loadMembers() {
+    if (PM.list || PM.loading) return;
+    PM.loading = true;
+    fetch("data/pol/members.json?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (x) { return x.json(); })
+      .then(function (j) { PM.list = j.members || []; }).catch(function () { PM.list = []; })
+      .then(function () { PM.loading = false; if (S.investPage === "pol") render(); });
+  }
+  function loadMember(id) {
+    if (PM.recs[id] || PM.busy[id]) return;
+    PM.busy[id] = 1;
+    fetch("data/pol/m/" + encodeURIComponent(id) + ".json?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (x) { return x.json(); })
+      .then(function (j) { PM.recs[id] = j; }).catch(function () { PM.recs[id] = false; })
+      .then(function () { PM.busy[id] = 0; if (S.pmem === id) render(); });
+  }
+  function memStats(m) {
+    var pf = m.perf;
+    return [[String(m.b + m.x), "trades on record"], ['<span class="up">' + m.b1 + "</span> / " + '<span class="down">' + m.x1 + "</span>", "buys / sells, 12 mo"],
+      [kfmt(m.v1) || "$0", "traded, 12 mo (est.)"], [m.gap == null ? "–" : m.gap + " d", "typical days to report"],
+      [m.late_pct == null ? "–" : '<span class="' + (m.late_pct > 10 ? "down" : "") + '">' + m.late_pct + "%</span>", "reported late (45+ days)"],
+      [String(m.over || 0), "trades in industries their committees oversee"],
+      [pf ? '<span class="' + (pf.avg_ex >= 0 ? "up" : "down") + '">' + pctS(pf.avg_ex) + "</span>" : "–", "buys vs S&amp;P 500, avg"],
+      [pf ? pf.win + "%" : "–", "buys that beat the market"]];
+  }
+  function viewPolMembers() {
+    if (!PM.list) { loadMembers(); return '<p class="empty">Loading members…</p>'; }
+    var sort = S.pmsort || "active", L = PM.list.slice();
+    var sorts = [["active", "Most active"], ["beat", "Best vs market"], ["trail", "Worst vs market"], ["late", "Late filers"], ["over", "Committee overlap"]];
+    if (sort === "beat" || sort === "trail") L = L.filter(function (m) { return m.perf && m.perf.n >= 5; }).sort(function (a, b) { return sort === "beat" ? b.perf.avg_ex - a.perf.avg_ex : a.perf.avg_ex - b.perf.avg_ex; });
+    else if (sort === "late") L = L.filter(function (m) { return m.late > 0; }).sort(function (a, b) { return b.late - a.late; });
+    else if (sort === "over") L = L.filter(function (m) { return m.over > 0; }).sort(function (a, b) { return b.over - a.over; });
+    var shown = S.pmShown || 25;
+    return '<div class="chips" role="group" aria-label="Sort members">' + sorts.map(function (s) { return chip("pmsort", s[1], sort === s[0], s[0]); }).join("") + "</div>" +
+      '<p class="note">' + PM.list.length + " members of Congress with reported trades. Tap a name for their profile, committees and full trading record.</p>" +
+      '<ol class="ptrs">' + L.slice(0, shown).map(function (m) {
+        var pf = m.perf;
+        return '<li class="ptr"><div class="pt1">' + memBtn(m.n, m.id) + partyTag(m.p, m.s, m.c) + (m.cur ? "" : '<span class="pch">former</span>') +
+          (m.late_pct > 10 ? '<span class="lbadge bad">LATE ' + m.late_pct + "%</span>" : "") + (m.over ? '<span class="lbadge warn">' + m.over + " OVERLAP</span>" : "") + "</div>" +
+          '<div class="pt2"><span class="up">' + m.b1 + ' buys</span><span class="down">' + m.x1 + " sells</span><span>12 months</span>" + (m.v1 ? '<span class="pamt">~' + kfmt(m.v1) + "</span>" : "") +
+          (pf ? '<span>buys vs S&amp;P 500: <b class="' + (pf.avg_ex >= 0 ? "up" : "down") + '">' + pctS(pf.avg_ex) + "</b> avg, " + pf.win + "% beat it</span>" : "") + "<span>last filed " + esc(m.last || "") + "</span></div>" +
+          (m.top && m.top.length ? '<div class="pt3">' + m.top.map(function (t) { return tkBtn(t, "", COINLIKE.test(t) ? 2 : 0); }).join("") + "</div>" : "") + "</li>"; }).join("") + "</ol>" +
+      (L.length > shown ? '<button type="button" class="more" data-pmmore="1">Show more</button>' : "") +
+      '<p class="note">“vs S&amp;P 500” compares each stock buy from its trade price to today with SPY over the same months (buys from the last 3 years; options and crypto not scored). ' +
+      "“Committee overlap” = a trade in an industry overseen by a committee the member sat on at the time; it’s context, not proof of anything.</p>";
+  }
+  function viewPolMember(id) {
+    var d = PM.recs[id];
+    var back = '<button type="button" class="deep-btn" data-pmback="1">‹ All members</button>';
+    if (d === undefined) { loadMember(id); return back + '<p class="empty">Loading profile…</p>'; }
+    if (!d) return back + '<p class="empty">Couldn’t load this profile. Try again in a moment.</p>';
+    var where = (d.c === "S" ? "Senator" : "Representative") + ", " + esc(d.s || "") + (d.c === "H" && d.d != null ? (d.d === 0 ? " at-large" : " district " + d.d) : "");
+    var out = back + '<div class="pmhead"><div class="pmphoto" style="background-image:url(https://unitedstates.github.io/images/congress/225x275/' + esc(d.id) + '.jpg)"></div><div>' +
+      '<b class="lname">' + esc(d.n) + "</b> " + partyTag(d.p, "", "") + "<small>" + where + "</small>" +
+      "<small>" + (d.cur ? "" : "Former member · ") + (d.house_since ? "House since " + esc(d.house_since) : "") + (d.house_since && d.senate_since ? " · " : "") + (d.senate_since ? "Senate since " + esc(d.senate_since) : "") +
+      (d.age ? " · age " + d.age : "") + "</small>" + (d.lead && d.lead.length ? '<small class="pmlead">' + d.lead.map(esc).join(" · ") + "</small>" : "") + "</div></div>";
+    out += '<div class="dstats">' + memStats(d).map(function (s) { return "<div><b>" + s[0] + "</b><small>" + s[1] + "</small></div>"; }).join("") + "</div>";
+    if (d.committees && d.committees.length)
+      out += '<h4>Committees</h4><ul class="ledu pmcom">' + d.committees.map(function (c) {
+        return "<li>" + esc(c.n) + (c.role ? ' <span class="lbadge found">' + esc(c.role) + "</span>" : "") + (c.sub && c.sub.length ? "<small>" + c.sub.map(esc).join(" · ") + "</small>" : "") + "</li>"; }).join("") + "</ul>";
+    function calls(rows, title) {
+      return rows && rows.length ? "<h4>" + title + '</h4><ol class="ptrs">' + rows.map(function (b) {
+        return '<li class="ptr"><div class="pt1">' + tkBtn(b[0], "", 0) + "<b>" + esc(b[1]) + '</b></div><div class="pt2"><span>bought ' + esc(b[2]) + '</span><span>since: <b class="' + (b[3] >= 0 ? "up" : "down") + '">' + pctS(b[3]) +
+          "</b> · S&amp;P 500 " + pctS(b[4]) + "</span></div></li>"; }).join("") + "</ol>" : "";
+    }
+    out += calls(d.best, "Best calls · vs the market") + calls(d.worst, "Worst calls · vs the market");
+    var shown = S.pmTrades || 25;
+    out += "<h4>Trading record · " + d.total + " trades since " + esc((d.first || "").slice(0, 4)) + '</h4><ol class="ptrs">' + (d.trades || []).slice(0, shown).map(trkRow).join("") + "</ol>";
+    if ((d.trades || []).length > shown) out += '<button type="button" class="more" data-pmtrades="1">Show more trades</button>';
+    out += '<p class="note">Profile from the official congress-legislators records (committees and leadership as of now; the overlap check uses the committees they sat on when each trade was made). ' +
+      (d.url ? '<a href="' + esc(d.url) + '" target="_blank" rel="noopener">Official website ›</a> ' : "") + "Trades from the House and Senate filings via Capitol Trades. Updated " + esc(d.fetched || "") + ".</p>";
+    return out;
+  }
   function viewPolTracker() {
+    if (S.pmem) return '<div><h2 class="v">Politicians</h2></div>' + viewPolMember(S.pmem);
     var d = TRK.d;
     if (!d) { loadTracker(); return '<p class="empty">' + (TRK.err ? "Couldn’t load politician trades. Try again in a moment." : "Loading politician trades…") + "</p>"; }
     var tab = S.ptab || "latest", n = d.n30;
@@ -1049,10 +1136,7 @@
     else if (tab === "sold") out += '<p class="note">Last 90 days, ranked by how many different members sold it.</p>' + trkMost(d.most_sold, "sell");
     else if (tab === "crypto") out += '<p class="note">Coins bought or sold directly (' + d.crypto_n.coins + " on record) and crypto stocks and funds such as spot bitcoin ETFs, MicroStrategy, Coinbase and Robinhood (" +
       d.crypto_n.linked_365 + " in the last 12 months).</p>" + list(d.crypto);
-    else out += '<p class="note">Most active over the last 90 days.</p><ol class="ptrs">' + d.members.map(function (m) {
-      return '<li class="ptr"><div class="pt1"><b>' + esc(m.n) + "</b>" + partyTag(m.p, m.s, m.c) + '</div><div class="pt2"><span class="up">' + m.b + ' buys</span><span class="down">' + m.x + " sells</span>" +
-        '<span class="pamt">~' + kfmt(m.v) + "</span><span>last filed " + esc(m.last) + "</span></div>" +
-        '<div class="pt3">' + m.t.map(function (t) { return tkBtn(t, "", COINLIKE.test(t) ? 2 : 0); }).join("") + "</div></li>"; }).join("") + "</ol>";
+    else out += viewPolMembers();
     return out + '<p class="note">The STOCK Act makes members of Congress report trades over $1,000 within 45 days, as a dollar range; estimates use each range’s midpoint, so totals are rough. ' +
       "Spouse and child accounts are included. Data from the official House and Senate filings via Capitol Trades (" + d.total.toLocaleString() + " trades on record); each trade links to its filing. Updated " + esc(d.fetched) +
       ". A disclosed trade isn’t a signal by itself, and it can be weeks old by the time it’s filed.</p>";
@@ -2104,6 +2188,11 @@
     if (d.dsec) { S.dealSec = d.dsec; render(); return; }
     if (d.ipage) { setInvestPage(d.ipage); return; }
     if (d.ptab) { S.ptab = d.ptab; S.ptShown = 30; render(); return; }
+    if (d.pmem) { S.pmem = d.pmem; S.pmTrades = 25; if (S.view !== "invest" || S.investPage !== "pol") { S.investPage = "pol"; location.hash = "#invest"; } render(); window.scrollTo(0, 0); return; }
+    if (d.pmback) { S.pmem = null; S.ptab = "members"; render(); return; }
+    if (d.pmsort) { S.pmsort = d.pmsort; S.pmShown = 25; render(); return; }
+    if (d.pmmore) { S.pmShown = (S.pmShown || 25) + 25; render(); return; }
+    if (d.pmtrades) { S.pmTrades = (S.pmTrades || 25) + 50; render(); return; }
     if (d.ptmore) { S.ptShown = (S.ptShown || 30) + 30; render(); return; }
     if (d.polpick) { S.investPage = null; S.pickIn = "main"; openPick(d.polpick); return; }
     if (d.ilist) { S.investList = d.ilist; S.investShown = 15; render(); return; }
