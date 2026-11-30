@@ -1877,6 +1877,8 @@
     var osb = app.querySelector(".sheet-body"), sheetScroll = osb ? osb.scrollTop : 0;
     var ob = app.querySelector(".fpop-body"), popScroll = ob ? ob.scrollTop : 0, popFocus = document.activeElement && document.activeElement.id === "fsearch";
     var ae = document.activeElement, focusId = ae && ae.id && app.contains(ae) ? ae.id : null;
+    // sideways chip rows (Deals filters and the like) keep where they were scrolled when a chip is tapped
+    var ROWS = "main .chips, main [role=tablist], main [role=group]", rowX = enter ? [] : Array.prototype.map.call(app.querySelectorAll(ROWS), function (el) { return el.scrollLeft; });
     if (S.view === "taxes" && !enter && document.getElementById("taxframe")) {   // a refresh: update the header only, never reload the calculator
       var tmp = document.createElement("div");
       tmp.innerHTML = headerHtml(t);
@@ -1891,6 +1893,7 @@
         '" data-fab="1" aria-label="' + (S.fpop ? "Close quick search" : "Quick search a stock or coin") + '">' + (S.fpop ? '<span class="fab-x">✕</span>' : ICONS.search) + "</button>" : "") +
       sheetHtml();
     if (S.sheet) { var sb = app.querySelector(".sheet-body"); if (sb) sb.scrollTop = sheetScroll; }
+    if (rowX.length) Array.prototype.forEach.call(app.querySelectorAll(ROWS), function (el, i) { if (rowX[i]) el.scrollLeft = rowX[i]; });
     document.documentElement.classList.toggle("sheet-open", !!S.sheet);
     fitTaxFrame();
     tabBar(tab);
