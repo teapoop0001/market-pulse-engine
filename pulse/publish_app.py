@@ -7,7 +7,9 @@ Called after every app-feed build (every collect run, ~30 minutes) and throttled
 is a single fresh commit force-pushed over the last one, so the repo never piles up hundreds of old data snapshots.
 Git uses the GitHub CLI's stored login (gh auth setup-git).
 """
+import base64
 import datetime as dt
+import hashlib
 import re
 import shutil
 import subprocess
@@ -44,6 +46,27 @@ def _sync_version() -> None:
             log(f"app site: app version set to {m.group(1)}")
 
 
+def _sync_csp() -> None:
+    """index.html's security policy only lets the page's own scripts run: app.js plus its inline scripts, listed by
+    fingerprint. Editing an inline script changes its fingerprint, so the list is refreshed here before every publish."""
+    p = APP / "index.html"
+    raw = p.read_bytes().decode("utf-8")
+    CR, LF = chr(13), chr(10)
+    bodies = re.findall(r"<script>(.*?)</script>", raw, re.S)
+    variants = []                                   # both line-ending forms: the cloud copy of the file uses LF, the PC CRLF
+    for body in bodies:
+        lf = body.replace(CR + LF, LF)
+        for v in (lf, lf.replace(LF, CR + LF)):
+            h = "'sha256-" + base64.b64encode(hashlib.sha256(v.encode("utf-8")).digest()).decode() + "'"
+            if h not in variants:
+                variants.append(h)
+    hashes = " ".join(variants)
+    new = re.sub(r"script-src 'self'[^;]*;", f"script-src 'self' {hashes};", raw, count=1)
+    if new != raw:
+        p.write_bytes(new.encode("utf-8"))
+        log("app site: script fingerprints refreshed in the security policy")
+
+
 def publish(cfg: dict, con, force: bool = False) -> bool:
     site = cfg.get("app_site") or {}
     if not site.get("enabled") or not site.get("repo"):
@@ -53,6 +76,7 @@ def publish(cfg: dict, con, force: bool = False) -> bool:
         return False
     try:
         _sync_version()
+        _sync_csp()
         if SITE.exists():
             shutil.rmtree(SITE / ".git", ignore_errors=True)
         (SITE / "data").mkdir(parents=True, exist_ok=True)
