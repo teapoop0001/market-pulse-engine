@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-53";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-54";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -1800,6 +1800,9 @@
   var PLAY_URL = IOS_APP ? PRACTICE_URL.replace(/^https:\/\//, "x-safari-https://") : PRACTICE_URL;
   var PHANTOM_URL = "https://phantom.com/ul/browse/" + encodeURIComponent(PRACTICE_URL) + "?ref=" + encodeURIComponent("https://teapoop0001.github.io/market-pulse/");
   function viewPractice() {
+    if (!S.wkWarm && navigator.onLine !== false) {     // warm Wickline in the background so Play opens at once
+      S.wkWarm = 1; setTimeout(function () { fetch("wickline/", { credentials: "same-origin" }).catch(function () {}); }, 1200);
+    }
     var steps = [["Spot it", "Watch for a candlestick setup as each candle closes."],
                  ["Hold to go long", "Press and hold when you think price is heading up."],
                  ["Slide down to go short", "Drag down when you think it's about to drop."],

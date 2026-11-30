@@ -1,7 +1,8 @@
 // Market Pulse offline support. The app's own files load fresh from the network whenever it answers within a few seconds
 // (so a new version shows on the very next open, with no reload mid-animation); the saved copy is used when offline or
 // slow. The news feed works the same way. Bump VERSION when app files change.
-const VERSION = "mp-shell-53";
+const VERSION = "mp-shell-54";
+const GAMES = "mp-games";            // Wickline and the tax calculator: kept so they open instantly and offline
 const SHELL = ["./", "index.html", "app.css", "app.js", "manifest.webmanifest", "icon.svg", "bg-candles.svg"];
 const WAIT_MS = 3500;
 
@@ -10,7 +11,7 @@ self.addEventListener("install", (e) => {
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => {
-    const old = keys.filter((k) => k !== VERSION && k !== "mp-feed");
+    const old = keys.filter((k) => k !== VERSION && k !== "mp-feed" && k !== GAMES);
     return Promise.all(old.map((k) => caches.delete(k))).then(() => self.clients.claim()).then(() => {
       // first install: nothing to refresh. The reload waits until activation has finished (a reload during it deadlocks)
       if (old.some((k) => k.indexOf("mp-shell-") === 0)) setTimeout(refreshOpenApps, 300);
@@ -40,6 +41,9 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   if (url.pathname.endsWith("/data/feed.json")) { e.respondWith(fresh(e.request, "mp-feed", "data/feed.json")); return; }
+  if (/\/market-pulse\/(wickline|taxes)\//.test(url.pathname) && (e.request.mode === "navigate" || /\.(html?)?$|\/$/.test(url.pathname))) {
+    e.respondWith(fresh(e.request, GAMES)); return;      // quick check for a new version (tiny if unchanged), saved copy when offline or slow
+  }
   const path = url.pathname.replace(/^.*\/market-pulse\//, "").replace(/^\//, "");
   if (e.request.mode === "navigate" || SHELL.indexOf(path) >= 0 || path === "") { e.respondWith(fresh(e.request, VERSION)); return; }
   e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
