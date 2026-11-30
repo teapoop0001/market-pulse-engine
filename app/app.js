@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-50";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-51";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -155,6 +155,8 @@
       if (!inv && s.money && s.money.series && s.money.series.length)   // the bank section's own sub-section
         items.push({ id: "bankmoney", color: "banks", label: "Money & BSI", full: "Money & BSI",
                      rc: "BSI · 13F", sub: true });
+      if (!inv && s.bis)
+        items.push({ id: "bankbis", color: "banks", label: "BIS & tokens", full: "BIS & tokenisation", rc: "BIS · CBDC", sub: true });
     });
     if (inv && counts.crypto) items.splice(1, 0, { id: "crypto", label: "Crypto", full: "Crypto" });   // crypto on its own
     return items;
@@ -248,7 +250,7 @@
       W.spinning = false;
       if (!dr.card) return;
       var i = +dr.card.dataset.card;
-      if (i === wheelIndex()) { var it = wheelItems()[i]; if (ringMode() === "live") location.hash = it.id === "all" ? "#live" : it.id === "bankmoney" ? "#s-banks/money" : "#s-" + it.id; }
+      if (i === wheelIndex()) { var it = wheelItems()[i]; if (ringMode() === "live") location.hash = it.id === "all" ? "#live" : it.id === "bankmoney" ? "#s-banks/money" : it.id === "bankbis" ? "#s-banks/bis" : "#s-" + it.id; }
       else wheelGoTo(i);
       return;
     }
@@ -269,11 +271,17 @@
     var top = pick(f.live.top), stream = pick(f.live.stream);
     var cur = wheelItems()[wheelIndex()] || { id: "all", label: "All news" };
     var banks = secById("banks");
-    var bankTabs = banks && banks.money && banks.money.series && banks.money.series.length && (sec === "banks" || sec === "bankmoney") ?
+    var bankTabs = banks && banks.money && banks.money.series && banks.money.series.length && (sec === "banks" || sec === "bankmoney" || sec === "bankbis") ?
       '<div class="subtabs" role="tablist" aria-label="Bank Collapses & Breaches sub-sections">' +
-      [["banks", "Collapses & breaches"], ["bankmoney", "Money & BSI"]].map(function (t) {
+      [["banks", "Collapses & breaches"], ["bankmoney", "Money & BSI"]].concat(banks.bis ? [["bankbis", "BIS & tokenisation"]] : []).map(function (t) {
         return '<button type="button" role="tab" class="chip-btn" data-live="' + t[0] + '" aria-selected="' + (sec === t[0]) + '" aria-pressed="' + (sec === t[0]) + '">' + t[1] + "</button>";
       }).join("") + "</div>" : "";
+    if (sec === "bankbis" && banks && banks.bis) {
+      return wheelHtml(counts, "today", f.live.stream.length) +
+        '<div class="wheel-pick"><p class="wheel-now" aria-live="polite"><span class="dot" style="--sec:var(--sec-banks)"></span>BIS &amp; tokenisation' +
+        ' <span class="n">' + (banks.bis.projects || []).filter(function (p) { return p.chain; }).length + " blockchain projects</span></p>" +
+        '<button type="button" class="open-sec" data-go="#s-banks/bis">Open in Bank Collapses &amp; Breaches ›</button></div>' + bankTabs + bisHtml(banks.bis);
+    }
     if (sec === "bankmoney" && banks && banks.money) {
       var fm = banks.money.f13 || {};
       return wheelHtml(counts, "today", f.live.stream.length) +
@@ -341,6 +349,50 @@
     return "<li>" + (x.tk ? "<b>" + esc(x.tk) + "</b> " : "") + '<span class="fn">' + esc(x.name) + '</span><span class="badge' + (x.kind === "new" || x.kind === "exit" ? " rumor" : "") + '">' + tag +
       '</span><span class="' + (x.flow > 0 ? "up" : "down") + '">' + (x.flow > 0 ? "+" : "") + bigMoney(x.flow) + "</span></li>";
   }
+  // ---------- Banks > BIS & tokenisation (pulse/bis.py): the BIS, central banks, and the banks building on blockchain
+  function bisHtml(b) {
+    if (!b) return '<p class="empty">BIS data loads with the next update.</p>';
+    var st = b.stats || {}, out = '<p class="note">The Bank for International Settlements (BIS) is the central banks’ bank: it runs their research, sets the Basel bank rules (through the Basel Committee it hosts) and builds tokenisation and CBDC prototypes with central and commercial banks in its Innovation Hub. Here’s what it’s reporting and building, and what the central banks it serves are doing.</p>';
+    function dt(d) { return esc(String(d || "").replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, "$1-$2-$3")); }
+    function feedLi(f) {
+      return '<li class="story"><a href="' + esc(f.u) + '" target="_blank" rel="noopener"><span class="t">' + esc(f.t) + '</span></a><span class="meta">' +
+        (f.chain ? '<span class="lbadge found">TOKENISATION / CRYPTO</span> ' : "") + esc(f.kind) + " · " + dt(f.d) + "</span></li>";
+    }
+    var chain = (b.feeds || []).filter(function (f) { return f.chain; });
+    out += '<section><h3 class="k">Blockchain watch · BIS and central bankers</h3>' + (chain.length ? '<ol class="list">' + chain.slice(0, 12).map(feedLi).join("") + "</ol>"
+      : '<p class="empty">No tokenisation, CBDC, stablecoin or crypto items in the latest BIS releases and speeches.</p>') + "</section>";
+    var ag = b.agora;
+    if (ag) out += '<section><h3 class="k">Project Agorá · tokenised deposits on one ledger</h3><ul class="ledu">' + ag.facts.map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
+      '<p class="note">Central banks that tested real money:</p><div class="pt3">' + ag.central_banks.map(function (x) { return '<span class="ptk">' + esc(x) + "</span>"; }).join("") + "</div>" +
+      '<p class="note">Commercial banks that settled real transactions:</p><div class="pt3">' + ag.banks.map(function (x) { return '<span class="ptk">' + esc(x) + "</span>"; }).join("") + "</div>" +
+      '<p class="note"><a href="' + esc(ag.url) + '" target="_blank" rel="noopener">Project Agorá on bis.org ›</a> (' + esc(ag.as_of) + ")</p></section>";
+    var pr = b.projects || [], pc = pr.filter(function (p) { return p.chain; });
+    if (pr.length) {
+      var showAll = S.openTypes.bisproj, list = showAll ? pr : pc;
+      out += '<section><h3 class="k">BIS Innovation Hub · ' + pc.length + " blockchain / CBDC projects of " + pr.length + '</h3><ol class="ptrs">' + list.map(function (p) {
+        var cls = p.status === "Ongoing" ? "good" : p.status === "Closed" ? "bad" : "found";
+        return '<li class="ptr"><div class="pt1"><b><a href="' + esc(p.u) + '" target="_blank" rel="noopener">' + esc(p.n) + "</a></b>" + (p.status ? '<span class="lbadge ' + cls + '">' + esc(p.status.toUpperCase()) + "</span>" : "") +
+          (p.chain ? '<span class="lbadge found">TOKENISATION / CBDC</span>' : "") + '</div><div class="pt2"><span>' + esc(p.tag) + "</span>" + (p.centre ? "<span>" + esc(p.centre) + " centre</span>" : "") +
+          (p.updated ? "<span>updated " + esc(p.updated) + "</span>" : "") + "</div></li>"; }).join("") + "</ol>" +
+        (showAll ? "" : '<button type="button" class="more" data-open="bisproj">Show all ' + pr.length + " projects</button>") + "</section>";
+    }
+    if (st.rates && st.rates.length) out += '<section><h3 class="k">Central bank policy rates</h3><ol class="ptrs">' + st.rates.map(function (r) {
+      return '<li class="ptr"><div class="pt1"><b>' + esc(r.name) + '</b><span class="pamt">' + r.rate.toFixed(2) + '%</span></div><div class="pt2"><span>' + esc(r.date) + "</span>" +
+        (r.chg_1y != null ? '<span class="' + (r.chg_1y > 0 ? "up" : r.chg_1y < 0 ? "down" : "") + '">' + (r.chg_1y > 0 ? "+" : "") + r.chg_1y.toFixed(2) + " pts in a year</span>" : "") + "</div></li>"; }).join("") + "</ol></section>";
+    if (st.assets && st.assets.length) out += '<section><h3 class="k">What central banks hold · total assets</h3><p class="note" style="margin:-6px 0 10px">Growing = buying bonds and other assets (easing); shrinking = letting them run off or selling (tightening). The Fed’s own balance sheet is in Money &amp; BSI.</p><ol class="ptrs">' +
+      st.assets.sort(function (a, c) { return c.usd - a.usd; }).map(function (r) {
+        return '<li class="ptr"><div class="pt1"><b>' + esc(r.name) + '</b><span class="pamt">$' + (r.usd / 1e12).toFixed(2) + ' tn</span></div><div class="pt2"><span>' + esc(r.date) + "</span>" +
+          (r.chg_1y_pct != null ? '<span class="' + (r.chg_1y_pct >= 0 ? "up" : "down") + '">' + (r.chg_1y_pct >= 0 ? "+" : "") + r.chg_1y_pct + "% in a year (in dollars)</span>" : "") + "</div></li>"; }).join("") + "</ol></section>";
+    if (st.gaps && st.gaps.length) out += '<section><h3 class="k">Banking-crisis early warning · credit-to-GDP gap</h3><p class="note" style="margin:-6px 0 10px">How far lending has run ahead of its long-run trend. The BIS uses it to set bank capital buffers: above 2 points is a watch, above 10 points has preceded most banking crises.</p><ol class="ptrs">' +
+      st.gaps.sort(function (a, c) { return c.gap - a.gap; }).map(function (r) {
+        var lv = r.gap > 10 ? ["bad", "WARNING"] : r.gap > 2 ? ["found", "WATCH"] : ["good", "CALM"];
+        return '<li class="ptr"><div class="pt1"><b>' + esc(r.name) + '</b><span class="pamt">' + (r.gap > 0 ? "+" : "") + r.gap.toFixed(1) + ' pts</span><span class="lbadge ' + lv[0] + '">' + lv[1] + '</span></div><div class="pt2"><span>' + esc(r.date) + "</span></div></li>"; }).join("") + "</ol></section>";
+    if (st.gli) out += '<section><h3 class="k">Global dollar liquidity</h3><div class="dstats"><div><b>$' + (st.gli.usd / 1e12).toFixed(1) + ' tn</b><small>US dollar credit to borrowers outside the US · ' + esc(st.gli.date) + "</small></div>" +
+      (st.gli.chg_1y_pct != null ? '<div><b class="' + (st.gli.chg_1y_pct >= 0 ? "up" : "down") + '">' + (st.gli.chg_1y_pct >= 0 ? "+" : "") + st.gli.chg_1y_pct + '%</b><small>in a year: faster growth = easier dollar funding worldwide</small></div>' : "") + "</div></section>";
+    var rest = (b.feeds || []).slice(0, 15);
+    if (rest.length) out += '<section><h3 class="k">Latest from the BIS</h3><ol class="list">' + rest.map(feedLi).join("") + "</ol></section>";
+    return out + '<p class="note">Sources: BIS statistics (stats.bis.org: policy rates, central bank total assets, credit-to-GDP gaps, global liquidity), BIS press releases and speeches, BIS Innovation Hub project pages. Updated ' + esc((b.updated || "").replace("T", " ").slice(0, 16)) + " UTC.</p>";
+  }
   function moneyHtml(m) {
     if (!m || !m.series || !m.series.length) return "";
     var moves = (m.moves || []).map(function (x) { return '<li class="mv ' + esc(x.tone) + '">' + esc(x.t) + "</li>"; }).join("");
@@ -394,7 +446,7 @@
     return '<button type="button" class="back" data-go="#sections">‹ All sections</button>' +
       '<div><h2 class="v"><span class="dot" style="--sec:var(--sec-' + s.id + ');display:inline-block;margin-right:8px;vertical-align:4px"></span>' + esc(s.label) + "</h2>" +
       '<p class="lede">' + esc(s.subtitle) + "</p></div>" + (s.money || s.coins ? subTabs(s) : "") +
-      (s.money && S.subTab[s.id] === "money" ? moneyHtml(s.money) : s.coins && S.subTab[s.id] === "coins" ? coinsHtml(s) : seg +
+      (s.bis && S.subTab[s.id] === "bis" ? bisHtml(s.bis) : s.money && S.subTab[s.id] === "money" ? moneyHtml(s.money) : s.coins && S.subTab[s.id] === "coins" ? coinsHtml(s) : seg +
       (b ? '<article class="brief"><p class="brief-date">' + esc(b.title) + " · " + esc(b.date) + "</p>" + md(b.md) + "</article>"
          : '<p class="empty">This section has no brief yet. It appears after the section\'s next scheduled run.</p>') +
       "<section><h3 class=\"k\">Top stories · last 3 days</h3>" +
@@ -403,7 +455,7 @@
   }
   function subTabs(s) {                                 // sub-sections inside a section (Banks: news vs money & BSI)
     var cur = S.subTab[s.id] || "news";
-    var tabs = s.coins ? [["news", "News & deals"], ["coins", "Top 500 coins"]] : [["news", "Collapses & breaches"], ["money", "Money & BSI"]];
+    var tabs = s.coins ? [["news", "News & deals"], ["coins", "Top 500 coins"]] : [["news", "Collapses & breaches"], ["money", "Money & BSI"]].concat(s.bis ? [["bis", "BIS & tokenisation"]] : []);
     return '<div class="subtabs" role="tablist" aria-label="' + esc(s.label) + ' sub-sections">' +
       tabs.map(function (t) {
         return '<button type="button" role="tab" class="chip-btn" data-subtab="' + t[0] + '" aria-selected="' + (cur === t[0]) + '" aria-pressed="' + (cur === t[0]) + '">' + t[1] + "</button>";
@@ -2095,7 +2147,7 @@
       var parts = h.slice(2).split("/");
       S.view = "section";
       if (S.sec !== parts[0]) { S.sec = parts[0]; S.period = null; }
-      S.subTab[S.sec] = parts[1] === "money" || parts[1] === "coins" ? parts[1] : "news";
+      S.subTab[S.sec] = parts[1] === "money" || parts[1] === "coins" || parts[1] === "bis" ? parts[1] : "news";
     }
     else S.view = ["live", "sections", "deals", "invest", "markets", "practice", "taxes", "portfolio"].indexOf(h) >= 0 ? h : "live";
     S.fpop = false; S.sheet = null;                    // the quick-search bubble and asset sheet close when you change screens

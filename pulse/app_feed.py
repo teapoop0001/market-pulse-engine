@@ -313,6 +313,13 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
                 log(f"app feed: bank money tracker failed: {e}")
                 if p.get("money"):
                     entry["money"] = p["money"]
+            try:                                   # BIS + central banks + tokenisation projects (pulse/bis.py)
+                from . import bis
+                entry["bis"] = bis.get()
+            except Exception as e:  # noqa: BLE001
+                log(f"app feed: BIS tracker failed: {e}")
+                if p.get("bis"):
+                    entry["bis"] = p["bis"]
         sections.append(entry)
 
     tape = []

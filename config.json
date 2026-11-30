@@ -3600,7 +3600,7 @@
       "section": "banks",
       "focus": "primary",
       "name": "Banks: Collapses & Breaches (banks and money managers with $5B+)",
-      "_note": "Own folder (daily + weekly), in the email digest. A story counts if it names a tracked bank / money manager (incl. every US bank with $5B+ in assets from the FDIC list in data/banks_5b_names.json) or pairs a bank word with a failure / stress / breach / enforcement word. Ownership and tiers are a separate report (Bank Ownership & Tiers folder, not emailed).",
+      "_note": "Own folder (daily + weekly), in the email digest. A story counts if it names a tracked bank / money manager (incl. every US bank with $5B+ in assets from the FDIC list in data/banks_5b_names.json) or pairs a bank word with a failure / stress / breach / enforcement word. Ownership and tiers are a separate report (Bank Ownership & Tiers folder, not emailed). BIS, Basel Committee, FSB and bank tokenisation / stablecoin / CBDC stories count too (2026-11-29); BIS data and projects in pulse/bis.py.",
       "core_terms_file": "data/banks_5b_names.json",
       "core_terms": [
         "JPMorgan",
@@ -3682,7 +3682,21 @@
         "bank run",
         "bank failure",
         "failed bank",
-        "bank collapse"
+        "bank collapse",
+        "Bank for International Settlements",
+        "BIS Innovation Hub",
+        "Basel Committee",
+        "Financial Stability Board",
+        "Project Agora",
+        "Project Agorá",
+        "Project mBridge",
+        "tokenized deposits",
+        "tokenised deposits",
+        "deposit token",
+        "Kinexys",
+        "Citi Token Services",
+        "wholesale CBDC",
+        "digital euro"
       ],
       "match_all": [
         [
@@ -3900,7 +3914,10 @@
         "bank rescue OR bailout OR \"emergency funding\" OR \"capital raise\" Europe OR Asia OR China",
         "\"private credit\" OR \"hedge fund\" OR \"asset manager\" collapse OR losses OR redemptions OR gated",
         "ECB OR \"Bank of England\" OR FINMA OR \"European Banking Authority\" bank supervision warning OR fine",
-        "bank merger OR acquisition OR \"to acquire\" regional bank deal"
+        "bank merger OR acquisition OR \"to acquire\" regional bank deal",
+        "\"Bank for International Settlements\" OR \"BIS Innovation Hub\" OR \"Basel Committee\" tokenisation OR stablecoin OR crypto OR CBDC",
+        "bank \"tokenized deposits\" OR \"deposit token\" OR stablecoin OR \"blockchain settlement\" JPMorgan OR Citi OR HSBC OR BNY OR \"Societe Generale\"",
+        "\"Project Agora\" OR \"wholesale CBDC\" OR \"digital euro\" OR \"digital pound\" OR \"unified ledger\" central bank"
       ]
     }
   ],
