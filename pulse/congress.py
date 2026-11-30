@@ -122,9 +122,18 @@ def build() -> int:
     for r in rows:
         by.setdefault(r[3], []).append(r)
 
-    def slim(r):     # [txDate, filed, member, party, state, chamber, type, lo, hi, owner, url, shares, price, days to report, politician id]
+    def slim0(r):    # [txDate, filed, member, party, state, chamber, type, lo, hi, owner, url, shares, price, days to report, politician id, option]
         lo, hi = rng(r[5])
         return [r[1], r[2], r[8], r[9], r[10], (r[7] or "")[:1].upper(), r[4], lo, hi, r[6], r[11], r[14], r[13], r[15], r[17], opt(r)]
+
+    from . import congress_plus                     # + [stock % since, S&P 500 % since, committee overlap] (pulse/congress_plus.py)
+    try:
+        scorer, profiles = congress_plus.make_scorer(rows)
+    except Exception as e:  # noqa: BLE001
+        log(f"congress+: scorer failed: {e}"); scorer, profiles = None, {}
+
+    def slim(r):
+        return slim0(r) + (scorer.extras(r) if scorer else [None, None, ""])
 
     shards = [dict() for _ in range(SHARDS)]
     for t, rs in by.items():
@@ -154,6 +163,11 @@ def build() -> int:
            "fetched": today.isoformat()}
     (OUT / "top.json").write_text(json.dumps(top, separators=(",", ":")), encoding="utf-8")
     tracker(rows, slim, today)
+    if scorer:
+        try:
+            congress_plus.build(rows, slim0, scorer, profiles, today)
+        except Exception as e:  # noqa: BLE001
+            log(f"congress+: member profiles failed: {e}")
     log(f"congress: shards for {len(by)} tickers")
     return len(by)
 

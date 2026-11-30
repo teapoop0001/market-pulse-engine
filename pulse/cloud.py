@@ -57,6 +57,7 @@ def run(site_dir: str) -> int:
         from . import congress
         tf = DATA / "congress" / "trades.json"
         if tf.exists() and len(json.loads(tf.read_text(encoding="utf-8"))) >= 20000:   # only from a full history
+            os.environ["MP_SITE_DIR"] = str(site)   # price history + industry codes come from the published copy
             congress.run(max_pages=40)
             shutil.copytree(ROOT / "app" / "data" / "pol", site / "data" / "pol", dirs_exist_ok=True)
         else:

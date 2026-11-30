@@ -581,13 +581,16 @@
     if (!open) return '<div class="owners lead">' + btn + "</div>";
     var d = leadRec(t);
     if (d === null) { loadLead(t); return '<div class="owners lead">' + btn + '<p class="note">Loading leadership…</p></div>'; }
-    if (!d) return '<div class="owners lead">' + btn + '<p class="note">Leadership background for this company hasn’t been researched yet. The biggest companies are done first and more are added every update.</p></div>';
+    if (!d) return '<div class="owners lead">' + btn + '<p class="note">Leadership background for this company is being researched now. Every listed company is being filled in, biggest first; check back shortly.</p></div>';
     var out = '<div class="lhead"><div><b class="lname">' + esc(d.name) + "</b><small>" + esc(d.title || "CEO") + (d.age ? " · age " + d.age : "") + "</small></div>" +
       (d.founder ? '<span class="lbadge found">Founder</span>' : "") + "</div>";
+    if (d.origin) out += '<p class="note lorigin">From: ' + esc(d.origin) + "</p>";
     var nCo = Object.keys((d.prior || []).reduce(function (a, p) { a[p.company] = 1; return a; }, {})).length;
     var facts = [["CEO since", d.since ? ym(d.since) : "–"], ["Total pay", d.pay ? money(d.pay) : "–"], ["Earlier employers", String(nCo)]];
     out += '<div class="dstats">' + facts.map(function (f) { return "<div><b>" + f[1] + "</b><small>" + f[0] + "</small></div>"; }).join("") + "</div>";
     if (d.summary) out += '<p class="lsum">' + esc(d.summary) + "</p>";
+    if (d.highlights && d.highlights.length)
+      out += '<h4>Track record &amp; notable work</h4><ul class="ledu">' + d.highlights.map(function (h) { return "<li>" + esc(h) + "</li>"; }).join("") + "</ul>";
     if (d.here && d.here.during != null)
       out += "<h4>The stock since they took over" + (d.here.from ? " (listed " + ym(d.here.from) + ")" : "") + '</h4><div class="lrow">' + vsMarket(d.here.during, d.here.spy) + "</div>";
     if (d.inside && d.inside.length)
@@ -600,21 +603,23 @@
     if (groups.length) {
       out += '<h4>Where they came from</h4><ol class="lprior">' + groups.map(function (g) {
         var roles = g.roles.map(function (p) { var y = yrs(p.from, p.to); return "<li>" + esc(p.role || "Role not stated") + (y ? " <small>" + y + "</small>" : "") + "</li>"; }).join("");
-        var pf = g.perf, body = "";
+        var outs = g.roles.map(function (p) { return p.outcome; }).filter(function (o, i, a) { return o && a.indexOf(o) === i; });
+        var pf = g.perf, body = outs.length ? '<p class="note lout">What happened: ' + outs.map(esc).join("; ") + "</p>" : "";
         if (pf) {
           if (pf.during != null) body += '<div class="lrow"><span class="lk">While they were there' + (pf.from ? " (from listing, " + ym(pf.from) + ")" : "") + "</span>" + vsMarket(pf.during, pf.spy) + "</div>";
           if (pf.after != null) body += '<div class="lrow"><span class="lk">After they left</span>' + vsMarket(pf.after, pf.spy_after) + "</div>";
-        } else if (g.t) body = '<p class="note">Listed as ' + esc(g.t) + ", but the years there aren’t stated, so the stock can’t be lined up with their time.</p>";
-        else body = '<p class="note">Not a US-listed company today (private, foreign or acquired), so there’s no stock record to compare.</p>';
+        } else if (g.t) body += '<p class="note">Listed as ' + esc(g.t) + ", but the years there aren’t stated, so the stock can’t be lined up with their time.</p>";
+        else if (!outs.length) body = '<p class="note">Not a US-listed company today (private, foreign or acquired), so there’s no stock record to compare.</p>';
         return '<li><div class="lco"><b>' + esc(g.company) + "</b>" + (g.t ? '<button type="button" class="tick" data-pick="s:' + esc(g.t) + '">' + esc(g.t) + " ›</button>" : "") + "</div><ul>" + roles + "</ul>" + body + "</li>";
       }).join("") + "</ol>";
     } else out += '<p class="note">' + (d.founder ? "Founded the company; no earlier employers are named in the sources." : "No earlier employers are named in the sources (often a long career inside this company).") + "</p>";
     if (d.edu && d.edu.length) out += '<h4>Education</h4><ul class="ledu">' + d.edu.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul>";
     if (d.boards && d.boards.length) out += '<h4>Other public boards</h4><ul class="ledu">' + d.boards.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul>";
     if (d.others && d.others.length) out += '<h4>Rest of the top team</h4><ol class="lpath">' + d.others.map(function (o) { return "<li><span>" + esc(o[0]) + "</span><small>" + esc(o[1] || "") + (o[2] ? " · " + o[2] : "") + "</small></li>"; }).join("") + "</ol>";
-    out += '<p class="note">Biography from the company’s ' + (d.proxy ? '<a href="' + esc(d.proxy) + '" target="_blank" rel="noopener">proxy statement (SEC, ' + esc(d.proxy_date || "") + ")</a>" : "filings") +
+    var docName = d.doc_form === "20-F" || d.doc_form === "40-F" ? "annual report (" + d.doc_form + ", SEC, " : d.doc_form === "10-K" ? "annual report (10-K, SEC, " : "proxy statement (SEC, ";
+    out += '<p class="note">Biography from the company’s ' + (d.proxy ? '<a href="' + esc(d.proxy) + '" target="_blank" rel="noopener">' + docName + esc(d.proxy_date || "") + ")</a>" : "filings") +
       (d.wiki && d.wiki.url ? ' and <a href="' + esc(d.wiki.url) + '" target="_blank" rel="noopener">Wikipedia</a>' : "") +
-      (d.how === "ai" ? "; career facts read from those texts by AI, nothing added" : "") +
+      (d.how === "ai" || d.how === "ai2" ? "; career facts read from those texts by AI, nothing added" : "") +
       ". Officers from Yahoo Finance. Stock returns are monthly closes with dividends, by calendar year when only years are given; S&amp;P 500 = SPY over the same months. Past results don’t predict the future. Updated " + esc(d.fetched || "") + ".</p>";
     return '<div class="owners lead">' + btn + '<div class="deep">' + out + "</div></div>";
   }

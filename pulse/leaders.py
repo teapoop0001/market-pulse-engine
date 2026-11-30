@@ -14,6 +14,12 @@ Sources (found with precise digging, 2026-11-29; all public, no login):
   - Yahoo chart (v8/finance/chart, monthly, adjusted): stock returns of earlier employers during and after the CEO's
     time there, and of this company since the CEO took over, each next to SPY over the same months.
 
+2026-11-29 (v2, "ai2"): every listed stock gets researched, not just the biggest. Foreign companies (no proxy) use the
+biographies in their SEC annual report (20-F / 40-F), then the 10-K's executive-officer list; Wikipedia gives the full
+career sections, not just the summary; names lose degree letters before matching. Extra facts per CEO, still only from
+the texts: where they are from, notable achievements / innovations / turnarounds / controversies, and what happened to
+each earlier company (acquired, listed, went bankrupt...). Backfill everything: python -m pulse.leaders --backfill
+
 Career facts are pulled out of the biography text by Claude when the claude CLI is available (local runs), told to use
 only what the text says; otherwise a simpler pattern reader is used. Nothing is invented: every company and year shown
 comes from the proxy or Wikipedia text, which the card links to.
@@ -24,6 +30,7 @@ import datetime as dt
 import html
 import json
 import re
+import threading
 import time
 import urllib.parse
 
@@ -45,9 +52,34 @@ def shard_of(key: str) -> int:      # same hash as the app's shardOf()
 
 
 # ------------------------------------------------------------ SEC
+_SEC_LOCK = threading.Lock()
+_SEC_LAST = [0.0]
+
+
 def _sec(url: str, ua: str) -> bytes:
-    time.sleep(0.15)                 # well under the SEC's 10 requests a second
+    with _SEC_LOCK:                  # well under the SEC's 10 requests a second, across all threads
+        wait = _SEC_LAST[0] + 0.15 - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _SEC_LAST[0] = time.time()
     return http_get(url, timeout=60, ua=ua)
+
+
+CRED = {"phd", "mba", "jd", "cfa", "cpa", "cmt", "peng", "ba", "bs", "ms", "bsc", "msc", "beng", "meng", "emba", "gaicd",
+        "graddipfin", "fca", "aca", "ca", "llb", "llm", "md", "dba", "hon", "preng", "obe", "cbe", "kbe", "frs", "freng", "esq",
+        "cfp", "frm", "ceng", "mphil", "dphil", "ma", "bcom", "mcom", "bba", "facc", "cma", "cia", "cisa", "pe"}
+
+
+def clean_name(name: str) -> str:
+    """'Lisa T. Su Ph.D.' -> 'Lisa T. Su'; 'Engineer Leonardo ...' -> 'Leonardo ...'; drops honorifics and degrees."""
+    n = re.sub(r"\([^)]*\)", " ", name or "")
+    n = re.sub(r"\s+", " ", n).strip()
+    n = re.sub(r"^(Mr|Ms|Mrs|Dr|Prof|Sir|Dame|Engineer|Eng|Ing|Lic)\.?\s+", "", n, flags=re.I)
+    n = n.split(",")[0]                                  # "Name, CPA" / "Name B.A., M.B.A."
+    words = n.split()
+    while len(words) > 2 and re.sub(r"[^a-z]", "", words[-1].lower()) in CRED:
+        words.pop()
+    return " ".join(words).strip(" ,")
 
 
 def _tickers(ua: str) -> dict:
@@ -93,18 +125,34 @@ def listed_ticker(company: str, ua: str) -> str | None:
     return None
 
 
+def _cik(t: str, ua: str):
+    return next((v["cik_str"] for v in _tickers(ua).values() if v["ticker"] == t.upper()), None)
+
+
+def sec_docs(t: str, ua: str, forms=("DEF 14A", "20-F", "40-F", "10-K")):
+    """Yields (plain text, url, filing date, form) for the latest filing of each form in order (lazy: stops when the
+    caller has what it needs). Proxy first; 20-F / 40-F for foreign companies; the 10-K lists executive officers."""
+    cik = _cik(t, ua)
+    if not cik:
+        return
+    rec = json.loads(_sec("https://data.sec.gov/submissions/CIK%010d.json" % cik, ua))["filings"]["recent"]
+    for want in forms:
+        for i, form in enumerate(rec["form"]):
+            if form == want:
+                url = "https://www.sec.gov/Archives/edgar/data/%d/%s/%s" % (cik, rec["accessionNumber"][i].replace("-", ""), rec["primaryDocument"][i])
+                try:
+                    raw = _sec(url, ua).decode("utf-8", "replace")
+                except Exception:  # noqa: BLE001
+                    break
+                txt = html.unescape(re.sub(r"<[^>]+>", " ", raw))
+                yield re.sub(r"\s+", " ", re.sub(r"[​ ]", " ", txt)), url, rec["filingDate"][i], form
+                break
+
+
 def proxy_text(t: str, ua: str) -> tuple[str, str, str] | None:
     """(plain text, url, filing date) of the latest DEF 14A, or None."""
-    cik = next((v["cik_str"] for v in _tickers(ua).values() if v["ticker"] == t.upper()), None)
-    if not cik:
-        return None
-    rec = json.loads(_sec("https://data.sec.gov/submissions/CIK%010d.json" % cik, ua))["filings"]["recent"]
-    for i, form in enumerate(rec["form"]):
-        if form == "DEF 14A":
-            url = "https://www.sec.gov/Archives/edgar/data/%d/%s/%s" % (cik, rec["accessionNumber"][i].replace("-", ""), rec["primaryDocument"][i])
-            raw = _sec(url, ua).decode("utf-8", "replace")
-            txt = html.unescape(re.sub(r"<[^>]+>", " ", raw))
-            return re.sub(r"\s+", " ", re.sub(r"[​ ]", " ", txt)), url, rec["filingDate"][i]
+    for txt, url, date, _form in sec_docs(t, ua, ("DEF 14A",)):
+        return txt, url, date
     return None
 
 
@@ -250,8 +298,34 @@ def wiki(name: str, company: str) -> dict | None:
             continue
         ext, desc = j.get("extract") or "", j.get("description") or ""
         if j.get("type") == "standard" and key in norm(ext + " " + desc):
-            return {"text": ext[:900], "url": (j.get("content_urls") or {}).get("desktop", {}).get("page", "")}
+            return {"text": ext[:900], "full": wiki_career(ti), "url": (j.get("content_urls") or {}).get("desktop", {}).get("page", "")}
     return None
+
+
+KEEP_SEC = re.compile(r"career|business|early|life|education|tenure|leadership|professional|executive|founding|ceo|chief|"
+                      r"controvers|recognition|awards|work|history|government|politic|investment|venture", re.I)
+DROP_SEC = re.compile(r"personal|references|external|see also|notes|bibliography|further|filmography|works cited|honou?rs list", re.I)
+
+
+def wiki_career(title: str) -> str:
+    """Plain text of the article's intro plus its career / early-life / controversy sections, up to ~6,000 characters."""
+    try:
+        j = json.loads(http_get("https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exsectionformat=wiki&format=json&redirects=1&titles=" +
+                                urllib.parse.quote(title), timeout=25, tries=1, ua=WIKI_UA))
+        page = next(iter(j["query"]["pages"].values()))
+        txt = page.get("extract") or ""
+    except Exception:  # noqa: BLE001
+        return ""
+    parts = re.split(r"\n(=+ [^=\n]+ =+)\n", txt)
+    out, keep = [parts[0].strip()], True
+    for i in range(1, len(parts) - 1, 2):
+        head = parts[i].strip("= ").strip()
+        level = len(parts[i]) - len(parts[i].lstrip("="))
+        if level <= 2:
+            keep = bool(KEEP_SEC.search(head)) and not DROP_SEC.search(head)
+        if keep and parts[i + 1].strip():
+            out.append(head + ": " + parts[i + 1].strip())
+    return re.sub(r"\s+\n", "\n", "\n".join(out))[:6000]
 
 
 # ------------------------------------------------------------ career facts
@@ -266,6 +340,53 @@ Person: %s. Current company: %s.
 TEXT:
 %s
 """
+
+
+PROMPT2 = """For each person below, extract their career as JSON from THAT PERSON'S TEXT ONLY. Use only facts the text states;
+never add companies, roles, years, outcomes or achievements from your own knowledge. Unknown values are null / [].
+Return a JSON array, one object per person in the same order, each exactly:
+{"t": "<ticker given>", "ceo_since": "YYYY-MM" or "YYYY" or null, "founder": true/false,
+ "origin": "where they are from / grew up / nationality, if stated (short)" or null,
+ "prior": [{"company": "...", "role": "...", "from": year or null, "to": year or null,
+            "outcome": "what happened to that company or their part of it, if the text says (e.g. 'acquired by Oracle in 2010', 'went public in 2004', 'filed for bankruptcy', 'revenue tripled')" or null}],
+ "education": ["degree, school", ...], "inside": [{"role": "...", "from": year or null}], "boards": ["other public company boards now", ...],
+ "highlights": ["notable things the text states: products or innovations they led, companies built or turned around, big deals, failures, controversies, awards", ...],
+ "summary": "one or two plain sentences about who they are and their track record"}
+"prior" = roles at OTHER organisations before this company, most recent first, at most 8. "inside" = roles at this company before becoming CEO, oldest first, at most 4.
+"highlights" = at most 5, each under 25 words, concrete, from the text. "ceo_since" = when they became CEO here ("YYYY-MM" if the month is stated).
+"""
+
+
+def ai_extract_batch(items: list[dict]) -> dict:
+    """items = [{"t", "name", "company", "text"}] -> {ticker: facts}. One Claude call for several people."""
+    from .analysis import ask_claude, find_claude
+    if not items or not find_claude():
+        return {}
+    body = PROMPT2 + "".join(f"\n===== PERSON {k + 1}: ticker {x['t']} | {x['name']} | current company: {x['company']}\nTEXT:\n{x['text'][:8500]}\n"
+                             for k, x in enumerate(items))
+    out = None
+    for attempt in range(2):
+        out = ask_claude(body, timeout=420)
+        if out and "[" in out:
+            break
+        time.sleep(15)
+    m = re.search(r"\[.*\]", out or "", re.S)
+    try:
+        arr = json.loads(m.group(0)) if m else []
+    except ValueError:
+        return {}
+    res = {}
+    by_t = {x["t"]: x for x in items}
+    for j in arr if isinstance(arr, list) else []:
+        x = by_t.get(str((j or {}).get("t") or "").upper()) if isinstance(j, dict) else None
+        if not x:
+            continue
+        low = norm(x["text"])
+        j["prior"] = [p for p in (j.get("prior") or []) if isinstance(p, dict) and p.get("company")
+                      and norm(p["company"]).split(" ")[0] in low][:8]          # keep only companies the text names
+        j["highlights"] = [str(h)[:220] for h in (j.get("highlights") or []) if h][:5]
+        res[x["t"]] = j
+    return res
 
 
 def ai_extract(name: str, company: str, text: str) -> dict | None:
@@ -311,18 +432,38 @@ def regex_extract(name: str, company: str, text: str) -> dict:
 
 
 # ------------------------------------------------------------ one company
-def build_one(t: str, company: str, ua: str, op, crumb) -> dict:
+def gather(t: str, company: str, ua: str, op, crumb) -> dict:
+    """Everything from the network for one company: officers, the CEO's name, biography texts. No AI yet."""
     offs = officers(op, crumb, t) if op else []
     ceo = pick_ceo(offs)
-    px = proxy_text(t, ua)
-    name = (ceo or {}).get("name") or (ceo_from_proxy(px[0]) if px else None)
+    name, bio, src_doc, first_txt = (ceo or {}).get("name"), "", None, None
+    for txt, url, date, form in sec_docs(t, ua):
+        if first_txt is None:
+            first_txt = txt
+        if not name:
+            name = ceo_from_proxy(txt)
+        if name:
+            bio = bio_from_proxy(txt, clean_name(name))
+            if bio:
+                src_doc = (url, date, form)
+                break
+            if src_doc is None:
+                src_doc = (url, date, form)
     if not name:
         return {"t": t, "none": 1, "fetched": dt.date.today().isoformat()}
-    bio = bio_from_proxy(px[0], name) if px else ""
-    wk = wiki(name, company)
-    text = (bio + ("\n\nWikipedia: " + wk["text"] if wk else "")).strip()
-    facts = (ai_extract(name, company, text) if text else None) or (regex_extract(name, company, text) if text else {})
-    src = "ai" if facts and facts.get("summary") is not None else "pattern"
+    cn = clean_name(name)
+    wk = wiki(cn, company)
+    text = (bio + ("\n\nWikipedia: " + (wk.get("full") or wk["text"]) if wk else "")).strip()
+    return {"t": t, "company": company, "name": cn, "ceo": ceo, "offs": offs, "bio": bio, "wk": wk, "text": text, "doc": src_doc}
+
+
+def finish(g: dict, facts: dict | None, ua: str, how: str) -> dict:
+    """The stored record: facts (from AI or the pattern reader) plus stock records for listed earlier employers."""
+    if g.get("none"):
+        return g
+    t, company, text, ceo, offs = g["t"], g["company"], g["text"], g["ceo"], g["offs"]
+    if not facts:
+        facts, how = (regex_extract(g["name"], company, text) if text else {}), "pattern"
     for p in facts.get("prior") or []:
         tk = listed_ticker(p["company"], ua)
         if tk and tk != t:
@@ -333,12 +474,23 @@ def build_one(t: str, company: str, ua: str, op, crumb) -> dict:
         m = re.search(r"(?:founded|co-founded) [^.]{0,40}? in (\d{4}) and has (?:served|been)[^.]{0,80}Chief Executive|Chief Executive Officer since (?:\w+ )?(\d{4})", text)
         since = next((g for g in (m.groups() if m else []) if g), None)
     here = perf(t, since, None) if since else None
-    return {"t": t, "name": re.sub(r"^(Mr|Ms|Mrs|Dr)\.?\s+", "", re.sub(r"\s+", " ", name)), "title": (ceo or {}).get("title") or "Chief Executive Officer",
+    doc = g.get("doc") or (None, None, None)
+    return {"t": t, "name": g["name"], "title": (ceo or {}).get("title") or "Chief Executive Officer",
             "age": (ceo or {}).get("age"), "born": (ceo or {}).get("yearBorn"), "pay": ((ceo or {}).get("totalPay") or {}).get("raw") if isinstance((ceo or {}).get("totalPay"), dict) else (ceo or {}).get("totalPay"),
             "since": since, "founder": bool(facts.get("founder")), "here": here, "prior": facts.get("prior") or [], "edu": facts.get("education") or [],
-            "inside": facts.get("inside") or [], "boards": facts.get("boards") or [], "summary": facts.get("summary"), "bio": bio[:1600], "wiki": wk,
-            "proxy": px[1] if px else None, "proxy_date": px[2] if px else None, "how": src, "fetched": dt.date.today().isoformat(),
-            "others": [[re.sub(r"^(Mr|Ms|Mrs|Dr)\.?\s+", "", re.sub(r"\s+", " ", o.get("name", ""))), o.get("title"), o.get("age")] for o in offs if o is not ceo][:4]}
+            "inside": facts.get("inside") or [], "boards": facts.get("boards") or [], "summary": facts.get("summary"), "bio": g["bio"][:1600],
+            "wiki": ({"text": g["wk"]["text"], "url": g["wk"]["url"]} if g.get("wk") else None),
+            "origin": facts.get("origin"), "highlights": facts.get("highlights") or [],
+            "proxy": doc[0], "proxy_date": doc[1], "doc_form": doc[2], "how": how, "fetched": dt.date.today().isoformat(),
+            "others": [[clean_name(o.get("name", "")), o.get("title"), o.get("age")] for o in offs if o is not ceo][:4]}
+
+
+def build_one(t: str, company: str, ua: str, op, crumb) -> dict:
+    g = gather(t, company, ua, op, crumb)
+    if g.get("none") or not g["text"]:
+        return finish(g, None, ua, "pattern")
+    facts = ai_extract_batch([g]).get(t)
+    return finish(g, facts, ua, "ai2" if facts else "pattern")
 
 
 def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max_age_days: int = 30, budget_s: int = 420) -> int:
@@ -359,7 +511,7 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
         f = CACHE / f"{t}.json"
         if f.exists() and now - f.stat().st_mtime < max_age_days * 86400:
             try:
-                weak = json.loads(f.read_text(encoding="utf-8")).get("how") == "pattern" and have_ai
+                weak = json.loads(f.read_text(encoding="utf-8")).get("how") in ("pattern", "ai") and have_ai
             except ValueError:
                 weak = True
             if not weak:
@@ -369,6 +521,12 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
             done += 1
         except Exception as e:  # noqa: BLE001
             log(f"leaders: {t} failed: {e}")
+    n = write_shards()
+    log(f"leaders: {done} refreshed, {n} companies with leadership data")
+    return n
+
+
+def write_shards() -> int:
     shards = [dict() for _ in range(SHARDS)]
     n = 0
     for f in CACHE.glob("*.json"):
@@ -383,10 +541,92 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
         shards[shard_of("c:" + f.stem)]["c:" + f.stem] = rec
         n += 1
     OUT.mkdir(parents=True, exist_ok=True)
-    for i, s in enumerate(shards):
-        (OUT / f"{i}.json").write_text(json.dumps(s, separators=(",", ":")), encoding="utf-8")
-    log(f"leaders: {done} refreshed, {n} companies with leadership data")
+    for i, sh in enumerate(shards):
+        (OUT / f"{i}.json").write_text(json.dumps(sh, separators=(",", ":")), encoding="utf-8")
     return n
+
+
+def backfill(cfg: dict, gather_threads: int = 6, ai_parallel: int = 4, batch: int = 6, limit: int | None = None) -> None:
+    """Research every listed stock (biggest first) that has no v2 record yet. Network work runs in parallel threads,
+    Claude reads several biographies per call; shards are rewritten every ~100 companies so the app fills in as it goes."""
+    from concurrent.futures import ThreadPoolExecutor
+    from .sec13f import _ua
+    from .sources import _yahoo_session
+    CACHE.mkdir(parents=True, exist_ok=True)
+    ua = _ua(cfg)
+    op, crumb = _yahoo_session()
+    si = json.loads((ROOT / "app" / "data" / "search-index.json").read_text(encoding="utf-8"))
+    inv = {}
+    try:
+        inv = {r["t"]: r for r in json.loads((ROOT / "app" / "data" / "invest.json").read_text(encoding="utf-8")).get("stocks", []) if isinstance(r, dict) and r.get("t")}
+    except Exception:  # noqa: BLE001
+        pass
+    todo = []
+    for row in si.get("stocks") or []:
+        t, nm, kind = row[0], row[1], row[2]
+        if kind == "ETF" or re.search(r"\b(ETF|Fund|Trust|ETN|Index|Acquisition Corp|SPAC|Notes?|Warrants?|Units?|Preferred|Depositary Shares? Series)\b", nm or "", re.I):
+            continue
+        f = CACHE / f"{t}.json"
+        if f.exists():
+            try:
+                r = json.loads(f.read_text(encoding="utf-8"))
+                if r.get("how") == "ai2" or (r.get("none") and time.time() - f.stat().st_mtime < 30 * 86400):
+                    continue
+            except ValueError:
+                pass
+        todo.append((t, nm, (inv.get(t) or {}).get("mcap") or 0))
+    todo.sort(key=lambda x: -x[2])
+    if limit:
+        todo = todo[:limit]
+    log(f"leaders backfill: {len(todo)} companies to research")
+    lock, pending, stats = threading.Lock(), [], {"done": 0, "none": 0, "ai": 0, "pattern": 0, "since_write": 0}
+    ai_pool = ThreadPoolExecutor(max_workers=ai_parallel)
+
+    def save(rec):
+        (CACHE / f"{rec['t']}.json").write_text(json.dumps(rec), encoding="utf-8")
+        with lock:
+            stats["done"] += 1
+            stats["since_write"] += 1
+            stats["none" if rec.get("none") else ("ai" if rec.get("how") == "ai2" else "pattern")] += 1
+            if stats["since_write"] >= 100:
+                stats["since_write"] = 0
+                n = write_shards()
+                log(f"leaders backfill: {stats['done']}/{len(todo)} done ({stats['ai']} ai, {stats['pattern']} pattern, {stats['none']} no CEO); {n} in the app")
+
+    def run_batch(gs):
+        try:
+            facts = ai_extract_batch(gs)
+        except Exception as e:  # noqa: BLE001
+            log(f"leaders backfill: AI batch failed: {e}"); facts = {}
+        for g in gs:
+            try:
+                save(finish(g, facts.get(g["t"]), ua, "ai2" if facts.get(g["t"]) else "pattern"))
+            except Exception as e:  # noqa: BLE001
+                log(f"leaders backfill: {g['t']} failed: {e}")
+
+    def one(item):
+        t, nm, _ = item
+        try:
+            g = gather(t, nm, ua, op, crumb)
+        except Exception as e:  # noqa: BLE001
+            log(f"leaders backfill: {t} gather failed: {e}"); return
+        if g.get("none") or not g.get("text"):
+            save(finish(g, None, ua, "pattern")); return
+        with lock:
+            pending.append(g)
+            ready = pending[:batch] if len(pending) >= batch else None
+            if ready:
+                del pending[:batch]
+        if ready:
+            ai_pool.submit(run_batch, ready)
+
+    with ThreadPoolExecutor(max_workers=gather_threads) as ex:
+        list(ex.map(one, todo))
+    if pending:
+        ai_pool.submit(run_batch, list(pending))
+    ai_pool.shutdown(wait=True)
+    n = write_shards()
+    log(f"leaders backfill: finished {stats['done']} ({stats['ai']} ai, {stats['pattern']} pattern, {stats['none']} no CEO); {n} companies in the app")
 
 
 if __name__ == "__main__":          # python -m pulse.leaders NVDA "NVIDIA" ...  (one-off test)
@@ -397,6 +637,9 @@ if __name__ == "__main__":          # python -m pulse.leaders NVDA "NVIDIA" ... 
     if loc.exists():
         cfg.update(json.loads(loc.read_text(encoding="utf-8")))
     a = sys.argv[1:]
+    if a and a[0] == "--backfill":
+        backfill(cfg, limit=int(a[1]) if len(a) > 1 else None)
+        raise SystemExit(0)
     from .sec13f import _ua
     from .sources import _yahoo_session
     CACHE.mkdir(parents=True, exist_ok=True)
