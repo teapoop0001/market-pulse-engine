@@ -57,7 +57,11 @@ def parse_name(stem: str) -> tuple[str, int | None]:
     t = re.sub(r"\s*\((\d+)\)\s*$", "", stem.strip())               # Drive's duplicate marker "(1)"
     t = re.sub(r"\s*\([^)]*\)\s*", " ", t)                           # notes in brackets
     bpm = None
-    m = re.match(r"^(\d{1,3})\s+(.+)$", t.strip())
+    m = re.search(r"\b(?:bpm\s*(\d{2,3})|(\d{2,3})\s*bpm)\b", t, re.I)       # "Bpm 128 welcome..." / "...128bpm"
+    if m and 60 <= int(m.group(1) or m.group(2)) <= 220:
+        bpm = int(m.group(1) or m.group(2))
+        t = (t[:m.start()] + " " + t[m.end():]).strip()
+    m = re.match(r"^(\d{1,3})\s+(.+)$", t.strip()) if bpm is None else None
     if m:
         n = int(m.group(1))
         if 60 <= n <= 220:
@@ -164,6 +168,10 @@ def _sync(cfg, src, ff, max_new, budget_s, push) -> int:
             pass
         tracks.pop(h)
         changed += 1
+    for v in tracks.values():                                                   # naming rules apply to existing tracks too
+        if v.get("src"):
+            v["t"], v["bpm"] = parse_name(Path(v["src"]).stem)
+            v["kind"] = "beat" if v["bpm"] else "song"
     keep = {v["f"] for v in tracks.values()}
     for f in (SITE / "tracks").glob("*.m4a"):                                   # leftovers from failed runs
         if f.name not in keep:
@@ -199,12 +207,11 @@ def publish(cfg: dict) -> bool:
                                              '<p>Music for the Wickline game in <a href="https://teapoop0001.github.io/market-pulse/">Market Pulse</a>. '
                                              'Track list: <a href="music.json">music.json</a></p>\n', encoding="utf-8")
         _git("add", "-A")
-        if not _git("status", "--porcelain").stdout.strip():
-            return True
         owner = repo.split("/")[0]
-        _git("-c", f"user.name={owner}", "-c", f"user.email={owner}@users.noreply.github.com", "commit", "-q", "-m",
-             f"Wickline soundtrack {dt.datetime.now():%Y-%m-%d %H:%M}")
-        r = _git("push", "-q", f"https://github.com/{repo}.git", "main", check=False)
+        if _git("status", "--porcelain").stdout.strip():
+            _git("-c", f"user.name={owner}", "-c", f"user.email={owner}@users.noreply.github.com", "commit", "-q", "-m",
+                 f"Wickline soundtrack {dt.datetime.now():%Y-%m-%d %H:%M}")
+        r = _git("push", "-q", f"https://github.com/{repo}.git", "main", check=False)     # also sends anything an earlier push missed
         if r.returncode != 0:
             log(f"music: push to {repo} failed: {r.stderr.strip()[-200:]}")
             return False
