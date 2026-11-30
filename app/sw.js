@@ -1,7 +1,7 @@
 // Market Pulse offline support. The app's own files load fresh from the network whenever it answers within a few seconds
 // (so a new version shows on the very next open, with no reload mid-animation); the saved copy is used when offline or
 // slow. The news feed works the same way. Bump VERSION when app files change.
-const VERSION = "mp-shell-57";
+const VERSION = "mp-shell-58";
 const GAMES = "mp-games";            // Wickline and the tax calculator: kept so they open instantly and offline
 const SHELL = ["./", "index.html", "app.css", "app.js", "manifest.webmanifest", "icon.svg", "bg-candles.svg"];
 const WAIT_MS = 3500;
@@ -40,6 +40,7 @@ function fresh(request, cacheName, cacheKey) {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  if (url.pathname.indexOf("/wickline-music/") >= 0) return;       // Wickline soundtrack: stream straight from the network (range requests)
   if (url.pathname.endsWith("/data/feed.json")) { e.respondWith(fresh(e.request, "mp-feed", "data/feed.json")); return; }
   if (/\/market-pulse\/(wickline|taxes)\//.test(url.pathname) && (e.request.mode === "navigate" || /\.(html?)?$|\/$/.test(url.pathname))) {
     e.respondWith(fresh(e.request, GAMES)); return;      // quick check for a new version (tiny if unchanged), saved copy when offline or slow
