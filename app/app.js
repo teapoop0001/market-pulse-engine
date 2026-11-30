@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-52";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-53";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -2285,6 +2285,15 @@
   });
   try { S.msort = JSON.parse(localStorage.getItem("mp-msort") || "{}"); } catch (err) { S.msort = {}; }
   window.addEventListener("hashchange", route);
+  // Play Wickline: the app fades out, then the game's own launch animation takes over
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a.pr-wick");
+    if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    document.body.style.transition = "opacity .28s ease"; document.body.style.opacity = "0";
+    setTimeout(function () { location.href = a.href; }, 280);
+  });
+  window.addEventListener("pageshow", function () { document.body.style.opacity = ""; });   // coming back: visible again
   window.addEventListener("scroll", function () {      // the floating search shows once the search box has scrolled away
     var b = app.querySelector(".fab");
     if (b) b.classList.toggle("away", window.scrollY < 160);
