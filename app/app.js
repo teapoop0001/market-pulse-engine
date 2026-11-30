@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-56";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-57";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -794,6 +794,11 @@
     stk: ["Stock dividend", "A dividend paid in new shares instead of cash: a 10% stock dividend gives 11 shares for every 10 you own. It works like a small split; the price adjusts down and your total value stays the same."],
     you: ["What a split means for you", "Nothing to do: your broker adjusts your shares and your cost per share automatically on the split date (the effective date). Charts and past prices are adjusted so they compare fairly, options contracts are adjusted too, and fractional shares left over are paid in cash. A split never changes what the company is worth."]
   };
+  function bigWords(v) {                         // 2.25e19 -> "22.5 quintillion"
+    var u = [[1e18, "quintillion"], [1e15, "quadrillion"], [1e12, "trillion"]];
+    for (var i = 0; i < u.length; i++) if (v >= u[i][0]) { var x = v / u[i][0]; return (x >= 1000 ? Math.round(x).toLocaleString("en-US") : x.toFixed(x < 10 ? 1 : 0)) + " " + u[i][1]; }
+    return Math.round(v).toLocaleString("en-US");
+  }
   function splKind(n, o) {
     var whole = n === Math.round(n) && o === Math.round(o);
     if (!whole || n > 100 || o > 1000) return "adj";
@@ -831,8 +836,8 @@
         return "<li><span>" + ddate(x[0]) + '</span><small><span class="lbadge ' + (k === "rev" ? "bad" : k === "adj" ? "" : "good") + '">' + (k === "rev" ? "Reverse" : k === "adj" ? "Adjustment" : "Split") + "</span> " + splRatio(x[1], x[2], k) + "</small></li>"; }).join("") + "</ol>";
       var firstReal = rows.filter(function (x) { return splKind(x[1], x[2]) !== "adj"; }).pop();
       if (nReal) out += '<p class="lsum">1 share owned before the first split (' + esc(firstReal[0].slice(0, 4)) + ") is <b>" +
-        (real >= 1 ? real.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " shares" : real.toLocaleString("en-US", { maximumFractionDigits: 4 }) + " of a share") + "</b> today" +
-        (real < 1 ? ": it takes " + Math.round(1 / real).toLocaleString("en-US") + " old shares to make one share now." : ".") + "</p>";
+        (real >= 1 ? real.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " shares" : real >= 0.0001 ? real.toLocaleString("en-US", { maximumFractionDigits: 4 }) + " of a share" : "almost nothing") + "</b> today" +
+        (real < 1 ? ": it takes " + (1 / real >= 1e12 ? "about " + bigWords(1 / real) : Math.round(1 / real).toLocaleString("en-US")) + " old shares to make one share now." : ".") + "</p>";
       if (nRev >= 2) out += '<p class="note warnnote">' + nRev + " reverse splits: a pattern that usually comes with heavy dilution and a long falling price.</p>";
     } else if (!d.up) out += '<p class="note">' + esc(r.name || r.t) + " has never split its shares" + (d.first ? " since it started trading in " + esc(d.first.slice(0, 4)) : "") + ".</p>";
     out += splChips(kinds, t) + '<p class="note">Splits since the stock first traded, from Yahoo Finance; announced splits from Nasdaq\u2019s split calendar. Tap a bubble to learn what each kind means.</p>';
