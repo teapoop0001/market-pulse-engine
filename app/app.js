@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-51";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-52";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -2056,7 +2056,8 @@
     splashGone = true;
     var el = document.getElementById("splash");
     if (!el) return;
-    var wait = Math.max(0, SPLASH_MIN - (window.performance ? performance.now() : SPLASH_MIN));
+    var back = /\/wickline\//.test(document.referrer || "");     // coming back from Wickline: no opening show, straight to Practice
+    var wait = back ? 0 : Math.max(0, SPLASH_MIN - (window.performance ? performance.now() : SPLASH_MIN));
     setTimeout(function () {
       el.className = "done";
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 700);
