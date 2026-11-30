@@ -29,6 +29,7 @@ Output: app/data/ceo/<0-39>.json shards, loaded by the app only when a card's Le
 import datetime as dt
 import html
 import json
+import os
 import re
 import threading
 import time
@@ -360,7 +361,8 @@ Return a JSON array, one object per person in the same order, each exactly:
 def ai_extract_batch(items: list[dict]) -> dict:
     """items = [{"t", "name", "company", "text"}] -> {ticker: facts}. One Claude call for several people."""
     from .analysis import ask_claude, find_claude
-    if not items or not find_claude():
+    import os
+    if not items or not find_claude() or os.environ.get("MP_LEADERS_NO_AI"):   # backfill without AI: basics now, AI later
         return {}
     body = PROMPT2 + "".join(f"\n===== PERSON {k + 1}: ticker {x['t']} | {x['name']} | current company: {x['company']}\nTEXT:\n{x['text'][:8500]}\n"
                              for k, x in enumerate(items))
@@ -431,6 +433,30 @@ def regex_extract(name: str, company: str, text: str) -> dict:
             "prior": prior[:6], "education": [e.strip() for e in edu[:3]], "boards": [], "summary": None}
 
 
+MONTHS = {m: i + 1 for i, m in enumerate(["january", "february", "march", "april", "may", "june", "july", "august", "september",
+                                          "october", "november", "december"])}
+CEO_T = r"(?:President and |Co-)?(?:Chief Executive Officer|CEO)"
+
+
+def ceo_since_text(text: str, name: str = "") -> str | None:
+    """When they became CEO, from the biography wording: 'has served as our CEO since March 2019', 'was appointed Chief
+    Executive Officer in January 2020', 'became CEO in 2014', 'CEO (2018-present)', 'founded X in 1998 and has led it'."""
+    if not text:
+        return None
+    pats = [CEO_T + r"[^.;]{0,80}?\bsince (?:(\w+) )?(?:\d{1,2}, )?(\d{4})",
+            r"(?:appointed|named|became|promoted to|elected|assumed the role of|took over as)(?: as)?(?: our| the Company.s| its)?(?: President and)? " + CEO_T + r"[^.;]{0,60}?\bin (?:(\w+) )?(?:\d{1,2}, )?(\d{4})",
+            r"(?:In|in|Since|since) (?:(\w+) )?(\d{4}),? (?:he|she|Mr\.? \w+|Ms\.? \w+)? ?(?:was appointed|became|was named|assumed)[^.;]{0,40}?" + CEO_T,
+            CEO_T + r"[^.;]{0,30}?\((?:(\w+) )?(\d{4})\s*[-–]\s*(?:present|now|today)?\)",
+            r"(?:co-)?founded [^.;]{0,60}? in ()(\d{4})[^.;]{0,80}?(?:has (?:served|been|led)|ever since|since then)"]
+    for pat in pats:
+        m = re.search(pat, text, re.I)
+        if m:
+            mon, yr = (m.group(1) or "").lower(), m.group(2)
+            if yr and 1950 <= int(yr) <= dt.date.today().year:
+                return f"{yr}-{MONTHS[mon]:02d}" if mon in MONTHS else yr
+    return None
+
+
 # ------------------------------------------------------------ one company
 def gather(t: str, company: str, ua: str, op, crumb) -> dict:
     """Everything from the network for one company: officers, the CEO's name, biography texts. No AI yet."""
@@ -469,10 +495,7 @@ def finish(g: dict, facts: dict | None, ua: str, how: str) -> dict:
         if tk and tk != t:
             p["t"] = tk
             p["perf"] = perf(tk, p.get("from"), p.get("to"))
-    since = facts.get("ceo_since")
-    if not since:
-        m = re.search(r"(?:founded|co-founded) [^.]{0,40}? in (\d{4}) and has (?:served|been)[^.]{0,80}Chief Executive|Chief Executive Officer since (?:\w+ )?(\d{4})", text)
-        since = next((g for g in (m.groups() if m else []) if g), None)
+    since = facts.get("ceo_since") or ceo_since_text(text, g["name"])
     here = perf(t, since, None) if since else None
     doc = g.get("doc") or (None, None, None)
     return {"t": t, "name": g["name"], "title": (ceo or {}).get("title") or "Chief Executive Officer",
@@ -505,8 +528,14 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
     have_ai = bool(find_claude())
     done, now = 0, time.time()
     t_end = time.time() + budget_s                 # never hold up a Market Pulse update: the rest waits for the next run
+    try:                                           # after the priority list: every other listed stock (upgrades basic records)
+        si = json.loads((ROOT / "app" / "data" / "search-index.json").read_text(encoding="utf-8"))
+        priority = list(priority) + [(r[0], r[1]) for r in si.get("stocks") or [] if r[2] != "ETF"]
+    except Exception:  # noqa: BLE001
+        pass
+    gathered = []
     for t, company in priority:
-        if done >= max_new or time.time() > t_end:
+        if len(gathered) + done >= max_new or time.time() > t_end:
             break
         f = CACHE / f"{t}.json"
         if f.exists() and now - f.stat().st_mtime < max_age_days * 86400:
@@ -517,16 +546,36 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
             if not weak:
                 continue
         try:
-            f.write_text(json.dumps(build_one(t, company, ua, op, crumb)), encoding="utf-8")
-            done += 1
+            g = gather(t, company, ua, op, crumb)
         except Exception as e:  # noqa: BLE001
-            log(f"leaders: {t} failed: {e}")
+            log(f"leaders: {t} failed: {e}"); continue
+        if g.get("none") or not g.get("text"):
+            f.write_text(json.dumps(finish(g, None, ua, "pattern")), encoding="utf-8"); done += 1
+        else:
+            gathered.append(g)
+    for i in range(0, len(gathered), 6):           # several biographies per Claude call: light on the usage limit
+        part = gathered[i:i + 6]
+        facts = ai_extract_batch(part) if have_ai else {}
+        for g in part:
+            try:
+                (CACHE / f"{g['t']}.json").write_text(json.dumps(finish(g, facts.get(g["t"]), ua, "ai2" if facts.get(g["t"]) else "pattern")), encoding="utf-8")
+                done += 1
+            except Exception as e:  # noqa: BLE001
+                log(f"leaders: {g['t']} failed: {e}")
+    try:
+        fill_since(cfg, budget_s=60)                # "CEO since" for records the biography doesn't date
+    except Exception as e:  # noqa: BLE001
+        log(f"leaders: CEO dates failed: {e}")
     n = write_shards()
     log(f"leaders: {done} refreshed, {n} companies with leadership data")
     return n
 
 
 def write_shards() -> int:
+    try:
+        extra = json.loads((CACHE / "_since.json").read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        extra = {}
     shards = [dict() for _ in range(SHARDS)]
     n = 0
     for f in CACHE.glob("*.json"):
@@ -538,6 +587,10 @@ def write_shards() -> int:
             continue
         if rec.get("none"):
             continue
+        if not rec.get("since"):                   # older records: read the date from the stored biography text
+            rec["since"] = ceo_since_text((rec.get("bio") or "") + " " + ((rec.get("wiki") or {}).get("text") or ""), rec.get("name") or "")
+        if not rec.get("since") and (extra.get(f.stem) or [None])[0]:   # else Wikidata / the SEC 8-K (fill_since)
+            rec["since"], rec["since_src"] = extra[f.stem][0], extra[f.stem][1]
         shards[shard_of("c:" + f.stem)]["c:" + f.stem] = rec
         n += 1
     OUT.mkdir(parents=True, exist_ok=True)
@@ -546,7 +599,7 @@ def write_shards() -> int:
     return n
 
 
-def backfill(cfg: dict, gather_threads: int = 6, ai_parallel: int = 4, batch: int = 6, limit: int | None = None) -> None:
+def backfill(cfg: dict, gather_threads: int = 6, ai_parallel: int = 1, batch: int = 6, limit: int | None = None) -> None:
     """Research every listed stock (biggest first) that has no v2 record yet. Network work runs in parallel threads,
     Claude reads several biographies per call; shards are rewritten every ~100 companies so the app fills in as it goes."""
     from concurrent.futures import ThreadPoolExecutor
@@ -571,6 +624,8 @@ def backfill(cfg: dict, gather_threads: int = 6, ai_parallel: int = 4, batch: in
             try:
                 r = json.loads(f.read_text(encoding="utf-8"))
                 if r.get("how") == "ai2" or (r.get("none") and time.time() - f.stat().st_mtime < 30 * 86400):
+                    continue
+                if os.environ.get("MP_LEADERS_NO_AI"):        # no-AI pass: only companies never researched
                     continue
             except ValueError:
                 pass
@@ -648,3 +703,102 @@ if __name__ == "__main__":          # python -m pulse.leaders NVDA "NVIDIA" ... 
         r = build_one(a[i], a[i + 1], _ua(cfg), op, crumb)
         (CACHE / f"{a[i]}.json").write_text(json.dumps(r), encoding="utf-8")
         print(json.dumps({k: v for k, v in r.items() if k not in ("bio",)}, indent=1)[:2500])
+
+
+# ------------------------------------------------------------ "CEO since" for every company (2026-11-29)
+SINCE_CACHE = CACHE / "_since.json"
+WD_QUERY = """SELECT ?ticker ?ceoLabel ?start WHERE { ?co p:P414 ?ex . ?ex pq:P249 ?ticker . ?co p:P169 ?st . ?st ps:P169 ?ceo .
+  OPTIONAL { ?st pq:P580 ?start } FILTER NOT EXISTS { ?st pq:P582 ?end } SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } }"""
+
+
+def _surname(n: str) -> str:
+    w = [x for x in re.split(r"[\s,.]+", clean_name(n or "")) if len(x) > 1]
+    return norm(w[-1]) if w else ""
+
+
+def wikidata_since() -> dict:
+    """{ticker: (CEO name, 'YYYY' or 'YYYY-MM')} from Wikidata's company records (one query, cached a week)."""
+    f = CACHE / "_wikidata_ceo.json"
+    if f.exists() and time.time() - f.stat().st_mtime < 7 * 86400:
+        return json.loads(f.read_text(encoding="utf-8"))
+    out = {}
+    try:
+        j = json.loads(http_get("https://query.wikidata.org/sparql?format=json&query=" + urllib.parse.quote(WD_QUERY), timeout=90, tries=2, ua=WIKI_UA))
+        for b in j["results"]["bindings"]:
+            st = (b.get("start") or {}).get("value", "")
+            if not st:
+                continue
+            y, m, d = st[:4], st[5:7], st[8:10]
+            out[b["ticker"]["value"].upper()] = [b["ceoLabel"]["value"], y if (m, d) == ("01", "01") else f"{y}-{m}"]
+        f.write_text(json.dumps(out), encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        log(f"leaders: wikidata CEO dates unavailable: {e}")
+        if f.exists():
+            return json.loads(f.read_text(encoding="utf-8"))
+    return out
+
+
+EFFECTIVE = re.compile(r"effective (?:as of )?(" + "|".join(m.capitalize() for m in MONTHS) + r") (?:\d{1,2}, )?(\d{4})")
+
+
+def sec_8k_since(name: str, ua: str) -> str | None:
+    """The 8-K (Item 5.02) that named this person CEO: SEC full-text search, then the filing's own wording."""
+    cn = clean_name(name)
+    sur = cn.split(" ")[-1] if cn else ""
+    if not sur:
+        return None
+    q = urllib.parse.quote(f'"{cn}" "Chief Executive Officer"')
+    try:
+        j = json.loads(_sec(f"https://efts.sec.gov/LATEST/search-index?q={q}&forms=8-K", ua))
+    except Exception:  # noqa: BLE001
+        return None
+    # the search result carries the document id: fetch each candidate filing and read the appointment sentence
+    for h in sorted(j.get("hits", {}).get("hits", []), key=lambda h: h["_source"].get("file_date") or ""):
+        s = h["_source"]
+        if "5.02" not in (s.get("items") or []) or not s.get("ciks"):
+            continue
+        adsh, _, docname = h["_id"].partition(":")
+        url = "https://www.sec.gov/Archives/edgar/data/%d/%s/%s" % (int(s["ciks"][0]), adsh.replace("-", ""), docname)
+        try:
+            raw = _sec(url, ua).decode("utf-8", "replace")
+        except Exception:  # noqa: BLE001
+            continue
+        txt = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", raw)))
+        for sent in re.split(r"(?<=[.;])\s+", txt):
+            if sur in sent and re.search(r"(appoint|nam|elect|promot|succeed|become|serve)\w*[^.]{0,120}(Chief Executive Officer|CEO)", sent) \
+                    and not re.search(r"(resign|retire|step(?:ped)? down|depart|terminat)\w*[^.]{0,60}" + re.escape(sur), sent):
+                m = EFFECTIVE.search(sent)
+                if m:
+                    return f"{m.group(2)}-{MONTHS[m.group(1).lower()]:02d}"
+                return (s.get("file_date") or "")[:7] or None
+    return None
+
+
+def fill_since(cfg: dict, budget_s: int = 90) -> int:
+    """Gives every researched company a 'CEO since' date: the biography, else Wikidata (same CEO name), else the SEC
+    8-K that announced the appointment. Results kept in _since.json; returns how many were filled this run."""
+    from .sec13f import _ua
+    ua = _ua(cfg)
+    have = json.loads(SINCE_CACHE.read_text(encoding="utf-8")) if SINCE_CACHE.exists() else {}
+    wd = wikidata_since()
+    end, n = time.time() + budget_s, 0
+    for f in CACHE.glob("*.json"):
+        if f.stem.startswith("_") or time.time() > end:
+            continue
+        try:
+            rec = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if rec.get("none") or rec.get("since") or f.stem in have:
+            continue
+        if ceo_since_text((rec.get("bio") or "") + " " + ((rec.get("wiki") or {}).get("text") or "")):
+            continue                                    # write_shards reads it from the text
+        w = wd.get(f.stem)
+        if w and _surname(w[0]) and _surname(w[0]) == _surname(rec.get("name")):
+            have[f.stem] = [w[1], "Wikidata"]; n += 1
+            continue
+        s = sec_8k_since(rec.get("name") or "", ua)
+        have[f.stem] = [s, "SEC 8-K"] if s else [None, "not found"]
+        n += bool(s)
+    SINCE_CACHE.write_text(json.dumps(have), encoding="utf-8")
+    return n
