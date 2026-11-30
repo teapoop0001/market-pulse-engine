@@ -101,6 +101,11 @@ def build_app_feed(cfg: dict, con) -> None:
     except Exception as e:  # noqa: BLE001
         log(f"price history failed: {e}")
     from pulse import publish_app
+    try:                                     # Wickline soundtrack: new beats/songs from the Drive folder (pulse/music.py)
+        from pulse import music
+        music.sync(cfg, max_new=int(cfg.get("music_per_run", 25)))
+    except Exception as e:  # noqa: BLE001
+        log(f"music: sync failed: {e}")
     if publish_app.publish(cfg, con):        # push the app + fresh data to GitHub Pages (throttled; never raises)
         from pulse import cloud              # then keep the cloud engine on the same code
         h = cloud.code_hash()
@@ -544,6 +549,11 @@ def main(argv: list[str]) -> int:
             from pulse import splits
             si = json.loads((ROOT / "app" / "data" / "search-index.json").read_text(encoding="utf-8"))
             splits.run([r[0] for r in si.get("stocks") or []], per_run=int(args[1]) if len(args) > 1 else 600, budget_s=3000)
+            return 0
+        if mode == "music":                      # Wickline soundtrack now: python market_pulse.py music [N] [--no-push] (pulse/music.py)
+            from pulse import music
+            n = int(args[1]) if len(args) > 1 and args[1].isdigit() else 400
+            music.sync(load_cfg(), max_new=n, budget_s=7200, push="--no-push" not in args)
             return 0
         if mode == "about":                      # About / what sets it apart: about sources N | about ai N (pulse/profiles.py)
             from pulse import profiles
