@@ -1,7 +1,7 @@
 """Cloud runs: keeps the public app live around the clock from GitHub Actions, whether or not the home PC is on.
 
 Two halves:
-  run(site_dir)   called by the workflow in the public engine repo every 30 minutes: collects news into its own copy of
+  run(site_dir)   called by the workflow in the public engine repo every 15 minutes: collects news into its own copy of
                   the archive, rebuilds data/feed.json and copies it (plus the app shell) into a checkout of the site
                   repo, which the workflow then pushes to GitHub Pages. Claude briefs, the Invest screen and the search
                   files are written by the home PC; the cloud carries them over from the last published feed, so the
@@ -29,7 +29,7 @@ SEED_DATA = ["banks_5b.json", "banks_5b_names.json", "cik_cache.json", "gsib.jso
              "crypto_tier2_names.json", "crypto_top.json", "common_english_words.txt"]
 PRIVATE_KEYS = ("email", "pdf_dir", "_pdf_dir_note")       # never leave the PC
 PC_ONLY = {"mailer.py"}                                    # e-mail delivery: PC only (and switched off)
-SKIP_IF_PUBLISHED_WITHIN = 20 * 60                         # the PC published moments ago: don't overwrite it
+SKIP_IF_PUBLISHED_WITHIN = 12 * 60                         # the PC published moments ago: don't overwrite it
 
 
 # ------------------------------------------------------------ cloud side
@@ -53,6 +53,16 @@ def run(site_dir: str) -> int:
             return 3
     app_feed.build(cfg, con, carry=carry, invest=False)
     (site / "data").mkdir(parents=True, exist_ok=True)
+    try:                                            # politician trades: new House/Senate filings every run, PC on or off
+        from . import congress
+        tf = DATA / "congress" / "trades.json"
+        if tf.exists() and len(json.loads(tf.read_text(encoding="utf-8"))) >= 20000:   # only from a full history
+            congress.run(max_pages=40)
+            shutil.copytree(ROOT / "app" / "data" / "pol", site / "data" / "pol", dirs_exist_ok=True)
+        else:
+            log("cloud: no politician trade history yet; leaving the published one")
+    except Exception as e:  # noqa: BLE001
+        log(f"cloud: politician trades failed: {e}")
     shutil.copyfile(ROOT / "app" / "data" / "feed.json", prev_path)
     for f in APP_SHELL:                             # same app code as the engine repo (kept in sync by the PC)
         if (ROOT / "app" / f).exists():
@@ -64,10 +74,10 @@ def run(site_dir: str) -> int:
 
 # ------------------------------------------------------------ PC side: keep the engine repo's code current
 WORKFLOW = """name: Live updates
-# Keeps the public Market Pulse app fresh every 30 minutes, day and night, even when the home PC is off.
+# Keeps the public Market Pulse app fresh every 15 minutes, day and night, even when the home PC is off.
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -95,6 +105,7 @@ jobs:
             data/pulse.db
             data/bankmoney.json
             data/13f
+            data/congress
           key: archive-${{ github.run_id }}
           restore-keys: archive-
       - name: Seed archive on first run
@@ -102,6 +113,9 @@ jobs:
           mkdir -p data
           [ -f data/pulse.db ] || gunzip -c seed/pulse.db.gz > data/pulse.db
           cp -n seed/data/*.json data/ || true
+          mkdir -p data/congress
+          [ -f data/congress/trades.json ] || { [ -f seed/congress_trades.json.gz ] && gunzip -c seed/congress_trades.json.gz > data/congress/trades.json; } || true
+          [ -f data/congress/_types_v1 ] || [ ! -f seed/congress_types_v1 ] || cp seed/congress_types_v1 data/congress/_types_v1
       - name: Check out the site
         env:
           SITE_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
@@ -133,6 +147,7 @@ jobs:
             data/pulse.db
             data/bankmoney.json
             data/13f
+            data/congress
           key: archive-${{ github.run_id }}
       - name: Keep the schedule alive
         # GitHub pauses schedules in repos with no commits for 60 days: touch a file once a month
@@ -149,7 +164,7 @@ jobs:
 README = """# Market Pulse engine
 
 The code behind the Market Pulse app (https://{owner}.github.io/{site}/). A GitHub Actions workflow
-(`.github/workflows/live.yml`) runs `python market_pulse.py cloud site` every 30 minutes: it collects market,
+(`.github/workflows/live.yml`) runs `python market_pulse.py cloud site` every 15 minutes: it collects market,
 cybersecurity, quantum, banking and deals news from public sources, rebuilds the app's data file and publishes it to the
 site repo, so the app stays live around the clock. AI briefs and the Invest screen are produced on the maintainer's PC
 and carried into each update.
@@ -228,6 +243,12 @@ def sync_engine(cfg: dict, seed_db: bool = False) -> bool:
             with open(tmp, "rb") as fi, gzip.open(ENGINE / "seed" / "pulse.db.gz", "wb", compresslevel=9) as fo:
                 shutil.copyfileobj(fi, fo)
             tmp.unlink()
+        ct = DATA / "congress" / "trades.json"           # politician trade history, so the cloud can keep it current
+        if ct.exists() and (seed_db or not (ENGINE / "seed" / "congress_trades.json.gz").exists() or not (ENGINE / "seed" / "congress_types_v1").exists()):
+            with open(ct, "rb") as fi, gzip.open(ENGINE / "seed" / "congress_trades.json.gz", "wb", compresslevel=9) as fo:
+                shutil.copyfileobj(fi, fo)
+            if (DATA / "congress" / "_types_v1").exists():
+                (ENGINE / "seed" / "congress_types_v1").write_text("ok", encoding="utf-8")
         _check_private(ENGINE)
         _git("add", "-A")
         if not _git("status", "--porcelain").strip():

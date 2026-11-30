@@ -1,8 +1,8 @@
 name: Live updates
-# Keeps the public Market Pulse app fresh every 30 minutes, day and night, even when the home PC is off.
+# Keeps the public Market Pulse app fresh every 15 minutes, day and night, even when the home PC is off.
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -30,6 +30,7 @@ jobs:
             data/pulse.db
             data/bankmoney.json
             data/13f
+            data/congress
           key: archive-${{ github.run_id }}
           restore-keys: archive-
       - name: Seed archive on first run
@@ -37,6 +38,9 @@ jobs:
           mkdir -p data
           [ -f data/pulse.db ] || gunzip -c seed/pulse.db.gz > data/pulse.db
           cp -n seed/data/*.json data/ || true
+          mkdir -p data/congress
+          [ -f data/congress/trades.json ] || { [ -f seed/congress_trades.json.gz ] && gunzip -c seed/congress_trades.json.gz > data/congress/trades.json; } || true
+          [ -f data/congress/_types_v1 ] || [ ! -f seed/congress_types_v1 ] || cp seed/congress_types_v1 data/congress/_types_v1
       - name: Check out the site
         env:
           SITE_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
@@ -68,6 +72,7 @@ jobs:
             data/pulse.db
             data/bankmoney.json
             data/13f
+            data/congress
           key: archive-${{ github.run_id }}
       - name: Keep the schedule alive
         # GitHub pauses schedules in repos with no commits for 60 days: touch a file once a month

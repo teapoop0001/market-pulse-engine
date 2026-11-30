@@ -637,6 +637,7 @@
   function polRow(x) {     // [txDate, filed, member, party, state, chamber, type, lo, hi, owner, url, shares, price, days to report, id]
     var big = (x[7] || 0) > 100000, ty = x[6];
     return '<li class="ptr' + (big ? " big" : "") + '"><div class="pt1"><span class="pty ' + (ty === "buy" ? "up" : ty === "sell" ? "down" : "flat") + '">' + esc(ty === "buy" ? "BUY" : ty === "sell" ? "SELL" : (ty || "").toUpperCase()) + "</span>" +
+      (x[15] ? '<span class="lbadge found">' + esc(x[15]) + " OPTIONS</span>" : "") +
       "<b>" + esc(x[2]) + "</b>" + partyTag(x[3], x[4], x[5]) + (big ? '<span class="lbadge bad pbig">BIG</span>' : "") + "</div>" +
       '<div class="pt2"><span class="pamt">' + rangeTxt(x[7], x[8]) + "</span><span>traded " + esc(x[0] || "?") + "</span><span>reported " + esc(x[1] || "?") +
       (x[13] != null ? " (" + x[13] + " days later)" : "") + "</span>" + (x[9] && x[9] !== "self" && !/disclosed/.test(x[9]) ? "<span>owner: " + esc(x[9]) + "</span>" : "") +
@@ -992,7 +993,96 @@
       "refreshed every 2 hours; news from Market Pulse's sources. Shareholder data doesn't exist for tokens: there are no 13F filings for crypto holdings.</p></details>";
   }
 
+  // ---------- Invest > Politicians (swipe left): what Congress is buying and selling, stocks and crypto (pulse/congress.py tracker.json)
+  var TRK = { d: null, loading: false, err: false };
+  function loadTracker() {
+    if (TRK.d || TRK.loading) return;
+    TRK.loading = true;
+    fetch("data/pol/tracker.json?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (x) { return x.json(); })
+      .then(function (j) { TRK.d = j; }).catch(function () { TRK.err = true; })
+      .then(function () { TRK.loading = false; if (S.view === "invest" && S.investPage === "pol") render(); });
+  }
+  function tkBtn(t, coin, ck) {        // a ticker that opens its full card in Invest (coins open their coin card)
+    var key = ck === 2 ? (coin ? "c:" + coin : "") : "s:" + t;
+    return key ? '<button type="button" class="ptk' + (ck ? " cr" : "") + '" data-polpick="' + esc(key) + '">' + esc(t) + "</button>" : '<span class="ptk cr">' + esc(t) + "</span>";
+  }
+  function trkRow(x) {   // [ticker, issuer, coin id, crypto kind] + [txDate, filed, member, party, state, chamber, type, lo, hi, owner, url, shares, price, days, id]
+    var y = x.slice(4), big = (y[7] || 0) > 100000, ty = y[6];
+    return '<li class="ptr' + (big ? " big" : "") + '"><div class="pt1">' + tkBtn(x[0], x[2], x[3]) + '<span class="pty ' + (ty === "buy" ? "up" : "down") + '">' + (ty === "buy" ? "BUY" : "SELL") + "</span>" +
+      "<b>" + esc(y[2]) + "</b>" + partyTag(y[3], y[4], y[5]) + (big ? '<span class="lbadge bad pbig">BIG</span>' : "") + (x[3] === 2 ? '<span class="lbadge found">CRYPTO</span>' : "") + (y[15] ? '<span class="lbadge found">' + esc(y[15]) + " OPTIONS</span>" : "") + "</div>" +
+      '<div class="pt2"><span class="pnm">' + esc(x[1]) + '</span><span class="pamt">' + rangeTxt(y[7], y[8]) + "</span><span>traded " + esc(y[0] || "?") + "</span><span>reported " + esc(y[1] || "?") +
+      (y[13] != null ? " (" + y[13] + " days later)" : "") + "</span>" + (y[9] && y[9] !== "self" && !/disclosed/.test(y[9]) ? "<span>owner: " + esc(y[9]) + "</span>" : "") +
+      (y[10] ? '<a href="' + esc(y[10]) + '" target="_blank" rel="noopener">filing ›</a>' : "") + "</div></li>";
+  }
+  var COINLIKE = /^(BTC|ETH|LTC|SOL|XRP|SUI|GRT|AERO|VIRTUAL|VELO|SKI|USDC|DOGE|ADA|AVAX|LINK|DOT)$/;
+  function trkMost(rows, kind) {     // [ticker, name, trades, members, est $, last, some members]
+    if (!rows.length) return '<p class="empty">Nothing reported in the last 90 days.</p>';
+    return '<ol class="ptrs">' + rows.map(function (a, i) {
+      return '<li class="ptr"><div class="pt1"><span class="prk">' + (i + 1) + "</span>" + tkBtn(a[0], "", COINLIKE.test(a[0]) ? 2 : 0) + "<b>" + esc(a[1]) + "</b></div>" +
+        '<div class="pt2"><span class="' + (kind === "buy" ? "up" : "down") + '">' + a[2] + " " + (kind === "buy" ? "buy" : "sell") + (a[2] > 1 ? "s" : "") + "</span><span>" + a[3] + " member" + (a[3] > 1 ? "s" : "") +
+        '</span><span class="pamt">~' + (kfmt(a[4]) || "$0") + "</span><span>latest " + esc(a[5]) + "</span><span>" + a[6].map(esc).join(", ") + (a[3] > a[6].length ? " +" + (a[3] - a[6].length) : "") + "</span></div></li>"; }).join("") + "</ol>";
+  }
+  function viewPolTracker() {
+    var d = TRK.d;
+    if (!d) { loadTracker(); return '<p class="empty">' + (TRK.err ? "Couldn’t load politician trades. Try again in a moment." : "Loading politician trades…") + "</p>"; }
+    var tab = S.ptab || "latest", n = d.n30;
+    var tabs = [["latest", "Latest filings"], ["big", "Biggest"], ["bought", "Most bought"], ["sold", "Most sold"], ["crypto", "Crypto"], ["members", "Members"]];
+    var out = '<div><h2 class="v">Politicians</h2><p class="lede">Stock and crypto trades by members of the US House and Senate, as they’re filed. Tap a ticker for its full card.</p></div>' +
+      '<div class="dstats">' + [[String(n.trades), "trades, 30 days"], ['<span class="up">' + n.buys + "</span>", "buys"], ['<span class="down">' + n.sells + "</span>", "sells"],
+        [String(n.members), "members trading"], [kfmt(n.buy_v) || "$0", "bought (est.)"], [kfmt(n.sell_v) || "$0", "sold (est.)"]]
+        .map(function (x) { return "<div><b>" + x[0] + "</b><small>" + x[1] + "</small></div>"; }).join("") + "</div>" +
+      '<div class="chips" role="group" aria-label="Politician trades view">' + tabs.map(function (t) { return chip("ptab", t[1], tab === t[0], t[0]); }).join("") + "</div>";
+    var shown = S.ptShown || 30;
+    function list(rows) {
+      return rows.length ? '<ol class="ptrs">' + rows.slice(0, shown).map(trkRow).join("") + "</ol>" + (rows.length > shown ? '<button type="button" class="more" data-ptmore="1">Show more</button>' : "")
+        : '<p class="empty">Nothing here yet.</p>';
+    }
+    if (tab === "latest") out += '<p class="note">Newest filings first (last filed ' + esc(d.last_filed) + "). Members have up to 45 days to report a trade.</p>" + list(d.latest);
+    else if (tab === "big") out += "<h4>Biggest buys · last 90 days</h4>" + list(d.big_buys.slice(0, 15)) + "<h4>Biggest sells · last 90 days</h4>" + list(d.big_sells.slice(0, 15));
+    else if (tab === "bought") out += '<p class="note">Last 90 days, ranked by how many different members bought it.</p>' + trkMost(d.most_bought, "buy");
+    else if (tab === "sold") out += '<p class="note">Last 90 days, ranked by how many different members sold it.</p>' + trkMost(d.most_sold, "sell");
+    else if (tab === "crypto") out += '<p class="note">Coins bought or sold directly (' + d.crypto_n.coins + " on record) and crypto stocks and funds such as spot bitcoin ETFs, MicroStrategy, Coinbase and Robinhood (" +
+      d.crypto_n.linked_365 + " in the last 12 months).</p>" + list(d.crypto);
+    else out += '<p class="note">Most active over the last 90 days.</p><ol class="ptrs">' + d.members.map(function (m) {
+      return '<li class="ptr"><div class="pt1"><b>' + esc(m.n) + "</b>" + partyTag(m.p, m.s, m.c) + '</div><div class="pt2"><span class="up">' + m.b + ' buys</span><span class="down">' + m.x + " sells</span>" +
+        '<span class="pamt">~' + kfmt(m.v) + "</span><span>last filed " + esc(m.last) + "</span></div>" +
+        '<div class="pt3">' + m.t.map(function (t) { return tkBtn(t, "", COINLIKE.test(t) ? 2 : 0); }).join("") + "</div></li>"; }).join("") + "</ol>";
+    return out + '<p class="note">The STOCK Act makes members of Congress report trades over $1,000 within 45 days, as a dollar range; estimates use each range’s midpoint, so totals are rough. ' +
+      "Spouse and child accounts are included. Data from the official House and Senate filings via Capitol Trades (" + d.total.toLocaleString() + " trades on record); each trade links to its filing. Updated " + esc(d.fetched) +
+      ". A disclosed trade isn’t a signal by itself, and it can be weeks old by the time it’s filed.</p>";
+  }
+  function invPager() {
+    var pol = S.investPage === "pol";
+    return '<div class="ipager" role="tablist" aria-label="Invest pages"><button type="button" role="tab" data-ipage="main" aria-selected="' + !pol + '">Stocks &amp; coins</button>' +
+      '<button type="button" role="tab" data-ipage="pol" aria-selected="' + pol + '">Politicians</button><span class="ihint">' + (pol ? "swipe → back" : "swipe ← politicians") + "</span></div>";
+  }
+  function setInvestPage(pg, dir) {
+    if ((S.investPage || "main") === pg) return;
+    S.investPage = pg === "pol" ? "pol" : null; S.ipAnim = dir || (pg === "pol" ? "l" : "r");
+    render(); window.scrollTo(0, 0);
+  }
+  // swipe sideways anywhere on the Invest page to switch pages (not on rows that scroll sideways, the wheel, inputs or pop-ups)
+  var SW = null;
+  document.addEventListener("touchstart", function (e) {
+    SW = null;
+    if (S.view !== "invest" || S.sheet || S.fpop || e.touches.length !== 1) return;
+    var t = e.target;
+    if (t.closest && t.closest(".chips, .ring-wrap, input, textarea, select, .fpop, .sheet, .seg, table, .holders, .dyears, [data-noswipe]")) return;
+    SW = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+  }, { passive: true });
+  document.addEventListener("touchend", function (e) {
+    var s0 = SW; SW = null;
+    if (!s0 || S.view !== "invest") return;
+    var c = e.changedTouches[0], dx = c.clientX - s0.x, dy = c.clientY - s0.y;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.55 || Date.now() - s0.t > 900) return;
+    if (dx < 0 && S.investPage !== "pol") setInvestPage("pol", "l");
+    else if (dx > 0 && S.investPage === "pol") setInvestPage("main", "r");
+  }, { passive: true });
   function viewInvest() {
+    var anim = S.ipAnim; S.ipAnim = null;
+    return invPager() + '<div class="ipage' + (anim ? " from-" + anim : "") + '">' + (S.investPage === "pol" ? viewPolTracker() : viewInvestMain()) + "</div>";
+  }
+  function viewInvestMain() {
     var v = investData();
     if (!v || !v.all) return '<p class="empty">' + (S.investLoading ? "Loading the investment screen…" : "The investment screen appears after the next update.") + "</p>";
     var sec = S.investSec || "all";
@@ -1869,7 +1959,7 @@
         ({ live: viewLive, sections: viewSections, section: viewSection, deals: viewDeals, invest: viewInvest, practice: viewPractice, taxes: viewTaxes, portfolio: viewPortfolio, markets: viewMarkets }[S.view] || viewLive)();
     }
     var tab = S.view === "section" ? "sections" : S.view;
-    var viewKey = S.view + "|" + (S.sec || "") + "|" + (S.investList || "") + "|" + (S.investSec || "") + "|" + (S.cryptoList || "") + "|" + (f ? 1 : 0);
+    var viewKey = S.view + "|" + (S.sec || "") + "|" + (S.investPage || "") + "|" + (S.investList || "") + "|" + (S.investSec || "") + "|" + (S.cryptoList || "") + "|" + (f ? 1 : 0);
     var enter = viewKey !== S.lastViewKey;            // lists rise in only when the view changes, not on refreshes
     S.lastViewKey = viewKey;
     // keep the looping animations continuous across redraws: start each one where the clock says it should be
@@ -2006,6 +2096,10 @@
     if (d.open) { S.openTypes[d.open] = 1; render(); return; }
     if (d.dtype) { S.dealType = d.dtype; render(); return; }
     if (d.dsec) { S.dealSec = d.dsec; render(); return; }
+    if (d.ipage) { setInvestPage(d.ipage); return; }
+    if (d.ptab) { S.ptab = d.ptab; S.ptShown = 30; render(); return; }
+    if (d.ptmore) { S.ptShown = (S.ptShown || 30) + 30; render(); return; }
+    if (d.polpick) { S.investPage = null; S.pickIn = "main"; openPick(d.polpick); return; }
     if (d.ilist) { S.investList = d.ilist; S.investShown = 15; render(); return; }
     if (d.isec) { S.investSec = d.isec; S.investShown = 15; render(); return; }
     if (d.imore) { S.investShown = (S.investShown || 15) + 15; render(); return; }

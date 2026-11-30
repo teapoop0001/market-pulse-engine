@@ -1,7 +1,7 @@
 // Market Pulse offline support. The app's own files load fresh from the network whenever it answers within a few seconds
 // (so a new version shows on the very next open, with no reload mid-animation); the saved copy is used when offline or
 // slow. The news feed works the same way. Bump VERSION when app files change.
-const VERSION = "mp-shell-44";
+const VERSION = "mp-shell-46";
 const SHELL = ["./", "index.html", "app.css", "app.js", "manifest.webmanifest", "icon.svg", "bg-candles.svg"];
 const WAIT_MS = 3500;
 

@@ -3,7 +3,7 @@
 Config (config.json):  "app_site": {"enabled": true, "repo": "teapoop0001/market-pulse"}
 Site: https://<owner>.github.io/<repo>/   (public: the app and news data only, nothing personal)
 
-Called after every app-feed build (every collect run, ~30 minutes) and throttled to one push per 20 minutes. Each push
+Called after every app-feed build (every collect run, ~30 minutes) and throttled to one push per 12 minutes. Each push
 is a single fresh commit force-pushed over the last one, so the repo never piles up hundreds of old data snapshots.
 Git uses the GitHub CLI's stored login (gh auth setup-git).
 """
@@ -20,7 +20,7 @@ APP = ROOT / "app"
 FILES = ["index.html", "app.css", "app.js", "sw.js", "manifest.webmanifest", "icon.svg", "bg-candles.svg", "icon-180.png", "icon-192.png",
          "icon-512.png", "data/feed.json", "data/invest.json", "data/search-index.json", "data/prices.json",
          "data/news-index.json"]
-MIN_INTERVAL = 20 * 60
+MIN_INTERVAL = 12 * 60
 
 
 def _git(*args, cwd=SITE, timeout=180):
@@ -65,7 +65,7 @@ def publish(cfg: dict, con, force: bool = False) -> bool:
         (SITE / ".nojekyll").write_text("", encoding="utf-8")
         owner, name = site["repo"].split("/", 1)
         (SITE / "README.md").write_text(
-            f"# Market Pulse\n\nLive market, cybersecurity, quantum, banking and deals news, refreshed about every 30 minutes.\n\n"
+            f"# Market Pulse\n\nLive market, cybersecurity, quantum, banking and deals news, refreshed about every 15 minutes.\n\n"
             f"Open: https://{owner}.github.io/{name}/  (on iPhone: Safari > Share > Add to Home Screen)\n\n"
             f"Apps: Android (MarketPulse.apk) and Windows (MarketPulse-Windows.exe) at "
             f"https://github.com/{owner}/{name}/releases/latest\n\n"

@@ -72,11 +72,11 @@ def collect(cfg: dict, con, force_all: bool = False, refresh_docs: bool = True) 
     now = utcnow()
     n_g = n_f = 0
     last_g = db.get_state(con, "last_gnews")
-    if force_all or not last_g or (now - dt.datetime.fromisoformat(last_g)).total_seconds() > 110 * 60:
+    if force_all or not last_g or (now - dt.datetime.fromisoformat(last_g)).total_seconds() > 50 * 60:
         n_g = db.add_articles(con, fetch_gnews(cfg, matcher, "1d"))
         db.set_state(con, "last_gnews", now.isoformat())
     last_s = db.get_state(con, "last_sec")
-    if force_all or not last_s or (now - dt.datetime.fromisoformat(last_s)).total_seconds() > 110 * 60:
+    if force_all or not last_s or (now - dt.datetime.fromisoformat(last_s)).total_seconds() > 50 * 60:
         n_f = db.add_filings(con, fetch_filings(cfg))
         db.set_state(con, "last_sec", now.isoformat())
     log(f"collect: +{n_niche} niche, +{n_g} google news, +{n_f} filings ({time.time() - t0:.0f}s)")
