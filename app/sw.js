@@ -12,15 +12,17 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => {
     const old = keys.filter((k) => k !== VERSION && k !== "mp-feed");
     return Promise.all(old.map((k) => caches.delete(k))).then(() => self.clients.claim()).then(() => {
-      if (!old.some((k) => k.indexOf("mp-shell-") === 0)) return;          // first install: nothing to refresh
-      return self.clients.matchAll({ type: "window" }).then((cs) => Promise.all(cs.map((c) => {
-        const p = new URL(c.url).pathname;
-        if (!/\/market-pulse\/(index\.html)?$/.test(p) || c.frameType === "nested") return null;
-        return c.navigate(c.url).catch(() => null);
-      })));
+      // first install: nothing to refresh. The reload waits until activation has finished (a reload during it deadlocks)
+      if (old.some((k) => k.indexOf("mp-shell-") === 0)) setTimeout(refreshOpenApps, 300);
     });
   }));
 });
+function refreshOpenApps() {
+  self.clients.matchAll({ type: "window" }).then((cs) => cs.forEach((c) => {
+    const p = new URL(c.url).pathname;
+    if (/\/market-pulse\/(index\.html)?$/.test(p) && c.frameType !== "nested") c.navigate(c.url).catch(() => null);
+  }));
+}
 
 // network first with a time limit; a good answer also refreshes the saved copy
 function fresh(request, cacheName, cacheKey) {
