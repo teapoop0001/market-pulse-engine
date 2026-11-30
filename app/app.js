@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-55";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-56";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -781,7 +781,7 @@
     if (d.web) links.push('<a href="' + esc(/^https?:/.test(d.web) ? d.web : "https://" + d.web) + '" target="_blank" rel="noopener">Website</a>');
     if (d.wp) links.push('<a href="' + esc(d.wp) + '" target="_blank" rel="noopener">Whitepaper</a>');
     if (d.sec) links.push('<a href="' + esc(d.sec) + '" target="_blank" rel="noopener">Annual report</a>');
-    out += '<p class="note">From ' + esc(d.src || "") + (d.sec ? " and the company’s latest annual report (SEC)" : "") + (a ? "; summarised by AI from those texts only" : "") + (links.length ? " · " + links.join(" · ") : "") + "</p>";
+    out += '<p class="note">From ' + esc((d.srcs && d.srcs.length ? d.srcs : [d.src || ""]).join(", ")) + (d.sec ? " and the company’s latest annual report (SEC)" : "") + (a ? "; summarised by AI from those texts only" : "") + (links.length ? " · " + links.join(" · ") : "") + "</p>";
     return '<div class="owners about">' + head + out + "</div>";
   }
   // ---------- Stock splits: every split since the stock first traded, one announced but not done yet, and tap-to-learn

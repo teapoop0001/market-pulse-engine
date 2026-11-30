@@ -6,8 +6,15 @@ Two layers:
      - stocks / ETFs: Yahoo Finance quoteSummary assetProfile + fundProfile (business summary, sector, industry,
        website, employees, country; fund family and category for ETFs), with the crumb session the app already uses.
        Nasdaq's company profile (api.nasdaq.com, via curl) when Yahoo has nothing.
-     - coins: CoinGecko /coins/<id> (the project's own description, categories, homepage, launch date, hashing
-       algorithm). The free API allows ~30 calls a minute, so ~25 coins a run.
+     - coins, every source that has the coin, blended (CoinGecko's free API rate-limits hard, so it's one of several):
+         CoinGecko /coins/<id> (description, categories, homepage, launch date, hashing algorithm) while it answers;
+         CoinPaprika /v1/coins/<id> (free, no key; since late 2026 many smaller coins answer 402 = paid plans only;
+           description, tags, proof type, start date, whitepaper), matched by symbol + name from its coin list (weekly);
+         DefiLlama /protocols (one call for ~9,000 DeFi protocols, each tagged with its CoinGecko id: description,
+           category, chains, website), cached daily;
+         Coinranking (free, no key, but only ~1 call every 10 s; one-line description + website) for coins the others don't have;
+         and, last, the description the project's own website gives about itself (its meta / og:description).
+       The longest description is shown; all of them go to the AI step. ~150 coins a run.
      Refreshed every 90 days (a business description rarely changes).
   2. "What sets it apart", written by Claude from the gathered text only (local runs; batched, several assets per
      call so it stays light on the user's usage limit): what it does in plain words, its use case, its specialty, the
@@ -118,16 +125,195 @@ def stock_source(t: str, op, crumb) -> dict | None:
     return None
 
 
-def coin_source(cid: str) -> dict | None:
-    u = (f"https://api.coingecko.com/api/v3/coins/{urllib.parse.quote(cid)}?localization=false&tickers=false&market_data=false"
-         "&community_data=false&developer_data=false&sparkline=false")
-    j = json.loads(http_get(u, timeout=30))
-    text = ((j.get("description") or {}).get("en") or "").strip()
-    links = j.get("links") or {}
-    web = next((h for h in (links.get("homepage") or []) if h), None)
-    cats = [c for c in (j.get("categories") or []) if c][:6]
-    return {"d": _clean(text) if text else "", "src": "CoinGecko", "cats": cats, "web": web, "launched": j.get("genesis_date"),
-            "algo": j.get("hashing_algorithm"), "kind": "coin", "wp": (links.get("whitepaper") or "") if isinstance(links.get("whitepaper"), str) else ""}
+_PACE = {"cg": 6.5, "pap": 1.2, "cr": 13.0, "site": 0.0}      # seconds between calls per source (free-tier limits)
+_LAST: dict = {}
+_OFF: dict = {}                                                # source -> time it may be used again after a 429 / 402 wave
+
+
+def _wait(src: str) -> bool:
+    """Sleep until this source may be called again; False if it's resting after pushing back."""
+    if time.time() < _OFF.get(src, 0):
+        return False
+    w = _LAST.get(src, 0) + _PACE[src] - time.time()
+    if w > 0:
+        time.sleep(w)
+    _LAST[src] = time.time()
+    return True
+
+
+def _rest(src: str, secs: float) -> None:
+    _OFF[src] = time.time() + secs
+
+
+def _cached_json(name: str, url: str, max_age_h: float, curl: bool = False):
+    f = CACHE / name
+    try:
+        if time.time() - f.stat().st_mtime < max_age_h * 3600:
+            return json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    if curl:
+        raw = subprocess.run(["curl", "-s", "--max-time", "120", url], capture_output=True, timeout=150).stdout
+    else:
+        raw = http_get(url, timeout=120)
+    j = json.loads(raw)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(j), encoding="utf-8")
+    return j
+
+
+def _nm(x: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (x or "").lower())
+
+
+def _paprika_id(sym: str, name: str) -> str | None:
+    if "pap" not in _MEM:
+        try:
+            lst = _cached_json("_paprika_coins.json", "https://api.coinpaprika.com/v1/coins", 24 * 7)
+        except Exception as e:  # noqa: BLE001
+            log(f"about: CoinPaprika list failed: {e}")
+            lst = []
+        by_sn, by_s = {}, {}
+        for c in lst:
+            if not c.get("is_active", True):
+                continue
+            by_sn.setdefault((c["symbol"].upper(), _nm(c["name"])), c["id"])
+            if c.get("rank"):
+                by_s.setdefault(c["symbol"].upper(), []).append(c["id"])
+        _MEM["pap"] = (by_sn, by_s)
+    by_sn, by_s = _MEM["pap"]
+    hit = by_sn.get(((sym or "").upper(), _nm(name)))
+    if hit:
+        return hit
+    one = by_s.get((sym or "").upper()) or []
+    return one[0] if len(one) == 1 and _nm(name)[:4] and _nm(name)[:4] in _nm(one[0]) else None   # only an unambiguous ranked symbol whose id has the name
+
+
+def _llama(cid: str) -> dict | None:
+    if "llama" not in _MEM:
+        try:
+            pl = _cached_json("_llama_protocols.json", "https://api.llama.fi/protocols", 24, curl=True)
+        except Exception as e:  # noqa: BLE001
+            log(f"about: DefiLlama failed: {e}")
+            pl = []
+        m = {}
+        for x in pl:
+            if x.get("gecko_id") and x.get("description") and len(x["description"]) > len((m.get(x["gecko_id"]) or {}).get("description") or ""):
+                m[x["gecko_id"]] = {"description": x["description"], "category": x.get("category"), "url": x.get("url"), "chains": (x.get("chains") or [])[:6]}
+        _MEM["llama"] = m
+    return _MEM["llama"].get(cid)
+
+
+def _site_desc(url: str) -> str:
+    """The project's own one-paragraph description of itself from its homepage (meta / og:description)."""
+    if not url or not url.startswith("http"):
+        return ""
+    raw = subprocess.run(["curl", "-sL", "--max-time", "8", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", url], capture_output=True, timeout=25).stdout[:400000]
+    h = raw.decode("utf-8", "replace")
+    best = ""
+    for m in re.finditer(r'<meta[^>]+(?:name|property)=["\'](?:description|og:description|twitter:description)["\'][^>]*>', h, re.I):
+        c = re.search(r'content=["\']([^"\']{30,})["\']', m.group(0))
+        if c and len(c.group(1)) > len(best):
+            best = c.group(1)
+    return _clean(best, 600)
+
+
+def _coinranking(sym: str, name: str) -> dict | None:
+    if not _wait("cr"):
+        return None
+    try:
+        j = json.loads(http_get("https://api.coinranking.com/v2/search-suggestions?query=" + urllib.parse.quote(sym or name), timeout=20, tries=1))
+    except Exception as e:  # noqa: BLE001
+        if "429" in str(e):
+            _rest("cr", 120)
+        return None
+    hit = next((c for c in (j.get("data") or {}).get("coins") or [] if c.get("symbol", "").upper() == (sym or "").upper() and _nm(c.get("name")) == _nm(name)), None)
+    if not hit:
+        return None
+    _wait("cr")
+    try:
+        c = (json.loads(http_get("https://api.coinranking.com/v2/coin/" + hit["uuid"], timeout=20, tries=1)).get("data") or {}).get("coin") or {}
+    except Exception as e:  # noqa: BLE001
+        if "429" in str(e):
+            _rest("cr", 120)
+        return None
+    web = next((l.get("url") for l in c.get("links") or [] if l.get("type") == "website"), None)
+    return {"d": _clean(c.get("description") or ""), "web": web}
+
+
+def coin_source(cid: str, sym: str = "", name: str = "", gecko: bool = True) -> dict | None:
+    """Every source that knows this coin, blended. Raises RuntimeError('429') if CoinGecko is rate-limiting (gecko=True)."""
+    texts, rec = [], {"kind": "coin", "srcs": []}
+    if gecko and _wait("cg"):
+        rec["g"] = 1
+        u = (f"https://api.coingecko.com/api/v3/coins/{urllib.parse.quote(cid)}?localization=false&tickers=false&market_data=false"
+             "&community_data=false&developer_data=false&sparkline=false")
+        try:
+            j = json.loads(http_get(u, timeout=30, tries=1))
+            links = j.get("links") or {}
+            t = _clean(((j.get("description") or {}).get("en") or "").strip())
+            if t:
+                texts.append(("CoinGecko", t))
+            rec.update({"cats": [c for c in (j.get("categories") or []) if c][:6], "web": next((h for h in (links.get("homepage") or []) if h), None),
+                        "launched": j.get("genesis_date"), "algo": j.get("hashing_algorithm"),
+                        "wp": links.get("whitepaper") if isinstance(links.get("whitepaper"), str) else ""})
+        except Exception as e:  # noqa: BLE001
+            if "429" in str(e):
+                _rest("cg", 90)                                # CoinGecko pushed back: the other sources carry this coin
+                rec.pop("g", None)
+    pid = None if re.search(r"-\d+$", cid) else _paprika_id(sym, name)   # "fight-2": CoinGecko itself has two coins of that name, a name match could be the other one
+    if pid and _wait("pap"):
+        try:
+            pj = json.loads(http_get("https://api.coinpaprika.com/v1/coins/" + pid, timeout=30, tries=1))
+            t = _clean(pj.get("description") or "")
+            if t:
+                texts.append(("CoinPaprika", t))
+            rec.setdefault("cats", [x["name"] for x in (pj.get("tags") or [])][:6])
+            if not rec.get("cats"):
+                rec["cats"] = [x["name"] for x in (pj.get("tags") or [])][:6]
+            rec["algo"] = rec.get("algo") or pj.get("hash_algorithm") or pj.get("proof_type")
+            rec["launched"] = rec.get("launched") or (pj.get("started_at") or "")[:10] or None
+            rec["web"] = rec.get("web") or next(iter((pj.get("links") or {}).get("website") or []), None)
+            wp = (pj.get("whitepaper") or {}).get("link")
+            rec["wp"] = rec.get("wp") or wp or ""
+        except Exception as e:  # noqa: BLE001
+            if "429" in str(e):
+                _rest("pap", 300)
+            elif "402" not in str(e) and "404" not in str(e):           # 402: CoinPaprika now keeps this coin for paid plans
+                log(f"about: CoinPaprika {pid} failed: {e}")
+    ll = _llama(cid)
+    if ll:
+        texts.append(("DefiLlama", _clean(ll["description"])))
+        rec["web"] = rec.get("web") or ll.get("url")
+        if ll.get("category"):
+            rec["cats"] = (rec.get("cats") or []) + [ll["category"]]
+        if ll.get("chains"):
+            rec["chains"] = ll["chains"]
+    if not texts or max(len(t) for _, t in texts) < 120:
+        try:
+            cr = _coinranking(sym, name)
+            if cr:
+                if cr.get("d"):
+                    texts.append(("Coinranking", cr["d"]))
+                rec["web"] = rec.get("web") or cr.get("web")
+        except Exception:  # noqa: BLE001
+            pass
+    if (not texts or max(len(t) for _, t in texts) < 120) and rec.get("web"):
+        try:
+            sd = _site_desc(rec["web"])
+            if sd:
+                texts.append(("its website", sd))
+        except Exception:  # noqa: BLE001
+            pass
+    if not texts:
+        return None
+    texts.sort(key=lambda x: -len(x[1]))
+    rec["d"], rec["src"] = texts[0][1], texts[0][0]
+    rec["srcs"] = [n for n, _ in texts]
+    if len(texts) > 1:
+        rec["more"] = " | ".join(f"{n}: {t}" for n, t in texts[1:])[:2500]          # the AI sees every source
+    rec["cats"] = list(dict.fromkeys(rec.get("cats") or []))[:6]
+    return {k: v for k, v in rec.items() if v}
 
 
 def competition_text(t: str, ua: str) -> tuple[str, str]:
@@ -201,15 +387,23 @@ def ai_batch(items: list[dict]) -> dict:
 
 
 # ------------------------------------------------------------ runs
-def run_sources(stocks: list[str], coins: list[str], per_run: int = 300, coins_per_run: int = 25, max_age_days: int = 90, budget_s: int = 200) -> int:
+def run_sources(stocks: list[str], coins: list, per_run: int = 300, coins_per_run: int = 150, max_age_days: int = 90, budget_s: int = 200) -> int:
+    """coins = [(coingecko id, symbol, name)] (a bare id is fine too)."""
+    coins = [c if isinstance(c, (list, tuple)) else (c, "", "") for c in coins]
+    cinfo = {"c:" + c[0]: c for c in coins}
     a = _load()
     cutoff = (dt.date.today() - dt.timedelta(days=max_age_days)).isoformat()
     today = dt.date.today().isoformat()
 
     def stale(keys):
-        return sorted((k for k in keys if k not in a or a[k].get("f", "") < cutoff), key=lambda k: (k in a, (a.get(k) or {}).get("f", "")))
+        def due(k):
+            r = a.get(k)
+            if not r or r.get("f", "") < cutoff:
+                return True
+            return k.startswith("c:") and not r.get("g") and r.get("f", "") < today     # missed CoinGecko: try it again tomorrow
+        return sorted((k for k in keys if due(k)), key=lambda k: (k in a, (a.get(k) or {}).get("f", "")))
     s_todo = stale(["s:" + t for t in stocks])[:per_run]
-    c_todo = stale(["c:" + c for c in coins])[:coins_per_run]
+    c_todo = stale(["c:" + c[0] for c in coins])[:coins_per_run]
     t_end = time.time() + budget_s
     n = [0, 0]
     if s_todo:
@@ -239,22 +433,19 @@ def run_sources(stocks: list[str], coins: list[str], per_run: int = 300, coins_p
     for k in c_todo:
         if time.time() > t_end:
             break
+        _cid, sym, nm = cinfo[k]
         try:
-            rec = coin_source(k[2:])
+            rec = coin_source(k[2:], sym, nm)
         except Exception as e:  # noqa: BLE001
-            if "429" in str(e):
-                log("about: CoinGecko rate limit; coins continue next run")
-                break
-            rec = {"none": 1} if "404" in str(e) else None
-        if rec is None:
+            log(f"about: {k} failed: {e}")
             continue
+        rec = rec or {"none": 1}
         rec["f"] = today
         old = a.get(k) or {}
         if old.get("ai"):
             rec["ai"], rec["af"] = old["ai"], old.get("af")
         a[k] = rec
         n[0] += 1
-        time.sleep(2.2)
     _save(a)
     have = sum(1 for r in a.values() if r.get("d"))
     log(f"about: {n[0]} descriptions fetched ({n[1]} failed), {have} assets described")
@@ -282,8 +473,12 @@ def run_ai(order: list[tuple[str, str]], cfg: dict, per_run: int = 8, batch: int
     for k, nm in todo:
         r = a[k]
         text = r["d"]
+        if r.get("more"):
+            text += "\nOTHER DESCRIPTIONS: " + r["more"]
         if r.get("cats"):
             text += "\nCATEGORIES: " + ", ".join(r["cats"])
+        if r.get("chains"):
+            text += "\nCHAINS: " + ", ".join(r["chains"])
         if r.get("algo"):
             text += "\nCONSENSUS / HASHING: " + r["algo"]
         if k.startswith("s:") and r.get("kind") != "etf" and ua and time.time() < t_end:
@@ -318,7 +513,7 @@ def write_shards() -> int:
     for k, r in a.items():
         if r.get("none") and not r.get("ai"):
             continue
-        rec = {x: r[x] for x in ("d", "src", "sector", "industry", "web", "emp", "country", "city", "cats", "launched", "algo", "kind", "wp", "sec", "ai", "af", "f") if r.get(x)}
+        rec = {x: r[x] for x in ("d", "src", "sector", "industry", "web", "emp", "country", "city", "cats", "launched", "algo", "kind", "wp", "sec", "ai", "af", "f", "srcs") if r.get(x)}
         shards[shard_of(k)][k] = rec
         n += 1
     OUT.mkdir(parents=True, exist_ok=True)
@@ -334,8 +529,8 @@ def run(cfg: dict, budget_s: int = 300) -> None:
     except (OSError, ValueError):
         return
     stocks = [r[0] for r in si.get("stocks") or []]
-    coins = [r[0] for r in sorted(si.get("coins") or [], key=lambda r: r[6] if len(r) > 6 and r[6] else 99999)]   # by market-cap rank
-    run_sources(stocks, coins, per_run=int(cfg.get("about_per_run", 300)), coins_per_run=int(cfg.get("about_coins_per_run", 25)), budget_s=int(budget_s * 0.5))
+    coins = [(r[0], r[1], r[2]) for r in sorted(si.get("coins") or [], key=lambda r: r[6] if len(r) > 6 and r[6] else 99999)]   # by market-cap rank
+    run_sources(stocks, coins, per_run=int(cfg.get("about_per_run", 300)), coins_per_run=int(cfg.get("about_coins_per_run", 150)), budget_s=int(budget_s * 0.5))
     order = _priority(si)
     try:
         run_ai(order, cfg, per_run=int(cfg.get("about_ai_per_run", 8)), budget_s=int(budget_s * 0.5))

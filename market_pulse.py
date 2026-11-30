@@ -553,8 +553,8 @@ def main(argv: list[str]) -> int:
             if len(args) > 1 and args[1] == "ai":
                 profiles.run_ai(profiles._priority(si), cfg, per_run=n, budget_s=3600)
             else:
-                profiles.run_sources([r[0] for r in si.get("stocks") or []], [r[0] for r in sorted(si.get("coins") or [], key=lambda r: r[6] or 99999)],
-                                     per_run=n, coins_per_run=min(n, 25), budget_s=3000)
+                profiles.run_sources([r[0] for r in si.get("stocks") or []], [(r[0], r[1], r[2]) for r in sorted(si.get("coins") or [], key=lambda r: r[6] or 99999)],
+                                     per_run=n, coins_per_run=n, budget_s=3000)
             print(profiles.write_shards(), "assets in the About shards")
             return 0
         if mode == "banktiers":
