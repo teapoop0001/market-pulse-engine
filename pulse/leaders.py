@@ -741,9 +741,18 @@ def wikidata_since() -> dict:
 EFFECTIVE = re.compile(r"effective (?:as of )?(" + "|".join(m.capitalize() for m in MONTHS) + r") (?:\d{1,2}, )?(\d{4})")
 
 
-def sec_8k_since(name: str, ua: str) -> str | None:
-    """The 8-K (Item 5.02) that named this person CEO: SEC full-text search, then the filing's own wording."""
+def sec_8k_since(name: str, ua: str, ticker: str = "") -> str | None:
+    """The 8-K (Item 5.02) that named this person CEO: tries the full name, then first + last name only."""
     cn = clean_name(name)
+    w = cn.split()
+    for variant in ([cn] + ([f"{w[0]} {w[-1]}"] if len(w) > 2 else [])):
+        r = _sec_8k_since(variant, ua, _cik(ticker, ua) if ticker else None)
+        if r:
+            return r
+    return None
+
+
+def _sec_8k_since(cn: str, ua: str, cik=None) -> str | None:
     sur = cn.split(" ")[-1] if cn else ""
     if not sur:
         return None
@@ -756,6 +765,8 @@ def sec_8k_since(name: str, ua: str) -> str | None:
     for h in sorted(j.get("hits", {}).get("hits", []), key=lambda h: h["_source"].get("file_date") or ""):
         s = h["_source"]
         if "5.02" not in (s.get("items") or []) or not s.get("ciks"):
+            continue
+        if cik and int(cik) not in [int(c) for c in s["ciks"]]:      # only the company's own filings
             continue
         adsh, _, docname = h["_id"].partition(":")
         url = "https://www.sec.gov/Archives/edgar/data/%d/%s/%s" % (int(s["ciks"][0]), adsh.replace("-", ""), docname)
@@ -789,7 +800,7 @@ def fill_since(cfg: dict, budget_s: int = 90) -> int:
             rec = json.loads(f.read_text(encoding="utf-8"))
         except ValueError:
             continue
-        if rec.get("none") or rec.get("since") or f.stem in have:
+        if rec.get("none") or rec.get("since") or (f.stem in have and (have[f.stem][0] or have[f.stem][1] == "not found v2")):
             continue
         if ceo_since_text((rec.get("bio") or "") + " " + ((rec.get("wiki") or {}).get("text") or "")):
             continue                                    # write_shards reads it from the text
@@ -797,8 +808,8 @@ def fill_since(cfg: dict, budget_s: int = 90) -> int:
         if w and _surname(w[0]) and _surname(w[0]) == _surname(rec.get("name")):
             have[f.stem] = [w[1], "Wikidata"]; n += 1
             continue
-        s = sec_8k_since(rec.get("name") or "", ua)
-        have[f.stem] = [s, "SEC 8-K"] if s else [None, "not found"]
+        s = sec_8k_since(rec.get("name") or "", ua, f.stem)
+        have[f.stem] = [s, "SEC 8-K"] if s else [None, "not found v2"]
         n += bool(s)
     SINCE_CACHE.write_text(json.dumps(have), encoding="utf-8")
     return n

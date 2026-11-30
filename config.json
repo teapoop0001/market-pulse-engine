@@ -4198,5 +4198,7 @@
     "COIN": "Coinbase",
     "MSTR": "Strategy",
     "IBIT": "Bitcoin ETF"
-  }
+  },
+  "leaders_per_run": 6,
+  "_leaders_per_run_note": "Companies whose leadership is (re)researched with AI per 15-minute run: one Claude call of 6 biographies. Kept low so it never eats the user's Claude usage limit."
 }
