@@ -1783,6 +1783,86 @@
       "name": "Reuters Crypto (via Google News)",
       "url": "https://news.google.com/rss/search?q=site:reuters.com+crypto+when:7d&hl=en-US&gl=US&ceid=US:en",
       "theme": "crypto_market"
+    },
+    {
+      "name": "CNBC Markets",
+      "url": "https://www.cnbc.com/id/15839069/device/rss/rss.html",
+      "theme": "global"
+    },
+    {
+      "name": "CNBC World",
+      "url": "https://www.cnbc.com/id/100727362/device/rss/rss.html",
+      "theme": "global"
+    },
+    {
+      "name": "MarketWatch Top Stories",
+      "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories",
+      "theme": "global"
+    },
+    {
+      "name": "MarketWatch Market Pulse",
+      "url": "https://feeds.content.dowjones.io/public/rss/mw_marketpulse",
+      "theme": "global"
+    },
+    {
+      "name": "WSJ Markets",
+      "url": "https://feeds.a.dj.com/rss/RSSMarketsMain.xml",
+      "theme": "global"
+    },
+    {
+      "name": "WSJ World",
+      "url": "https://feeds.a.dj.com/rss/RSSWorldNews.xml",
+      "theme": "global"
+    },
+    {
+      "name": "Financial Times Markets",
+      "url": "https://www.ft.com/markets?format=rss",
+      "theme": "global"
+    },
+    {
+      "name": "Financial Times Global Economy",
+      "url": "https://www.ft.com/global-economy?format=rss",
+      "theme": "global"
+    },
+    {
+      "name": "Investing.com Stock Market News",
+      "url": "https://www.investing.com/rss/news_25.rss",
+      "theme": "global"
+    },
+    {
+      "name": "Investing.com Economy",
+      "url": "https://www.investing.com/rss/news_14.rss",
+      "theme": "global"
+    },
+    {
+      "name": "BBC Business",
+      "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
+      "theme": "global"
+    },
+    {
+      "name": "European Central Bank",
+      "url": "https://www.ecb.europa.eu/rss/press.html",
+      "theme": "global"
+    },
+    {
+      "name": "Nikkei Asia",
+      "url": "https://asia.nikkei.com/rss/feed/nar",
+      "theme": "global"
+    },
+    {
+      "name": "The Guardian Economics",
+      "url": "https://www.theguardian.com/business/economics/rss",
+      "theme": "global"
+    },
+    {
+      "name": "Seeking Alpha Market Currents",
+      "url": "https://seekingalpha.com/market_currents.xml",
+      "theme": "global"
+    },
+    {
+      "name": "The Economist Finance & Economics",
+      "url": "https://www.economist.com/finance-and-economics/rss.xml",
+      "theme": "global"
     }
   ],
   "move_rules": {
@@ -3919,6 +3999,128 @@
         "bank \"tokenized deposits\" OR \"deposit token\" OR stablecoin OR \"blockchain settlement\" JPMorgan OR Citi OR HSBC OR BNY OR \"Societe Generale\"",
         "\"Project Agora\" OR \"wholesale CBDC\" OR \"digital euro\" OR \"digital pound\" OR \"unified ledger\" central bank"
       ]
+    },
+    {
+      "id": "global",
+      "section": "global",
+      "focus": "primary",
+      "name": "Important news: US & global markets",
+      "_note": "Live > Important news. The market-moving news across the whole market, US and worldwide: indices, the Fed and other central banks, inflation, jobs, GDP, tariffs and trade, bonds and the dollar, oil and gold, big earnings and IPOs. From major market outlets and central banks; ranked by how many outlets carry a story and source quality, so the biggest stories lead.",
+      "core_terms": [
+        "stock market",
+        "stocks",
+        "Wall Street",
+        "S&P 500",
+        "Dow Jones",
+        "the Dow",
+        "Nasdaq",
+        "Russell 2000",
+        "VIX",
+        "Treasury yields",
+        "bond yields",
+        "Treasuries",
+        "10-year yield",
+        "bond market",
+        "Federal Reserve",
+        "the Fed",
+        "Fed's",
+        "FOMC",
+        "Powell",
+        "interest rates",
+        "rate cut",
+        "rate cuts",
+        "rate hike",
+        "rate decision",
+        "inflation",
+        "CPI",
+        "consumer prices",
+        "PCE",
+        "jobs report",
+        "nonfarm payrolls",
+        "payrolls",
+        "unemployment rate",
+        "jobless claims",
+        "GDP",
+        "recession",
+        "economy",
+        "economic growth",
+        "tariff",
+        "tariffs",
+        "trade war",
+        "trade deal",
+        "ECB",
+        "European Central Bank",
+        "Bank of England",
+        "Bank of Japan",
+        "BOJ",
+        "PBOC",
+        "People's Bank of China",
+        "central bank",
+        "yuan",
+        "yen",
+        "euro",
+        "dollar",
+        "dollar index",
+        "oil prices",
+        "crude",
+        "OPEC",
+        "gold prices",
+        "FTSE",
+        "DAX",
+        "Stoxx",
+        "Nikkei",
+        "Hang Seng",
+        "CSI 300",
+        "Sensex",
+        "emerging markets",
+        "global markets",
+        "world markets",
+        "sell-off",
+        "selloff",
+        "rally",
+        "record high",
+        "correction",
+        "bear market",
+        "bull market",
+        "earnings",
+        "quarterly results",
+        "profit warning",
+        "IPO",
+        "debt ceiling",
+        "government shutdown",
+        "stimulus",
+        "sovereign debt",
+        "credit rating",
+        "downgrade",
+        "Moody's",
+        "S&P Global Ratings",
+        "Fitch"
+      ],
+      "exclude_terms": [
+        "horoscope",
+        "recipe",
+        "NFL",
+        "NBA",
+        "Premier League",
+        "box office",
+        "red carpet"
+      ],
+      "keywords": [],
+      "groups": [],
+      "news_queries": [
+        "stock market today S&P 500 Dow Nasdaq",
+        "Wall Street stocks close",
+        "global markets stocks bonds dollar",
+        "Federal Reserve interest rates decision",
+        "inflation CPI report",
+        "jobs report nonfarm payrolls",
+        "ECB OR \"Bank of England\" OR \"Bank of Japan\" rate decision",
+        "China economy markets stimulus",
+        "Treasury yields bond market",
+        "tariffs trade markets",
+        "European stocks close FTSE DAX",
+        "Asian markets Nikkei Hang Seng"
+      ]
     }
   ],
   "source_tiers": {
@@ -4200,5 +4402,23 @@
     "IBIT": "Bitcoin ETF"
   },
   "leaders_per_run": 6,
-  "_leaders_per_run_note": "Companies whose leadership is (re)researched with AI per 15-minute run: one Claude call of 6 biographies. Kept low so it never eats the user's Claude usage limit."
+  "_leaders_per_run_note": "Companies whose leadership is (re)researched with AI per 15-minute run: one Claude call of 6 biographies. Kept low so it never eats the user's Claude usage limit.",
+  "global_snapshot": {
+    "^GSPC": "S&P 500",
+    "^DJI": "Dow",
+    "^IXIC": "Nasdaq",
+    "^RUT": "Russell 2000",
+    "^VIX": "VIX",
+    "^TNX": "US 10Y yield",
+    "DX-Y.NYB": "US dollar",
+    "^STOXX50E": "Euro Stoxx 50",
+    "^FTSE": "FTSE 100",
+    "^GDAXI": "DAX",
+    "^N225": "Nikkei 225",
+    "^HSI": "Hang Seng",
+    "000001.SS": "Shanghai",
+    "CL=F": "WTI oil",
+    "GC=F": "Gold",
+    "BTC-USD": "Bitcoin"
+  }
 }

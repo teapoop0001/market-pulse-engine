@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-58";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-59";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -2179,13 +2179,56 @@
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 700);
     }, wait);
   }
+  // ---------- the quote tape on a computer: click and drag it sideways, use the ‹ › arrows, or the mouse wheel
+  function tapeEnds() {
+    var tp = app.querySelector(".tape"), w = tp && tp.parentNode; if (!tp) return;
+    w.classList.toggle("at-start", tp.scrollLeft <= 2);
+    w.classList.toggle("at-end", tp.scrollLeft + tp.clientWidth >= tp.scrollWidth - 2);
+  }
+  function tapeRestore() { var tp = app.querySelector(".tape"); if (tp && S.tapeX) tp.scrollLeft = S.tapeX; tapeEnds(); }
+  var TDRAG = null;
+  app.addEventListener("pointerdown", function (e) {
+    if (e.pointerType === "touch" || e.button !== 0) return;
+    var tp = e.target.closest && e.target.closest(".tape"); if (!tp) return;
+    TDRAG = { tp: tp, x0: e.clientX, s0: tp.scrollLeft, moved: false };
+  });
+  window.addEventListener("pointermove", function (e) {
+    var d = TDRAG; if (!d) return;
+    var dx = e.clientX - d.x0;
+    if (!d.moved && Math.abs(dx) > 5) { d.moved = true; d.tp.classList.add("dragging"); }
+    if (d.moved) { d.tp.scrollLeft = d.s0 - dx; S.tapeX = d.tp.scrollLeft; tapeEnds(); e.preventDefault(); }
+  });
+  window.addEventListener("pointerup", function () {
+    var d = TDRAG; TDRAG = null; if (!d || !d.moved) return;
+    d.tp.classList.remove("dragging"); d.tp.dataset.nclick = "1"; setTimeout(function () { delete d.tp.dataset.nclick; }, 60);
+  });
+  app.addEventListener("click", function (e) {                     // a drag isn't a tap on a price
+    var tp = e.target.closest && e.target.closest(".tape");
+    if (tp && tp.dataset.nclick) { e.stopPropagation(); e.preventDefault(); return; }
+    var ar = e.target.closest && e.target.closest("[data-tapego]");
+    if (ar) {
+      e.stopPropagation();
+      var t2 = app.querySelector(".tape"); if (!t2) return;
+      t2.scrollBy({ left: +ar.dataset.tapego * Math.max(160, t2.clientWidth * 0.7), behavior: "smooth" });
+      setTimeout(function () { S.tapeX = t2.scrollLeft; tapeEnds(); }, 450);
+    }
+  }, true);
+  app.addEventListener("wheel", function (e) {                     // mouse wheel over the tape scrolls it sideways
+    var tp = e.target.closest && e.target.closest(".tape"); if (!tp || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    if (tp.scrollWidth <= tp.clientWidth) return;
+    tp.scrollLeft += e.deltaY; S.tapeX = tp.scrollLeft; tapeEnds(); e.preventDefault();
+  }, { passive: false });
+  app.addEventListener("scroll", function (e) { if (e.target.classList && e.target.classList.contains("tape")) { S.tapeX = e.target.scrollLeft; tapeEnds(); } }, true);
+  window.addEventListener("resize", tapeEnds);
   function headerHtml(t) {                           // the top bar: brand, update time, refresh, heartbeat strip, quotes
     return '<header class="top"><div class="gutter"><div class="top-row">' +
       '<h1 class="brand"><button type="button" class="pulse-mark" data-go="#live" aria-label="Back to Live" title="Back to Live" style="animation-delay:-' + (t % 1.6).toFixed(2) + 's"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l2.5-7 5 14 2.5-7H22"/></svg></button>Market <span class="word2">Pulse</span></h1>' +
       '<div class="stamp" id="stamp">' + stampHtml() + "</div>" +
       '<button type="button" class="icon-btn' + (S.loading ? " spin" : "") + '" data-refresh="1" aria-label="Refresh now">' + ICONS.refresh + "</button></div>" +
       pulseStrip((t % 3.2).toFixed(2)) +
-      '<div class="tape" aria-label="Quotes">' + tapeFor() + "</div>" + tapeNewsHtml() + "</div></header>";
+      '<div class="tapewrap"><button type="button" class="tape-arr l" data-tapego="-1" aria-label="Scroll the quotes left">‹</button>' +
+      '<div class="tape" aria-label="Quotes">' + tapeFor() + '</div><button type="button" class="tape-arr r" data-tapego="1" aria-label="Scroll the quotes right">›</button></div>' +
+      tapeNewsHtml() + "</div></header>";
   }
   // bottom tab bar: outside #app, so redraws never rebuild (or jiggle) it; only the highlighted tab changes
   var TABS = ["live", "sections", "deals", "invest", "markets", "practice", "taxes", "portfolio"];
@@ -2226,12 +2269,14 @@
     var osb = app.querySelector(".sheet-body"), sheetScroll = osb ? osb.scrollTop : 0;
     var ob = app.querySelector(".fpop-body"), popScroll = ob ? ob.scrollTop : 0, popFocus = document.activeElement && document.activeElement.id === "fsearch";
     var ae = document.activeElement, focusId = ae && ae.id && app.contains(ae) ? ae.id : null;
+    var otp = app.querySelector(".tape"); if (otp) S.tapeX = otp.scrollLeft;
     // sideways chip rows (Deals filters and the like) keep where they were scrolled when a chip is tapped
     var ROWS = "main .chips, main [role=tablist], main [role=group]", rowX = enter ? [] : Array.prototype.map.call(app.querySelectorAll(ROWS), function (el) { return el.scrollLeft; });
     if (S.view === "taxes" && !enter && document.getElementById("taxframe")) {   // a refresh: update the header only, never reload the calculator
       var tmp = document.createElement("div");
       tmp.innerHTML = headerHtml(t);
       var oh = app.querySelector("header.top"); if (oh) oh.parentNode.replaceChild(tmp.firstChild, oh);
+      tapeRestore();
       return;
     }
     app.innerHTML =
@@ -2243,6 +2288,7 @@
       sheetHtml();
     if (S.sheet) { var sb = app.querySelector(".sheet-body"); if (sb) sb.scrollTop = sheetScroll; }
     if (rowX.length) Array.prototype.forEach.call(app.querySelectorAll(ROWS), function (el, i) { if (rowX[i]) el.scrollLeft = rowX[i]; });
+    tapeRestore();
     document.documentElement.classList.toggle("sheet-open", !!S.sheet);
     fitTaxFrame();
     tabBar(tab);
