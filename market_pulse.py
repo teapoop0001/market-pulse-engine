@@ -540,6 +540,23 @@ def main(argv: list[str]) -> int:
         if mode == "history":                    # 5-year price history: backfill | refresh N | export (pulse/history.py)
             from pulse import history
             return history.main(args[1:])
+        if mode == "splits":                     # stock split history now: python market_pulse.py splits [N] (pulse/splits.py)
+            from pulse import splits
+            si = json.loads((ROOT / "app" / "data" / "search-index.json").read_text(encoding="utf-8"))
+            splits.run([r[0] for r in si.get("stocks") or []], per_run=int(args[1]) if len(args) > 1 else 600, budget_s=3000)
+            return 0
+        if mode == "about":                      # About / what sets it apart: about sources N | about ai N (pulse/profiles.py)
+            from pulse import profiles
+            cfg = load_cfg()
+            si = json.loads((ROOT / "app" / "data" / "search-index.json").read_text(encoding="utf-8"))
+            n = int(args[2]) if len(args) > 2 else 600
+            if len(args) > 1 and args[1] == "ai":
+                profiles.run_ai(profiles._priority(si), cfg, per_run=n, budget_s=3600)
+            else:
+                profiles.run_sources([r[0] for r in si.get("stocks") or []], [r[0] for r in sorted(si.get("coins") or [], key=lambda r: r[6] or 99999)],
+                                     per_run=n, coins_per_run=min(n, 25), budget_s=3000)
+            print(profiles.write_shards(), "assets in the About shards")
+            return 0
         if mode == "banktiers":
             run_bank_tiers(load_cfg())
             return 0

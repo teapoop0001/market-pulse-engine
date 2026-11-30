@@ -98,6 +98,8 @@ def publish(cfg: dict, con, force: bool = False) -> bool:
             shutil.copytree(APP / "data" / "pol", SITE / "data" / "pol", dirs_exist_ok=True)
         if (APP / "data" / "ceo").exists():              # leadership shards (pulse/leaders.py)
             shutil.copytree(APP / "data" / "ceo", SITE / "data" / "ceo", dirs_exist_ok=True)
+        if (APP / "data" / "about").exists():            # About / what sets it apart shards (pulse/profiles.py)
+            shutil.copytree(APP / "data" / "about", SITE / "data" / "about", dirs_exist_ok=True)
         if (APP / "data" / "h").exists():                # deep holder shards (13F history, insider trades)
             shutil.copytree(APP / "data" / "h", SITE / "data" / "h", dirs_exist_ok=True)
         (SITE / "data" / "search.json").unlink(missing_ok=True)

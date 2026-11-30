@@ -87,6 +87,10 @@ def write_search(con, generated: str, stocks: list[dict], coins: list[dict], ext
         from . import dividends
     except Exception:  # noqa: BLE001
         dividends = None
+    try:
+        from . import splits
+    except Exception:  # noqa: BLE001
+        splits = None
     for r in stocks:
         key = "s:" + r["t"]
         if r["t"] in plans:
@@ -102,6 +106,13 @@ def write_search(con, generated: str, stocks: list[dict], coins: list[dict], ext
                     r["dy"] = dv["yield"]
                 if r.get("etf") and r.get("yield") is None and dv.get("yield") is not None:
                     r["yield"] = dv["yield"]
+        if splits:                                     # stock split history (pulse/splits.py)
+            try:
+                sp = splits.card(r["t"])
+            except Exception:  # noqa: BLE001
+                sp = None
+            if sp:
+                r["spl"] = sp
         shards[shard_of(key)][key] = r
         idx_s.append([r["t"], r["name"], r["verdict"]["label"], 1 if r["verdict"]["strong"] else 0, round(r["score"]),
                       1 if r["secs"] else 0])

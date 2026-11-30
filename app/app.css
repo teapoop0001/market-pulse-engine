@@ -703,3 +703,22 @@ input, select, textarea { font-size: max(16px, 1em); }
 .pt2 .pnm { color: var(--ink, inherit); }
 .pt3 { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .prk { font: 700 12px var(--mono); color: var(--muted); min-width: 18px; }
+
+/* stock splits (Invest card): list, upcoming split, tap-to-learn bubbles */
+.owners.spl { margin-top: 10px; }
+.splup { margin: 6px 0 8px; font-size: 13px; }
+.spllist small .lbadge { margin-right: 4px; }
+.splchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.splchip { font: 600 11.5px var(--body); color: var(--ink); background: transparent; border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 999px; padding: 5px 10px; cursor: pointer; }
+.splchip.here { border-color: var(--accent); }
+.splchip.on { background: var(--accent-soft); border-color: var(--accent); }
+.splexp { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); border: 1px solid var(--accent); }
+.splexp b { display: block; font-size: 13px; margin-bottom: 4px; }
+.splexp p { margin: 0; font-size: 13px; line-height: 1.45; }
+.warnnote { color: #ffb347; }
+
+/* About (Invest card): what it does, use case, specialty, what sets it apart */
+.owners.about { margin-top: 10px; }
+.about h4 { margin: 10px 0 4px; }
+.about .abp { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.abedge li { margin-bottom: 4px; }

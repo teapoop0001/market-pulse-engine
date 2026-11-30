@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-54";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-55";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -739,6 +739,105 @@
       "Trades by spouses and children are included (owner shown). Data from the official House and Senate filings via Capitol Trades; each trade links to its filing. A disclosed trade isn’t a signal by itself. Updated " + esc(d.fetched || "") + ".</p>";
     return '<div class="owners lead">' + btn + '<div class="deep">' + out + "</div></div>";
   }
+  // ---------- About: what it does, its use case, specialty and what sets it apart (pulse/profiles.py), shown on an opened card
+  var AX = { shards: {}, loading: {} };
+  function aboutRec(key) { var sh = AX.shards[shardOf(key)]; return sh ? (sh[key] || false) : null; }
+  function loadAbout(key) {
+    var n = shardOf(key);
+    if (AX.shards[n] || AX.loading[n]) return;
+    AX.loading[n] = 1;
+    fetch("data/about/" + n + ".json", { cache: "no-cache" }).then(function (x) { return x.json(); })
+      .then(function (j) { AX.shards[n] = j; }).catch(function () { AX.shards[n] = {}; })
+      .then(function () { AX.loading[n] = 0; if (S.pick && shardOf(S.pick) === +n) render(); });
+  }
+  function aboutHtml(key, name) {
+    if (!S.pick || S.pick !== key) return "";                  // only on the opened search result, not in the ranking lists
+    var d = aboutRec(key);
+    if (d === null) { loadAbout(key); return '<div class="owners about"><div class="owners-h"><b>About</b></div><p class="note">Loading…</p></div>'; }
+    if (!d || !d.d) return '<div class="owners about"><div class="owners-h"><b>About</b></div><p class="note">A description of ' + esc(name || "this one") + " is being gathered now; every stock, fund and coin is being filled in, biggest first.</p></div>";
+    var a = d.ai, coin = key[0] === "c", out = "";
+    var tags = [d.industry && !coin ? d.industry : "", d.sector && !coin && d.sector !== d.industry ? d.sector : ""].concat(coin ? (d.cats || []).slice(0, 3) : []).filter(Boolean);
+    var facts = [];
+    if (d.country) facts.push(esc((d.city ? d.city + ", " : "") + d.country));
+    if (d.emp) facts.push(Number(d.emp).toLocaleString("en-US") + " employees");
+    if (d.launched) facts.push("launched " + esc(d.launched.slice(0, 4)));
+    if (d.algo) facts.push(esc(d.algo));
+    var head = '<div class="owners-h"><b>About</b><span>' + (tags.length ? tags.map(esc).join(" · ") : coin ? "Coin" : "Company") + "</span></div>";
+    if (a && a.what) {
+      out += '<p class="lsum">' + esc(a.what) + "</p>";
+      if (a.use) out += '<h4>Use case</h4><p class="abp">' + esc(a.use) + "</p>";
+      if (a.niche) out += '<h4>Its specialty</h4><p class="abp">' + esc(a.niche) + "</p>";
+      if (a.edge && a.edge.length) out += "<h4>What sets it apart</h4><ul class=\"ledu abedge\">" + a.edge.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul>";
+      if (a.thin) out += '<p class="note">Its own descriptions say little about how it differs from others in its field, so only what they state is shown.</p>';
+      if (a.peers && a.peers.length) out += '<p class="note">Competitors it names: ' + a.peers.map(esc).join(", ") + "</p>";
+      var open = S.aboutOpen === key;
+      out += '<button type="button" class="deep-btn" data-aboutopen="' + esc(key) + '">' + (open ? "Hide full description" : "Full description ›") + "</button>";
+      if (open) out += '<div class="deep"><p class="abp">' + esc(d.d) + "</p></div>";
+    } else {
+      out += '<p class="abp">' + esc(d.d) + "</p>" + '<p class="note">“What sets it apart” is being written for this one; the biggest are done first.</p>';
+    }
+    if (facts.length) out += '<p class="note">' + facts.join(" · ") + "</p>";
+    var links = [];
+    if (d.web) links.push('<a href="' + esc(/^https?:/.test(d.web) ? d.web : "https://" + d.web) + '" target="_blank" rel="noopener">Website</a>');
+    if (d.wp) links.push('<a href="' + esc(d.wp) + '" target="_blank" rel="noopener">Whitepaper</a>');
+    if (d.sec) links.push('<a href="' + esc(d.sec) + '" target="_blank" rel="noopener">Annual report</a>');
+    out += '<p class="note">From ' + esc(d.src || "") + (d.sec ? " and the company’s latest annual report (SEC)" : "") + (a ? "; summarised by AI from those texts only" : "") + (links.length ? " · " + links.join(" · ") : "") + "</p>";
+    return '<div class="owners about">' + head + out + "</div>";
+  }
+  // ---------- Stock splits: every split since the stock first traded, one announced but not done yet, and tap-to-learn
+  // bubbles for each kind of split (pulse/splits.py; Yahoo chart split events + Nasdaq's splits calendar)
+  var SPL_INFO = {
+    fwd: ["Forward split", "The company cuts every share into more shares. In a 4-for-1 split, 1 share at $400 becomes 4 shares at $100. What you own is worth exactly the same; only the share count and price change. Companies do it when the price has climbed high, so shares are easier to buy and trade. It's often read as confidence after a long run, but on its own it adds no value."],
+    rev: ["Reverse (inverse) split", "The opposite: shares are merged. In a 1-for-10 reverse split, 10 shares at $0.50 become 1 share at $5. Your total value is the same at that moment. It's usually done to lift the price back above an exchange's $1 minimum (Nasdaq and NYSE can delist a stock that stays under $1) or to stop looking like a penny stock. Treat it as a warning sign: many stocks keep falling after one, and repeated reverse splits usually mean shareholders keep getting diluted by new shares."],
+    odd: ["Uneven split (3-for-2, 5-for-4)", "A smaller forward split: every 2 shares become 3 (50% more shares), or every 4 become 5. The price drops by the same proportion, so your value doesn't change. Leftover fractions of a share are usually paid out in cash."],
+    adj: ["Spin-off or special adjustment", "Not a real split. When a company spins off part of its business (GE spinning off GE HealthCare and GE Vernova) or pays a very large special dividend, price-history providers adjust old prices by a small factor such as x1.281 so the chart lines up. Your share count doesn't change; you get shares of the new company, or the cash, instead."],
+    stk: ["Stock dividend", "A dividend paid in new shares instead of cash: a 10% stock dividend gives 11 shares for every 10 you own. It works like a small split; the price adjusts down and your total value stays the same."],
+    you: ["What a split means for you", "Nothing to do: your broker adjusts your shares and your cost per share automatically on the split date (the effective date). Charts and past prices are adjusted so they compare fairly, options contracts are adjusted too, and fractional shares left over are paid in cash. A split never changes what the company is worth."]
+  };
+  function splKind(n, o) {
+    var whole = n === Math.round(n) && o === Math.round(o);
+    if (!whole || n > 100 || o > 1000) return "adj";
+    if (n < o) return "rev";
+    if (o === 1) return "fwd";
+    return n <= 20 && o <= 20 ? "odd" : "adj";
+  }
+  function splRatio(n, o, k) {
+    var f = function (v) { return (+v).toLocaleString("en-US", { maximumFractionDigits: 3 }); };
+    return k === "adj" ? "\u00D7" + (n / o).toFixed(3).replace(/0+$/, "").replace(/\.$/, "") + " adjustment" : f(n) + "-for-" + f(o);
+  }
+  function splChips(kinds, t) {
+    var keys = ["rev", "fwd", "odd", "adj", "stk", "you"].sort(function (a, b) { return (kinds[b] ? 1 : 0) - (kinds[a] ? 1 : 0); });
+    var open = S.splInfo && S.splInfo[0] === t ? S.splInfo[1] : null;
+    var out = '<div class="splchips" role="group" aria-label="Learn the kinds of splits">' + keys.map(function (k) {
+      return '<button type="button" class="splchip' + (open === k ? " on" : "") + (kinds[k] ? " here" : "") + '" data-splinfo="' + esc(t) + "|" + k + '" aria-expanded="' + (open === k) + '">' + (k === "you" ? "" : "? ") + SPL_INFO[k][0] + "</button>"; }).join("") + "</div>";
+    if (open) out += '<div class="splexp"><b>' + SPL_INFO[open][0] + "</b><p>" + SPL_INFO[open][1] + "</p></div>";
+    return out;
+  }
+  function splitHtml(r, coin) {
+    var t = (coin ? "c:" : "s:") + (r.t || r.tk || "");
+    if (coin) return '<div class="owners spl"><div class="owners-h"><b>Stock splits</b><span>Not used by coins</span></div><p class="note">Coins and tokens don\u2019t split. A few projects have swapped old tokens for new ones at a fixed rate (a redenomination or token migration); when that happened it shows in the project\u2019s own history and news, not here.</p>' + splChips({}, t) + "</div>";
+    var d = r.spl;
+    if (!d) return '<div class="owners spl"><div class="owners-h"><b>Stock splits</b><span>Being checked</span></div><p class="note">Split history for this stock is being filled in; every listed stock is being checked, biggest first.</p>' + splChips({}, t) + "</div>";
+    var rows = d.s || [], kinds = {}, real = 1, nReal = 0;
+    rows.forEach(function (x) { var k = splKind(x[1], x[2]); kinds[k] = 1; if (k !== "adj") { real *= x[1] / x[2]; nReal++; } });
+    var nRev = rows.filter(function (x) { return splKind(x[1], x[2]) === "rev"; }).length;
+    var head = '<div class="owners-h"><b>Stock splits</b><span>' + (nReal ? nReal + " split" + (nReal > 1 ? "s" : "") : "Never split") + (d.first ? " \u00B7 trading since " + esc(d.first.slice(0, 4)) : "") + "</span></div>";
+    var out = "";
+    if (d.up) { var ku = splKind(d.up[1], d.up[2]); kinds[ku] = 1;
+      out += '<div class="splup ' + ku + '"><span class="lbadge ' + (ku === "rev" ? "warn" : "found") + '">Coming up</span> <b>' + splRatio(d.up[1], d.up[2], ku) + " " + (ku === "rev" ? "reverse split" : "split") + "</b> effective " + ddate(d.up[0]) + "</div>"; }
+    if (rows.length) {
+      out += '<ol class="lpath spllist">' + rows.map(function (x) {
+        var k = splKind(x[1], x[2]);
+        return "<li><span>" + ddate(x[0]) + '</span><small><span class="lbadge ' + (k === "rev" ? "bad" : k === "adj" ? "" : "good") + '">' + (k === "rev" ? "Reverse" : k === "adj" ? "Adjustment" : "Split") + "</span> " + splRatio(x[1], x[2], k) + "</small></li>"; }).join("") + "</ol>";
+      var firstReal = rows.filter(function (x) { return splKind(x[1], x[2]) !== "adj"; }).pop();
+      if (nReal) out += '<p class="lsum">1 share owned before the first split (' + esc(firstReal[0].slice(0, 4)) + ") is <b>" +
+        (real >= 1 ? real.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " shares" : real.toLocaleString("en-US", { maximumFractionDigits: 4 }) + " of a share") + "</b> today" +
+        (real < 1 ? ": it takes " + Math.round(1 / real).toLocaleString("en-US") + " old shares to make one share now." : ".") + "</p>";
+      if (nRev >= 2) out += '<p class="note warnnote">' + nRev + " reverse splits: a pattern that usually comes with heavy dilution and a long falling price.</p>";
+    } else if (!d.up) out += '<p class="note">' + esc(r.name || r.t) + " has never split its shares" + (d.first ? " since it started trading in " + esc(d.first.slice(0, 4)) : "") + ".</p>";
+    out += splChips(kinds, t) + '<p class="note">Splits since the stock first traded, from Yahoo Finance; announced splits from Nasdaq\u2019s split calendar. Tap a bubble to learn what each kind means.</p>';
+    return '<div class="owners spl">' + head + out + "</div>";
+  }
   function etfLi(r) {
     var stats = [["Price", r.price != null ? price(r.price) : "–", r.chg != null ? colored(r.chg, sgn(r.chg, 2)) + " today" : ""],
       ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""],
@@ -747,13 +846,13 @@
       ["5-year avg", colored(r.r5, sgn(r.r5, 1)), "per year"]];
     var mx = Math.max.apply(null, (r.top || []).map(function (x) { return x[2] || 0; }).concat([1]));
     return '<li class="idea"><div class="idea-h"><span class="rank">ETF</span><div class="idea-t"><b class="sym">' + esc(r.t) + "</b> " + esc(r.name) +
-      '<div class="meta"><span>' + esc(r.family || "") + "</span>" + (r.category ? "<span>" + esc(r.category) + "</span>" : "") + "</div></div></div>" +
+      '<div class="meta"><span>' + esc(r.family || "") + "</span>" + (r.category ? "<span>" + esc(r.category) + "</span>" : "") + "</div></div></div>" + aboutHtml("s:" + r.t, r.name) +
       '<dl class="stats">' + stats.map(function (x) { return "<div><dt>" + x[0] + "</dt><dd>" + x[1] + (x[2] ? "<small>" + x[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
       (r.top && r.top.length ? '<div class="owners"><div class="owners-h"><b>What it holds</b><span>top 10 \u00B7 tap one to open it</span></div><ol class="holders">' + r.top.map(function (x) {
         return '<li><button type="button" class="hbtn" data-pick="s:' + esc(x[0] || "") + '"><span class="hn"><b>' + esc(x[0] || "") + "</b> " + esc(x[1] || "") + '</span><span class="hb"><i style="width:' +
           Math.max(4, (x[2] || 0) / mx * 100).toFixed(0) + '%"></i></span><span class="hp">' + (x[2] == null ? "–" : x[2].toFixed(2) + "%") + "</span></button></li>"; }).join("") + "</ol>" +
         (r.sectors && r.sectors.length ? '<p class="note">Sectors: ' + r.sectors.map(function (x) { return esc(x[0].replace(/_/g, " ")) + " " + x[1].toFixed(1) + "%"; }).join(" \u00B7 ") + "</p>" : "") + "</div>" : "") +
-      divHtml(r) + holdersHtml(null, r) + "</li>";
+      divHtml(r) + splitHtml(r) + holdersHtml(null, r) + "</li>";
   }
   function ideaLi(r, i) {
     var today = new Date().toISOString().slice(0, 10);
@@ -779,11 +878,11 @@
       '<span class="score ' + r.tier + '" title="Signal score out of 100">' + Math.round(r.score) + "</span></div>" +
       '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">Analysts: ' + esc(r.rating || "no consensus") +
       (r.light ? "" : " (" + (r.analysts || 0) + ")") + " · Signals " + Math.round(r.score) + "/100" +
-      (r.light ? " · full report fills in within a few hours" : "") + "</span></div>" +
+      (r.light ? " · full report fills in within a few hours" : "") + "</span></div>" + aboutHtml("s:" + r.t, r.name) +
       '<dl class="stats">' + stats.map(function (s) {
         return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
       (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") +
-      divHtml(r) + leadHtml(r) + polHtml(r) + holdersHtml(r.holders, r) + "</li>";
+      divHtml(r) + splitHtml(r) + leadHtml(r) + polHtml(r) + holdersHtml(r.holders, r) + "</li>";
   }
   // ---------- Invest search: every US-listed stock and ~2,500 coins. data/search-index.json (small) loads when the search
   // box is used; the full card comes from data/s/<shard>.json only for the result that's opened. Live headlines come from
@@ -1038,10 +1137,11 @@
     return '<li class="idea"><div class="idea-h"><span class="rank">' + (i + 1) + '</span><div class="idea-t"><b class="sym">' + esc(r.tk) +
       "</b> " + esc(r.name) + '<div class="meta">' + (r.gaming ? secTag("crypto_gaming") : '<span class="sec-tag"><span class="dot" style="--sec:var(--sec-crypto)"></span>Crypto</span>') +
       "</div></div>" + '<span class="score ' + r.tier + '" title="Signal score out of 100">' + Math.round(r.score) + "</span></div>" +
-      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">Momentum and news based: crypto has no analysts.</span></div>' +
+      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">Momentum and news based: crypto has no analysts.</span></div>' + aboutHtml("c:" + r.t, r.name) +
       '<dl class="stats">' + stats.map(function (s) {
         return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
-      (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") + "</li>";
+      (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") +
+      (S.pick === "c:" + r.t ? splitHtml(r, true) : "") + "</li>";
   }
   function viewCrypto(v, counts) {
     var all = v.crypto || [], which = S.cryptoList || "signals";
@@ -2202,6 +2302,8 @@
     if (d.tq) { S.tq = S.tq === d.tq ? null : d.tq; render(); return; }
     if (d.hopen) { S.hopen = S.hopen === d.hopen ? null : d.hopen; render(); return; }
     if (d.htab) { S.htab = d.htab; S.hopen = null; render(); return; }
+    if (d.aboutopen) { S.aboutOpen = S.aboutOpen === d.aboutopen ? null : d.aboutopen; render(); return; }
+    if (d.splinfo) { var sp_ = d.splinfo.split("|"); S.splInfo = S.splInfo && S.splInfo[0] === sp_[0] && S.splInfo[1] === sp_[1] ? null : sp_; render(); return; }
     if (d.divopen) { S.divOpen = S.divOpen === d.divopen ? null : d.divopen; render(); return; }
     if (d.pol) { loadPol(d.pol); S.pol = S.pol === d.pol ? null : d.pol; render(); return; }
     if (d.polall) { S.polAll = d.polall; render(); return; }

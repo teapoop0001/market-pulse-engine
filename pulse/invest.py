@@ -332,6 +332,19 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
                       max_hist=int(cfg.get("dividend_histories_per_run", 400)))
     except Exception as e:  # noqa: BLE001
         log(f"invest: dividends failed: {e}")
+    # stock split history for every search card (pulse/splits.py): ETFs + stocks, biggest first, a few hundred a run
+    try:
+        from . import splits
+        splits.run([e["t"] for e in etfs] + [r["t"] for r in sorted(raw.values(), key=lambda r: -(r["mcap"] or 0))],
+                   per_run=int(cfg.get("splits_per_run", 400)))
+    except Exception as e:  # noqa: BLE001
+        log(f"invest: splits failed: {e}")
+    # About each asset: what it does, use case, specialty, what sets it apart (pulse/profiles.py)
+    try:
+        from . import profiles
+        profiles.run(cfg)
+    except Exception as e:  # noqa: BLE001
+        log(f"invest: about failed: {e}")
     covered = [r for r in covered_all if r["secs"]]                               # rankings: tracked sections only
     ideas = sorted(covered, key=lambda r: r["score"], reverse=True)
     growth = sorted((r for r in covered if r["fwd_growth"] is not None), key=lambda r: r["fwd_growth"], reverse=True)
