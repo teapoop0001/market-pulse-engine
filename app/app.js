@@ -5,6 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
+  var APP_VERSION = "mp-shell-47";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -2160,10 +2161,40 @@
     // no reload when a new version installs: the app's files already load fresh from the network (sw.js), so a reload
     // would only restart the opening animation
     navigator.serviceWorker.register("sw.js").then(function (reg) {
-      reg.update();
+      SWREG = reg; reg.update();
       document.addEventListener("visibilitychange", function () { if (!document.hidden) reg.update(); });
     }).catch(function () {});
   }
+  // self-update: a newer published version reloads the app by itself (phones, the Android app, desktop), so nobody has
+  // to reinstall. Checked on open, on coming back to the app and every few minutes; the reload happens when you come
+  // back to the app or after a minute without touching it, never mid-tap, at most once per version.
+  var SWREG = null, NEWER = null, lastTouch = Date.now();
+  ["pointerdown", "keydown", "scroll", "touchstart"].forEach(function (t) {
+    window.addEventListener(t, function () { lastTouch = Date.now(); }, { passive: true, capture: true });
+  });
+  function reloadForUpdate() {
+    var k = "mp-upd-" + NEWER;
+    try { if (Date.now() - (+sessionStorage.getItem(k) || 0) < 10 * 60 * 1000) return; sessionStorage.setItem(k, Date.now()); } catch (err) { }
+    var warm = ["./", "index.html", "app.js", "app.css"].map(function (u) { return fetch(u, { cache: "reload" }).catch(function () {}); });
+    Promise.all(warm.concat([SWREG ? SWREG.update().catch(function () {}) : null])).then(function () {
+      setTimeout(function () { location.reload(); }, 400);
+    });
+  }
+  function checkVersion(resumed) {
+    if (!/^https?:$/.test(location.protocol) || window.MP_PREVIEW) return;
+    fetch("sw.js?t=" + Date.now(), { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
+      var m = /VERSION\s*=\s*"([^"]+)"/.exec(t || "");
+      if (!m || m[1] === APP_VERSION) return;
+      NEWER = m[1];
+      if (resumed || document.hidden || Date.now() - lastTouch > 60000) reloadForUpdate();
+    }).catch(function () {});
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { if (NEWER) reloadForUpdate(); } else checkVersion(true);
+  });
+  setInterval(function () { if (NEWER && Date.now() - lastTouch > 60000) reloadForUpdate(); else if (!document.hidden) checkVersion(false); }, REFRESH_MS);
+  window.addEventListener("focus", function () { checkVersion(true); });
+  checkVersion(true);
   route();
   load();
 })();

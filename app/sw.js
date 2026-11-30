@@ -1,16 +1,25 @@
 // Market Pulse offline support. The app's own files load fresh from the network whenever it answers within a few seconds
 // (so a new version shows on the very next open, with no reload mid-animation); the saved copy is used when offline or
 // slow. The news feed works the same way. Bump VERSION when app files change.
-const VERSION = "mp-shell-46";
+const VERSION = "mp-shell-47";
 const SHELL = ["./", "index.html", "app.css", "app.js", "manifest.webmanifest", "icon.svg", "bg-candles.svg"];
 const WAIT_MS = 3500;
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== "mp-feed").map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => {
+    const old = keys.filter((k) => k !== VERSION && k !== "mp-feed");
+    return Promise.all(old.map((k) => caches.delete(k))).then(() => self.clients.claim()).then(() => {
+      if (!old.some((k) => k.indexOf("mp-shell-") === 0)) return;          // first install: nothing to refresh
+      return self.clients.matchAll({ type: "window" }).then((cs) => Promise.all(cs.map((c) => {
+        const p = new URL(c.url).pathname;
+        if (!/\/market-pulse\/(index\.html)?$/.test(p) || c.frameType === "nested") return null;
+        return c.navigate(c.url).catch(() => null);
+      })));
+    });
+  }));
 });
 
 // network first with a time limit; a good answer also refreshes the saved copy

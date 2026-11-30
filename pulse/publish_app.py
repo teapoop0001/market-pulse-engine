@@ -8,6 +8,7 @@ is a single fresh commit force-pushed over the last one, so the repo never piles
 Git uses the GitHub CLI's stored login (gh auth setup-git).
 """
 import datetime as dt
+import re
 import shutil
 import subprocess
 import time
@@ -30,6 +31,19 @@ def _git(*args, cwd=SITE, timeout=180):
     return r.stdout
 
 
+def _sync_version() -> None:
+    """app.js carries the same version string as sw.js; the open app compares the two and reloads itself on a new one."""
+    sw = (APP / "sw.js").read_text(encoding="utf-8")
+    m = re.search(r'VERSION = "([^"]+)"', sw)
+    js_path = APP / "app.js"
+    js = js_path.read_text(encoding="utf-8")
+    if m and f'APP_VERSION = "{m.group(1)}"' not in js:
+        js2 = re.sub(r'APP_VERSION = "[^"]*"', f'APP_VERSION = "{m.group(1)}"', js, count=1)
+        if js2 != js:
+            js_path.write_text(js2, encoding="utf-8", newline="")
+            log(f"app site: app version set to {m.group(1)}")
+
+
 def publish(cfg: dict, con, force: bool = False) -> bool:
     site = cfg.get("app_site") or {}
     if not site.get("enabled") or not site.get("repo"):
@@ -38,6 +52,7 @@ def publish(cfg: dict, con, force: bool = False) -> bool:
     if not force and time.time() - last < MIN_INTERVAL:
         return False
     try:
+        _sync_version()
         if SITE.exists():
             shutil.rmtree(SITE / ".git", ignore_errors=True)
         (SITE / "data").mkdir(parents=True, exist_ok=True)
