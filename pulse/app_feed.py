@@ -91,6 +91,14 @@ def write_search(con, generated: str, stocks: list[dict], coins: list[dict], ext
         from . import splits
     except Exception:  # noqa: BLE001
         splits = None
+    try:                                               # OTC stocks + former company names (pulse/otc.py)
+        from . import otc
+        _cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+        listed = {r["t"] for r in stocks}
+        stocks = list(stocks) + otc.records(_cfg, listed)
+    except Exception as e:  # noqa: BLE001
+        log(f"app feed: OTC stocks skipped: {e}")
+        otc = None
     for r in stocks:
         key = "s:" + r["t"]
         if r["t"] in plans:
@@ -113,9 +121,17 @@ def write_search(con, generated: str, stocks: list[dict], coins: list[dict], ext
                 sp = None
             if sp:
                 r["spl"] = sp
+        former = []
+        if otc:
+            try:
+                former = otc.former(_cfg, r["t"])
+            except Exception:  # noqa: BLE001
+                former = []
+            if former:
+                r["former"] = former
         shards[shard_of(key)][key] = r
         idx_s.append([r["t"], r["name"], r["verdict"]["label"], 1 if r["verdict"]["strong"] else 0, round(r["score"]),
-                      1 if r["secs"] else 0])
+                      1 if r["secs"] else 0, "|".join(f[0] for f in former), 1 if r.get("otc") else 0])
     for r in coins:
         key = "c:" + r["t"]
         shards[shard_of(key)][key] = r

@@ -339,6 +339,12 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
                    per_run=int(cfg.get("splits_per_run", 400)))
     except Exception as e:  # noqa: BLE001
         log(f"invest: splits failed: {e}")
+    # OTC stocks for search + every company's former names (pulse/otc.py)
+    try:
+        from . import otc
+        otc.run(cfg, [e["t"] for e in etfs] + list(raw.keys()))
+    except Exception as e:  # noqa: BLE001
+        log(f"invest: OTC / former names failed: {e}")
     # About each asset: what it does, use case, specialty, what sets it apart (pulse/profiles.py)
     try:
         from . import profiles

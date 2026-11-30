@@ -871,14 +871,17 @@
       ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""]
     ];
     if (r.light) { stats[0][0] = "EPS growth next FY"; stats[0][2] = ""; stats = [stats[8], stats[9], stats[10], stats[3], stats[0], stats[1], stats[5]]; }   // basic data: what we have
+    if (r.otc) stats = [["Price", r.price != null ? price(r.price) : "–", r.as_of ? "last trade " + esc(r.as_of) : ""], ["Market", esc(r.otc_tier || "OTC"), "over the counter"],
+      ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""]];
     return '<li class="idea"><div class="idea-h"><span class="rank">' + (i + 1) + '</span><div class="idea-t"><b class="sym">' + esc(r.t) +
       "</b> " + esc(r.name) + '<div class="meta">' + ((r.secs && r.secs.length) ? r.secs.map(secTag).join("") :
-        '<span class="sec-tag"><span class="dot" style="--sec:var(--sec-sp500)"></span>' + (r.sec === "sp500" ? "S&amp;P index" : "US stock") + "</span>") +
+        '<span class="sec-tag"><span class="dot" style="--sec:var(--sec-sp500)"></span>' + (r.sec === "sp500" ? "S&amp;P index" : r.otc ? "OTC stock" : "US stock") + "</span>") +
         (r.industry ? "<span>" + esc(r.industry) + "</span>" : r.sector ? "<span>" + esc(r.sector) + "</span>" : "") + "</div></div>" +
-      '<span class="score ' + r.tier + '" title="Signal score out of 100">' + Math.round(r.score) + "</span></div>" +
-      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">Analysts: ' + esc(r.rating || "no consensus") +
-      (r.light ? "" : " (" + (r.analysts || 0) + ")") + " · Signals " + Math.round(r.score) + "/100" +
-      (r.light ? " · full report fills in within a few hours" : "") + "</span></div>" + aboutHtml("s:" + r.t, r.name) +
+      (r.otc ? "" : '<span class="score ' + r.tier + '" title="Signal score out of 100">' + Math.round(r.score) + "</span>") + "</div>" +
+      (r.former && r.former.length ? '<p class="note formerly">Formerly ' + r.former.slice(0, 3).map(function (f) { return esc(f[0]) + (f[1] ? " (until " + esc(f[1].slice(0, 4)) + ")" : ""); }).join(", ") + "</p>" : "") +
+      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">' + (r.otc ? "Over-the-counter stock: no analyst coverage or Market Pulse rating. Prices can be stale and trading thin." :
+        "Analysts: " + esc(r.rating || "no consensus") + (r.light ? "" : " (" + (r.analysts || 0) + ")") + " · Signals " + Math.round(r.score) + "/100" +
+      (r.light ? " · full report fills in within a few hours" : "")) + "</span></div>" + aboutHtml("s:" + r.t, r.name) +
       '<dl class="stats">' + stats.map(function (s) {
         return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
       (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") +
@@ -923,10 +926,15 @@
     if (!q || !SX.idx) return [];
     var out = [];
     var al = aliasSyms(q);
-    SX.idx.stocks.forEach(function (r) {        // [ticker, name, verdict, strong, score, tracked]
-      var t = r[0].toLowerCase(), n = r[1].toLowerCase(), rank;
-      if (t === q) rank = 0; else if (al[r[0]]) rank = 0.4; else if (n === q) rank = 0.5; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3; else return;
-      out.push({ kind: "stock", id: r[0], sym: r[0], name: r[1], v: r[2], score: r[4], tag: r[5] ? "Tracked" : "Stock", rank: rank });
+    SX.idx.stocks.forEach(function (r) {        // [ticker, name, verdict, strong, score, tracked, former names "a|b", otc]
+      var t = r[0].toLowerCase(), n = r[1].toLowerCase(), f = (r[6] || "").toLowerCase(), rank, was = "";
+      if (t === q) rank = 0; else if (al[r[0]]) rank = 0.4; else if (n === q) rank = 0.5; else if (t.indexOf(q) === 0) rank = 1; else if (n.indexOf(q) === 0) rank = 2; else if (n.indexOf(q) >= 0) rank = 3;
+      else if (q.length >= 3 && f.indexOf(q) >= 0) {                    // an old company name: "mullen" -> BINI (formerly Mullen Automotive)
+        rank = f.split("|").some(function (x) { return x.indexOf(q) === 0; }) ? 2.2 : 3.2;
+        was = (r[6].split("|").filter(function (x) { return x.toLowerCase().indexOf(q) >= 0; })[0]) || "";
+      } else return;
+      if (r[7]) rank += 0.05;                                            // a listed stock with the same name comes first
+      out.push({ kind: "stock", id: r[0], sym: r[0], name: r[1] + (was ? " (formerly " + was + ")" : ""), v: r[2], score: r[4], tag: r[7] ? "OTC" : r[5] ? "Tracked" : "Stock", rank: rank });
     });
     SX.idx.coins.forEach(function (r) {         // [id, ticker, name, verdict, strong, score, mcap rank]
       var t = r[1].toLowerCase(), n = r[2].toLowerCase(), rank;
@@ -941,7 +949,7 @@
     if (!q.trim()) return "";
     if (!SX.idx) return '<p class="note">' + (SX.error ? "Couldn't load the search list (" + esc(SX.error) + ")." : "Loading the search list…") + "</p>";
     var m = searchMatches(q);
-    if (!m.length) return '<p class="empty">No match for "' + esc(q) + '". Search covers every stock on Nasdaq, NYSE and NYSE American and about 2,500 coins.</p>';
+    if (!m.length) return '<p class="empty">No match for "' + esc(q) + '". Search covers every stock on Nasdaq, NYSE and NYSE American, about 2,500 OTC stocks that file with the SEC, old company names, and about 2,500 coins.</p>';
     return '<ol class="sres">' + m.map(function (x) {
       return '<li><button type="button" data-pick="' + (x.kind === "coin" ? "c:" : "s:") + esc(x.id) + '"><b class="sym">' + esc(x.sym) + "</b><span class=\"sn\">" + esc(x.name) + "</span>" +
         '<span class="sk">' + esc(x.tag) + "</span>" + verdictPill(x.v) + "</button></li>";

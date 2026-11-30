@@ -722,3 +722,5 @@ input, select, textarea { font-size: max(16px, 1em); }
 .about h4 { margin: 10px 0 4px; }
 .about .abp { margin: 0; font-size: 13.5px; line-height: 1.5; }
 .abedge li { margin-bottom: 4px; }
+
+.formerly { margin: 4px 0 0; }
