@@ -314,7 +314,8 @@ def build(rows: list, slim, scorer: "Scorer", profiles: dict, today: dt.date) ->
         tick: dict = {}
         for r in y:
             k = r[3][1:] if r[3].startswith("$") else r[3]
-            tick[k] = tick.get(k, 0) + 1
+            if not k.startswith("#"):                  # bonds/funds without a ticker aren't "top tickers"
+                tick[k] = tick.get(k, 0) + 1
         rec = {"id": pid, "n": prof.get("name") or last[8], "p": prof.get("party") or last[9], "s": prof.get("state") or last[10],
                "c": prof.get("chamber") or (last[7] or "")[:1].upper(), "d": prof.get("district"), "cur": bool(prof),
                "since": prof.get("since"), "age": prof.get("age"), "lead": prof.get("lead") or [],
@@ -322,7 +323,8 @@ def build(rows: list, slim, scorer: "Scorer", profiles: dict, today: dt.date) ->
                "b1": sum(1 for r in y if r[4] == "buy"), "x1": sum(1 for r in y if r[4] == "sell"), "v1": sum(r[5] or 0 for r in y),
                "first": rs[-1][1], "last": last[2], "late": late, "late_pct": round(100 * late / len(gaps)) if gaps else None,
                "gap": round(sorted(gaps)[len(gaps) // 2]) if gaps else None, "over": overl, "perf": perf,
-               "top": [k for k, _ in sorted(tick.items(), key=lambda kv: -kv[1])[:5]]}
+               "top": [k for k, _ in sorted(tick.items(), key=lambda kv: -kv[1])[:5]],
+               "nt": sum(1 for r in rs if r[3].startswith("#"))}           # trades in bonds/funds without a ticker
         listing.append(rec)
         full = dict(rec, committees=prof.get("committees") or [], url=prof.get("url"), term_end=prof.get("term_end"),
                     house_since=prof.get("house_since"), senate_since=prof.get("senate_since"),
@@ -330,8 +332,25 @@ def build(rows: list, slim, scorer: "Scorer", profiles: dict, today: dt.date) ->
                     trades=trades[:300], total=len(trades), fetched=today.isoformat())
         (OUT / "m" / f"{pid}.json").write_text(json.dumps(full, separators=(",", ":")), encoding="utf-8")
     listing.sort(key=lambda m: (-(m["b1"] + m["x1"]), -(m["b"] + m["x"])))
-    (OUT / "members.json").write_text(json.dumps({"members": listing, "fetched": today.isoformat()}, separators=(",", ":")), encoding="utf-8")
-    log(f"congress+: {len(listing)} member profiles ({sum(1 for m in listing if m['cur'])} serving now), "
+    # everyone else serving now (no trades reported in the record), so any member can be searched
+    others = []
+    for pid, prof in profiles.items():
+        if pid in by:
+            continue
+        rec = {"id": pid, "n": prof.get("name") or pid, "p": prof.get("party"), "s": prof.get("state"), "c": prof.get("chamber"),
+               "d": prof.get("district"), "cur": True, "since": prof.get("since"), "age": prof.get("age"), "lead": prof.get("lead") or [],
+               "b": 0, "x": 0, "b1": 0, "x1": 0, "v1": 0, "first": None, "last": None, "late": 0, "late_pct": None, "gap": None,
+               "over": 0, "perf": None, "top": [], "nt": 0}
+        others.append([pid, rec["n"], rec["p"], rec["s"], rec["c"], rec["d"]])
+        full = dict(rec, committees=prof.get("committees") or [], url=prof.get("url"), term_end=prof.get("term_end"),
+                    house_since=prof.get("house_since"), senate_since=prof.get("senate_since"), best=[], worst=[], trades=[], total=0,
+                    fetched=today.isoformat())
+        (OUT / "m" / f"{pid}.json").write_text(json.dumps(full, separators=(",", ":")), encoding="utf-8")
+    others.sort(key=lambda o: o[1])
+    since = min((r[1] for r in rows if r[1]), default="")
+    (OUT / "members.json").write_text(json.dumps({"members": listing, "others": others, "since": since, "fetched": today.isoformat()},
+                                                 separators=(",", ":")), encoding="utf-8")
+    log(f"congress+: {len(listing)} member profiles ({sum(1 for m in listing if m['cur'])} serving now) + {len(others)} serving members with no trades, "
         f"{sum(1 for m in listing if m['perf'])} with scored buys")
 
 

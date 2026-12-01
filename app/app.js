@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-77";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-78";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -1116,6 +1116,7 @@
     var q = S.fq || "";
     if (S.view === "deals") return dealSearchHtml(q);
     if (S.view === "portfolio") return portfolioMatchesHtml(q);
+    if (S.view === "invest" && S.investPage === "pol") return polSearchHtml(q);
     return resultsHtml(q);
   }
   // Deals: every deal in the last 90 days that names a ticker (exact) or a company / word in its headline
@@ -1144,7 +1145,8 @@
   app.addEventListener("focusin", function (e) { if (e.target.id === "fsearch") { setTimeout(fpopFit, 60); setTimeout(fpopFit, 350); } });
   app.addEventListener("focusout", function (e) { if (e.target.id === "fsearch") setTimeout(fpopFit, 300); });
   function fpopHtml() {
-    var picked = S.view === "invest" ? pickedHtml("pop") : "", ph = S.view === "deals" ? "Ticker or company: NVDA, Microsoft…" : S.view === "portfolio" ? "Add a holding: VOO, NVDA, Bitcoin…" : "Stock or coin: TSLA, Chainlink…";
+    var polPg = S.view === "invest" && S.investPage === "pol";
+    var picked = S.view === "invest" && !polPg ? pickedHtml("pop") : "", ph = polPg ? "Politician: Pelosi, Tuberville, Texas, senator…" : S.view === "deals" ? "Ticker or company: NVDA, Microsoft…" : S.view === "portfolio" ? "Add a holding: VOO, NVDA, Bitcoin…" : "Stock or coin: TSLA, Chainlink…";
     return '<div class="fpop" role="dialog" aria-label="Quick search"><div class="fpop-h"><label class="sbox">' + ICONS.search +
       '<input id="fsearch" type="search" autocomplete="off" spellcheck="false" placeholder="' + ph + '" value="' + esc(S.fq || "") +
       '" aria-label="Quick search"></label><button type="button" class="fpop-x" data-fclose="1" aria-label="Close quick search">✕</button></div>' +
@@ -1221,6 +1223,7 @@
       .then(function () { TRK.loading = false; if (S.view === "invest" && S.investPage === "pol") render(); });
   }
   function tkBtn(t, coin, ck) {        // a ticker that opens its full card in Invest (coins open their coin card)
+    if (t && t.charAt(0) === "#") return '<span class="ptk nt">' + esc(t.slice(1)) + "</span>";   // muni bond, Treasury, private fund...
     var key = ck === 2 ? (coin ? "c:" + coin : "") : "s:" + t;
     return key ? '<button type="button" class="ptk' + (ck ? " cr" : "") + '" data-polpick="' + esc(key) + '">' + esc(t) + "</button>" : '<span class="ptk cr">' + esc(t) + "</span>";
   }
@@ -1245,8 +1248,8 @@
     if (PM.list || PM.loading) return;
     PM.loading = true;
     fetch("data/pol/members.json?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }).then(function (x) { return x.json(); })
-      .then(function (j) { PM.list = j.members || []; }).catch(function () { PM.list = []; })
-      .then(function () { PM.loading = false; if (S.investPage === "pol") render(); });
+      .then(function (j) { PM.list = j.members || []; PM.others = j.others || []; PM.since = j.since || ""; PM.people = null; }).catch(function () { PM.list = []; })
+      .then(function () { PM.loading = false; if (S.investPage === "pol") { if (S.fpop) showResults(); else render(); } });
   }
   function loadMember(id) {
     if (PM.recs[id] || PM.busy[id]) return;
@@ -1263,6 +1266,45 @@
       [String(m.over || 0), "trades in industries their committees oversee"],
       [pf ? '<span class="' + (pf.avg_ex >= 0 ? "up" : "down") + '">' + pctS(pf.avg_ex) + "</span>" : "–", "buys vs S&amp;P 500, avg"],
       [pf ? pf.win + "%" : "–", "buys that beat the market"]];
+  }
+  // Politician search (the quick-search bubble on this page): every member who trades, plus everyone else serving now
+  var US_STATES = { AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", FL: "Florida", GA: "Georgia",
+    HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland", MA: "Massachusetts",
+    MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey", NM: "New Mexico",
+    NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina",
+    SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+    DC: "District of Columbia", PR: "Puerto Rico", GU: "Guam", VI: "Virgin Islands", AS: "American Samoa", MP: "Northern Mariana Islands" };
+  function fold(x) { return String(x || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9 ]+/g, " "); }
+  function polPeople() {
+    if (PM.people) return PM.people;
+    var L = (PM.list || []).map(function (m) { return { m: m, trades: m.b + m.x }; });
+    (PM.others || []).forEach(function (o) { L.push({ m: { id: o[0], n: o[1], p: o[2], s: o[3], c: o[4], d: o[5], cur: true, b: 0, x: 0, b1: 0, x1: 0 }, trades: 0 }); });
+    L.forEach(function (e) {
+      var m = e.m, party = { D: "democrat democratic", R: "republican gop", I: "independent" }[m.p] || "";
+      e.h = " " + fold(m.n + " " + (US_STATES[m.s] || "") + " " + party + " " + (m.c === "S" ? "senator senate" : "representative house congressman congresswoman") +
+        (m.cur ? "" : " former")) + " ";
+      e.st = fold(m.s).trim();
+    });
+    return (PM.people = L);
+  }
+  function polSearchHtml(q) {
+    if (!PM.list) { loadMembers(); return '<p class="note" style="padding:4px 6px">Loading members of Congress…</p>'; }
+    var words = fold(q).split(/\s+/).filter(Boolean), all = polPeople();
+    if (!words.length) return '<p class="note" style="padding:4px 6px">Search any member of Congress by name, state or party (' + all.length + " people: " + PM.list.length +
+      " who trade, " + (PM.others || []).length + " more serving now with no trades reported). Tap a name to see everything they’ve bought and sold.</p>";
+    // a two-letter word is a state code (TX) or the start of a name; longer words match anywhere in the name, state or party
+    var hits = all.filter(function (e) { return words.every(function (w) { return w.length === 2 ? (w === e.st || e.h.indexOf(" " + w) >= 0) : e.h.indexOf(w) >= 0; }); });
+    hits.sort(function (a, b) {                          // a name that matches what you typed first, then the busiest traders
+      var an = fold(a.m.n).indexOf(words[0]) >= 0, bn = fold(b.m.n).indexOf(words[0]) >= 0;
+      return (bn - an) || (b.trades - a.trades) || a.m.n.localeCompare(b.m.n);
+    });
+    if (!hits.length) return '<p class="empty">No member of Congress matches “' + esc(q) + "”.</p>";
+    return '<p class="note" style="padding:2px 6px">' + hits.length + " match" + (hits.length > 1 ? "es" : "") + '</p><ol class="ptrs">' + hits.slice(0, 40).map(function (e) {
+      var m = e.m;
+      return '<li class="ptr"><div class="pt1">' + memBtn(m.n, m.id) + partyTag(m.p, m.s, m.c) + (m.cur ? "" : '<span class="pch">former</span>') + "</div>" +
+        '<div class="pt2">' + (e.trades ? '<span class="up">' + m.b + ' buys</span><span class="down">' + m.x + " sells</span><span>on record</span>" + (m.last ? "<span>last filed " + esc(m.last) + "</span>" : "")
+          : "<span>No trades reported since " + esc((PM.since || "").slice(0, 4) || "2023") + "</span>") + "</div>" +
+        (m.top && m.top.length ? '<div class="pt3">' + m.top.map(function (t) { return tkBtn(t, "", COINLIKE.test(t) ? 2 : 0); }).join("") + "</div>" : "") + "</li>"; }).join("") + "</ol>";
   }
   function viewPolMembers() {
     if (!PM.list) { loadMembers(); return '<p class="empty">Loading members…</p>'; }
@@ -1285,6 +1327,8 @@
       '<p class="note">“vs S&amp;P 500” compares each stock buy from its trade price to today with SPY over the same months (buys from the last 3 years; options and crypto not scored). ' +
       "“Committee overlap” = a trade in an industry overseen by a committee the member sat on at the time; it’s context, not proof of anything.</p>";
   }
+  // a member's trade is [ticker, issuer] + trade fields; the tracker rows have [ticker, issuer, coin id, crypto kind] first
+  function memTradeRow(x) { return trkRow([x[0], x[1], "", COINLIKE.test(x[0]) ? 2 : 0].concat(x.slice(2))); }
   function viewPolMember(id) {
     var d = PM.recs[id];
     var back = '<button type="button" class="deep-btn" data-pmback="1">‹ All members</button>';
@@ -1306,7 +1350,9 @@
     }
     out += calls(d.best, "Best calls · vs the market") + calls(d.worst, "Worst calls · vs the market");
     var shown = S.pmTrades || 25;
-    out += "<h4>Trading record · " + d.total + " trades since " + esc((d.first || "").slice(0, 4)) + '</h4><ol class="ptrs">' + (d.trades || []).slice(0, shown).map(trkRow).join("") + "</ol>";
+    if (!d.total) out += '<h4>Trading record</h4><p class="empty">No stock, bond or fund trades reported in the filings on record (since ' + esc((PM.since || "").slice(0, 4) || "2023") + "). Members only report trades over $1,000.</p>";
+    else out += "<h4>Trading record · " + d.total + " trades since " + esc((d.first || "").slice(0, 4)) + "</h4>" + (d.nt ? '<p class="note">' + d.nt + " of these are bonds, Treasuries or funds without a ticker (marked by kind).</p>" : "") +
+      '<ol class="ptrs">' + (d.trades || []).slice(0, shown).map(memTradeRow).join("") + "</ol>";
     if ((d.trades || []).length > shown) out += '<button type="button" class="more" data-pmtrades="1">Show more trades</button>';
     out += '<p class="note">Profile from the official congress-legislators records (committees and leadership as of now; the overlap check uses the committees they sat on when each trade was made). ' +
       (d.url ? '<a href="' + esc(d.url) + '" target="_blank" rel="noopener">Official website ›</a> ' : "") + "Trades from the House and Senate filings via Capitol Trades. Updated " + esc(d.fetched || "") + ".</p>";
@@ -1318,7 +1364,7 @@
     if (!d) { loadTracker(); return '<p class="empty">' + (TRK.err ? "Couldn’t load politician trades. Try again in a moment." : "Loading politician trades…") + "</p>"; }
     var tab = S.ptab || "latest", n = d.n30;
     var tabs = [["latest", "Latest filings"], ["big", "Biggest"], ["bought", "Most bought"], ["sold", "Most sold"], ["crypto", "Crypto"], ["members", "Members"]];
-    var out = '<div><h2 class="v">Politicians</h2><p class="lede">Stock and crypto trades by members of the US House and Senate, as they’re filed. Tap a ticker for its full card.</p></div>' +
+    var out = '<div><h2 class="v">Politicians</h2><p class="lede">Stock, bond and crypto trades by members of the US House and Senate, as they’re filed. Tap a ticker for its full card, or the search button to find a politician.</p></div>' +
       '<div class="dstats">' + [[String(n.trades), "trades, 30 days"], ['<span class="up">' + n.buys + "</span>", "buys"], ['<span class="down">' + n.sells + "</span>", "sells"],
         [String(n.members), "members trading"], [kfmt(n.buy_v) || "$0", "bought (est.)"], [kfmt(n.sell_v) || "$0", "sold (est.)"]]
         .map(function (x) { return "<div><b>" + x[0] + "</b><small>" + x[1] + "</small></div>"; }).join("") + "</div>" +
@@ -2484,7 +2530,7 @@
     if (d.dsec) { S.dealSec = d.dsec; render(); return; }
     if (d.ipage) { setInvestPage(d.ipage); return; }
     if (d.ptab) { S.ptab = d.ptab; S.ptShown = 30; render(); return; }
-    if (d.pmem) { S.pmem = d.pmem; S.pmTrades = 25; if (S.view !== "invest" || S.investPage !== "pol") { S.investPage = "pol"; location.hash = "#invest"; } render(); window.scrollTo(0, 0); return; }
+    if (d.pmem) { S.pmem = d.pmem; S.pmTrades = 25; S.fpop = false; if (S.view !== "invest" || S.investPage !== "pol") { S.investPage = "pol"; location.hash = "#invest"; } render(); window.scrollTo(0, 0); return; }
     if (d.pmback) { S.pmem = null; S.ptab = "members"; render(); return; }
     if (d.pmsort) { S.pmsort = d.pmsort; S.pmShown = 25; render(); return; }
     if (d.pmmore) { S.pmShown = (S.pmShown || 25) + 25; render(); return; }

@@ -41,6 +41,7 @@ jobs:
           mkdir -p data/congress
           [ -f data/congress/trades.json ] || { [ -f seed/congress_trades.json.gz ] && gunzip -c seed/congress_trades.json.gz > data/congress/trades.json; } || true
           [ -f data/congress/_types_v1 ] || [ ! -f seed/congress_types_v1 ] || cp seed/congress_types_v1 data/congress/_types_v1
+          if [ ! -f data/congress/_notick_v1 ] && [ -f seed/congress_notick_v1 ] && [ -f seed/congress_trades.json.gz ]; then gunzip -c seed/congress_trades.json.gz > data/congress/trades.json && cp seed/congress_notick_v1 data/congress/_notick_v1; fi
       - name: Check out the site
         env:
           SITE_KEY: ${{ secrets.SITE_DEPLOY_KEY }}

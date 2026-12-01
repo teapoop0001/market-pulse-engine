@@ -117,6 +117,7 @@ jobs:
           mkdir -p data/congress
           [ -f data/congress/trades.json ] || { [ -f seed/congress_trades.json.gz ] && gunzip -c seed/congress_trades.json.gz > data/congress/trades.json; } || true
           [ -f data/congress/_types_v1 ] || [ ! -f seed/congress_types_v1 ] || cp seed/congress_types_v1 data/congress/_types_v1
+          if [ ! -f data/congress/_notick_v1 ] && [ -f seed/congress_notick_v1 ] && [ -f seed/congress_trades.json.gz ]; then gunzip -c seed/congress_trades.json.gz > data/congress/trades.json && cp seed/congress_notick_v1 data/congress/_notick_v1; fi
       - name: Check out the site
         env:
           SITE_KEY: ${{ secrets.SITE_DEPLOY_KEY }}
@@ -245,11 +246,14 @@ def sync_engine(cfg: dict, seed_db: bool = False) -> bool:
                 shutil.copyfileobj(fi, fo)
             tmp.unlink()
         ct = DATA / "congress" / "trades.json"           # politician trade history, so the cloud can keep it current
-        if ct.exists() and (seed_db or not (ENGINE / "seed" / "congress_trades.json.gz").exists() or not (ENGINE / "seed" / "congress_types_v1").exists()):
+        nt_new = (DATA / "congress" / "_notick_v1").exists() and not (ENGINE / "seed" / "congress_notick_v1").exists()   # bonds/funds backfill
+        if ct.exists() and (seed_db or nt_new or not (ENGINE / "seed" / "congress_trades.json.gz").exists() or not (ENGINE / "seed" / "congress_types_v1").exists()):
             with open(ct, "rb") as fi, gzip.open(ENGINE / "seed" / "congress_trades.json.gz", "wb", compresslevel=9) as fo:
                 shutil.copyfileobj(fi, fo)
             if (DATA / "congress" / "_types_v1").exists():
                 (ENGINE / "seed" / "congress_types_v1").write_text("ok", encoding="utf-8")
+            if (DATA / "congress" / "_notick_v1").exists():
+                (ENGINE / "seed" / "congress_notick_v1").write_text("ok", encoding="utf-8")
         _check_private(ENGINE)
         _git("add", "-A")
         if not _git("status", "--porcelain").strip():

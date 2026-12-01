@@ -51,11 +51,31 @@ def opt(r) -> str:
     return "CALL" if "CALL" in ins else "PUT" if "PUT" in ins else "OPTION"
 
 
+# assets without a ticker (Capitol Trades asset types): shown in members' records and the latest filings, never as a stock
+KINDS = {"municipal-security": "MUNI BOND", "government-bond": "GOV BOND", "corporate-bond": "CORP BOND", "other-investment-fund": "FUND",
+         "hedge-pe-fund": "PRIVATE FUND", "private-fund": "PRIVATE FUND", "mutual-fund": "MUTUAL FUND", "etf": "FUND", "etn": "FUND",
+         "stock": "STOCK", "stock-options": "OPTIONS", "cryptocurrency": "CRYPTO", "commodity": "COMMODITY", "real-estate": "REAL ESTATE",
+         "non-public-stock": "PRIVATE STOCK", "annuity": "ANNUITY", "cash": "CASH", "certificate-of-deposit": "CD"}
+
+
+def asset_kind(asset_type: str | None, issuer: str | None) -> str:
+    if "TREASURY" in (issuer or "").upper():
+        return "TREASURY"
+    at = (asset_type or "").lower()
+    return KINDS.get(at) or (at.replace("-", " ").upper()[:14] if at else "OTHER")
+
+
+def notick(t: str) -> bool:
+    return t.startswith("#")
+
+
 def _row(d: dict) -> list | None:
     a, p, iss = d.get("asset") or {}, d.get("politician") or {}, d.get("issuer") or {}
     t = (a.get("assetTicker") or iss.get("issuerTicker") or "").split(":")[0].upper()
-    if not t or d.get("txType") not in ("buy", "sell", "exchange", "receive"):
+    if d.get("txType") not in ("buy", "sell", "exchange", "receive"):
         return None
+    if not t:                       # no ticker: municipal bonds, Treasuries, private funds... kept as "#<KIND>" (member records only)
+        t = "#" + asset_kind(a.get("assetType"), iss.get("issuerName"))
     name = ((p.get("nickname") or p.get("firstName") or "") + " " + (p.get("lastName") or "")).strip()
     return [d["_txId"], d.get("txDate"), d.get("filingDate"), t, d.get("txType"), d.get("value"), d.get("owner"),
             d.get("chamber") or p.get("chamber"), name, (p.get("party") or "")[:1].upper(), (p.get("_stateId") or "").upper(),
@@ -68,7 +88,8 @@ def fetch(max_pages: int = 400) -> int:
     CACHE.mkdir(parents=True, exist_ok=True)
     f = CACHE / "trades.json"
     have = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
-    full = not have
+    full = not have or (not (CACHE / "_notick_v1").exists() and max_pages >= 300)   # once: bonds/funds were dropped before
+    reached_end = False
     new = 0
     for page in range(1, max_pages + 1):
         try:
@@ -85,7 +106,10 @@ def fetch(max_pages: int = 400) -> int:
                 added += 1
         new += added
         total = ((j.get("meta") or {}).get("paging") or {}).get("totalPages") or 0
-        if not rows or page >= total or (added == 0 and not full):
+        if not rows or page >= total:
+            reached_end = True
+            break
+        if added == 0 and not full:
             break
         if full and page % 50 == 0:
             f.write_text(json.dumps(have), encoding="utf-8")       # save progress during the first backfill
@@ -106,6 +130,8 @@ def fetch(max_pages: int = 400) -> int:
         except Exception as e:  # noqa: BLE001
             log(f"congress: option marking failed: {e}")
     f.write_text(json.dumps(have), encoding="utf-8")
+    if full and reached_end:
+        (CACHE / "_notick_v1").write_text("ok", encoding="utf-8")
     log(f"congress: {new} new trades, {len(have)} stored")
     return new
 
@@ -115,7 +141,8 @@ def build() -> int:
     f = CACHE / "trades.json"
     if not f.exists():
         return 0
-    rows = sorted(json.loads(f.read_text(encoding="utf-8")).values(), key=lambda r: (r[1] or "", r[2] or ""), reverse=True)
+    every = sorted(json.loads(f.read_text(encoding="utf-8")).values(), key=lambda r: (r[1] or "", r[2] or ""), reverse=True)
+    rows = [r for r in every if not notick(r[3])]      # stocks, funds with tickers, coins (ticker cards, rankings)
     today = dt.date.today()
     d90, d365 = (today - dt.timedelta(days=90)).isoformat(), (today - dt.timedelta(days=365)).isoformat()
     by: dict = {}
@@ -162,10 +189,10 @@ def build() -> int:
            "sells": [[r[3]] + slim(r) for r in sorted((r for r in recent if r[4] == "sell"), key=lambda r: -(r[5] or 0))[:25]],
            "fetched": today.isoformat()}
     (OUT / "top.json").write_text(json.dumps(top, separators=(",", ":")), encoding="utf-8")
-    tracker(rows, slim, today)
+    tracker(every, slim, today)
     if scorer:
         try:
-            congress_plus.build(rows, slim0, scorer, profiles, today)
+            congress_plus.build(every, slim0, scorer, profiles, today)
         except Exception as e:  # noqa: BLE001
             log(f"congress+: member profiles failed: {e}")
     log(f"congress: shards for {len(by)} tickers")
@@ -191,8 +218,9 @@ def tracker(rows: list, slim, today: dt.date) -> None:
         coin = t[1:] if t.startswith("$") else ""
         return [coin or t, r[12] or "", COIN_IDS.get(coin, "") if coin else "", 2 if coin else 1 if t in CRYPTO_LINKED else 0] + slim(r)
 
-    bs = [r for r in rows if r[4] in ("buy", "sell")]
-    latest = sorted(bs, key=lambda r: (r[2] or "", r[1] or ""), reverse=True)[:120]
+    alls = [r for r in rows if r[4] in ("buy", "sell")]            # everything filed, bonds and funds too
+    bs = [r for r in alls if not notick(r[3])]
+    latest = sorted(alls, key=lambda r: (r[2] or "", r[1] or ""), reverse=True)[:120]
 
     def most(kind):
         agg: dict = {}
@@ -209,22 +237,23 @@ def tracker(rows: list, slim, today: dt.date) -> None:
 
     crypto_rows = [r for r in bs if r[3].startswith("$") or r[3] in CRYPTO_LINKED]
     mem: dict = {}
-    for r in bs:
+    for r in alls:
         if (r[1] or "") < d90:
             continue
         m = mem.setdefault(r[8], {"n": r[8], "p": r[9], "s": r[10], "c": (r[7] or "")[:1].upper(), "b": 0, "x": 0, "v": 0, "t": {}, "last": ""})
         m["b" if r[4] == "buy" else "x"] += 1
         m["v"] += r[5] or 0
         t = r[3][1:] if r[3].startswith("$") else r[3]
-        m["t"][t] = m["t"].get(t, 0) + 1
+        if not notick(t):
+            m["t"][t] = m["t"].get(t, 0) + 1
         m["last"] = max(m["last"], r[2] or "")
     members = sorted(mem.values(), key=lambda m: -(m["b"] + m["x"]))[:20]
     for m in members:
         m["t"] = [k for k, _ in sorted(m["t"].items(), key=lambda kv: -kv[1])[:5]]
-    r30 = [r for r in bs if (r[1] or "") >= d30]
+    r30 = [r for r in alls if (r[1] or "") >= d30]
     out = {"latest": [row(r) for r in latest],
-           "big_buys": [row(r) for r in sorted((r for r in bs if r[4] == "buy" and (r[1] or "") >= d90), key=lambda r: -(r[5] or 0))[:25]],
-           "big_sells": [row(r) for r in sorted((r for r in bs if r[4] == "sell" and (r[1] or "") >= d90), key=lambda r: -(r[5] or 0))[:25]],
+           "big_buys": [row(r) for r in sorted((r for r in alls if r[4] == "buy" and (r[1] or "") >= d90), key=lambda r: -(r[5] or 0))[:25]],
+           "big_sells": [row(r) for r in sorted((r for r in alls if r[4] == "sell" and (r[1] or "") >= d90), key=lambda r: -(r[5] or 0))[:25]],
            "most_bought": most("buy"), "most_sold": most("sell"),
            "crypto": [row(r) for r in sorted(crypto_rows, key=lambda r: (r[1] or ""), reverse=True) if (r[1] or "") >= d365 or r[3].startswith("$")][:80],
            "crypto_n": {"coins": sum(1 for r in crypto_rows if r[3].startswith("$")), "linked_365": sum(1 for r in crypto_rows if not r[3].startswith("$") and (r[1] or "") >= d365)},
