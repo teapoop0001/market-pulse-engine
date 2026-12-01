@@ -2521,5 +2521,11 @@
   window.addEventListener("pageshow", function (e) { if (e.persisted) { lastCheck = 0; checkVersion(true); } });
   checkVersion(true);
   route();
+  // instant start: show the copy of the news feed this phone already has (saved by the service worker), then the
+  // network fetch below replaces it within a moment. A first visit just waits for the network as before.
+  try {
+    if (window.caches && caches.match) caches.match(new URL(FEED_URL, location.href).href, { ignoreSearch: true }).then(function (r) { return r ? r.json() : null; })
+      .then(function (j) { if (j && !S.feed && j.sections) { S.feed = j; render(); } }).catch(function () {});
+  } catch (e) {}
   load();
 })();
