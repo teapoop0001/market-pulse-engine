@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-80";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-81";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -2151,7 +2151,7 @@
   var IOS_APP = /iP(hone|ad|od)/.test(navigator.userAgent) && (navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches));
   var PLAY_URL = IOS_APP ? PRACTICE_URL.replace(/^https:\/\//, "x-safari-https://") : PRACTICE_URL;
   var PHANTOM_URL = "https://phantom.com/ul/browse/" + encodeURIComponent(PRACTICE_URL) + "?ref=" + encodeURIComponent("https://teapoop0001.github.io/market-pulse/");
-  function viewPractice() {                           // Practice = Wickline: our trading game, in its launch-screen colors
+  function viewPractice() {                           // Practice = Moneyline (folder still wickline/): our trading game, in its launch-screen colors
     if (!S.wkWarm && navigator.onLine !== false) {     // warm Wickline in the background so Play opens at once
       S.wkWarm = 1; setTimeout(function () { fetch("wickline/", { credentials: "same-origin" }).catch(function () {}); }, 1200);
     }
@@ -2160,7 +2160,7 @@
     var modes = [["Sprint", "two-minute long-only race"], ["Pro Desk", "long and short with leverage"], ["Options Desk", "buy calls and puts: day, swing, LEAP"],
                  ["Swing Desk", "futures swings on the daily chart"], ["Personal Account", "your own $10,000 account"], ["Lessons", "ICT, options and more, with drills"]];
     return '<section class="wkhero"><div class="wk-c" aria-hidden="true">' + cand + '</div>' +
-      '<h2 class="wk-name">' + "WICKLINE".split("").map(function (ch, i) { return '<span style="--k:' + i + '">' + ch + "</span>"; }).join("") + "</h2>" +
+      '<h2 class="wk-name">' + "MONEYLINE".split("").map(function (ch, i) { return '<span style="--k:' + i + '">' + ch + "</span>"; }).join("") + "</h2>" +
       '<div class="wk-line" aria-hidden="true"></div><p class="wk-tag">Practice trading on real market data. No money at risk.</p>' +
       '<a class="wk-play" href="wickline/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>Play</a>' +
       '<ul class="wk-modes">' + modes.map(function (m) { return "<li><b>" + m[0] + "</b><span>" + m[1] + "</span></li>"; }).join("") + "</ul></section>";
