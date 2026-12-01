@@ -854,8 +854,9 @@
       '<div class="meta"><span>' + esc(r.family || "") + "</span>" + (r.category ? "<span>" + esc(r.category) + "</span>" : "") + "</div></div></div>" + aboutHtml("s:" + r.t, r.name) +
       '<dl class="stats">' + stats.map(function (x) { return "<div><dt>" + x[0] + "</dt><dd>" + x[1] + (x[2] ? "<small>" + x[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
       (r.top && r.top.length ? '<div class="owners"><div class="owners-h"><b>What it holds</b><span>top 10 \u00B7 tap one to open it</span></div><ol class="holders">' + r.top.map(function (x) {
-        return '<li><button type="button" class="hbtn" data-pick="s:' + esc(x[0] || "") + '"><span class="hn"><b>' + esc(x[0] || "") + "</b> " + esc(x[1] || "") + '</span><span class="hb"><i style="width:' +
-          Math.max(4, (x[2] || 0) / mx * 100).toFixed(0) + '%"></i></span><span class="hp">' + (x[2] == null ? "–" : x[2].toFixed(2) + "%") + "</span></button></li>"; }).join("") + "</ol>" +
+        var us = /^[A-Z][A-Z.\-]{0,5}$/.test(x[0] || ""), tag = us ? 'button type="button" class="hbtn" data-pick="s:' + esc(x[0]) + '"' : 'div class="hbtn" style="cursor:default"';   // foreign / swap-only holdings: no US page to open
+        return "<li><" + tag + '><span class="hn"><b>' + esc(x[0] || "") + "</b> " + esc(x[1] || "") + '</span><span class="hb"><i style="width:' +
+          Math.max(4, (x[2] || 0) / mx * 100).toFixed(0) + '%"></i></span><span class="hp">' + (x[2] == null ? "–" : x[2].toFixed(2) + "%") + "</span></" + (us ? "button" : "div") + "></li>"; }).join("") + "</ol>" +
         (r.sectors && r.sectors.length ? '<p class="note">Sectors: ' + r.sectors.map(function (x) { return esc(x[0].replace(/_/g, " ")) + " " + x[1].toFixed(1) + "%"; }).join(" \u00B7 ") + "</p>" : "") + "</div>" : "") +
       divHtml(r) + splitHtml(r) + holdersHtml(null, r) + "</li>";
   }

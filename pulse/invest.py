@@ -13,6 +13,7 @@ spread of targets (low-high) so the uncertainty is visible.
 """
 import datetime as dt
 import json
+import re
 import time
 
 from . import DATA
@@ -95,7 +96,55 @@ def holders_cached(tickers: list[str], max_age_days: int = 7, max_new: int | Non
 
 ETF_FILE = DATA / "etf_cache.json"
 ETFS_DEFAULT = ["VOO", "SCHD", "SPY", "IVV", "VTI", "QQQ", "QQQM", "VUG", "VGT", "VYM", "VIG", "JEPI", "JEPQ", "SCHG", "DIA",
-                "IWM", "SMH", "SOXX", "XLK", "XLE", "XLF", "ARKK", "VT", "VXUS", "BND", "GLD", "SLV", "IBIT", "SPLG", "DGRO"]
+                "IWM", "SMH", "SOXX", "DRAM", "XLK", "XLE", "XLF", "ARKK", "VT", "VXUS", "BND", "GLD", "SLV", "IBIT", "SPLG", "DGRO"]
+
+
+ISSUER_HOLDINGS = {"DRAM": "roundhill"}          # funds whose Yahoo holdings list is short: read the issuer's daily file
+
+
+def roundhill_holdings(t: str) -> dict | None:
+    """Roundhill's public daily holdings file (the one its fund page loads). Stocks and the swaps on the same company
+    are added together (that is the fund's real exposure); T-bills, money funds, currencies and cash are left out.
+    Returns {"top": [[ticker, name, weight 0-1], ...], "aum": net assets} or None."""
+    import csv
+    import io
+    import urllib.request
+    day = dt.date.today()
+    for back in range(8):
+        d = day - dt.timedelta(days=back)
+        url = f"https://www.roundhillinvestments.com/assets/data/FilepointRoundhill.40RU.RU_Holdings_{d:%m%d%Y}.csv"
+        try:
+            raw = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30).read().decode("utf-8", "replace")
+        except Exception:  # noqa: BLE001
+            continue
+        if not raw.startswith("Date,"):
+            continue
+        rows = [r for r in csv.reader(io.StringIO(raw)) if len(r) > 9 and r[1] == t]
+        if not rows:
+            continue
+        nav = float(rows[0][9] or 0)
+        groups: dict = {}
+        for r in rows:
+            tk, name = r[2].strip(), r[4].strip()
+            if re.search(r"treasury|obligations|cash|\b(yuan|won|dollar|yen|euro|rupee|pound|franc)\b", name, re.I) or tk.startswith("Cash"):
+                continue
+            mv = float(r[7] or 0)
+            base = re.sub(r"-SWAP.*$", "", name, flags=re.I)
+            key = " ".join(re.sub(r"[^a-z ]", " ", base.lower()).split()[:2])
+            g = groups.setdefault(key, {"name": None, "tk": None, "mv": 0.0})
+            g["mv"] += mv
+            if " TRS " not in tk:                     # a real share line: use its name and ticker (US ticker first)
+                us = re.fullmatch(r"[A-Z]{1,5}", tk)
+                if g["name"] is None or us:
+                    g["name"] = name
+                if us or g["tk"] is None:
+                    g["tk"] = tk if us else (g["tk"] or tk)
+            elif g["name"] is None:
+                g["name"] = base.title().replace("Corporation", "Corp")
+        top = sorted(groups.values(), key=lambda g: -g["mv"])
+        return {"top": [[g["tk"], g["name"], round(g["mv"] / nav, 4)] for g in top if nav and g["mv"] > 0][:10], "aum": nav or None,
+                "asof": f"{d:%Y-%m-%d}"}
+    return None
 
 
 def build_etfs(cfg: dict, max_age_h: int = 20) -> list[dict]:
@@ -125,6 +174,14 @@ def build_etfs(cfg: dict, max_age_h: int = 20) -> list[dict]:
                        "top": [[h.get("symbol"), h.get("holdingName"), g(h, "holdingPercent")] for h in th.get("holdings", [])[:10]],
                        "sectors": sorted(([k, v.get("raw")] for d in th.get("sectorWeightings", []) for k, v in d.items()
                                           if isinstance(v, dict) and v.get("raw")), key=lambda x: -x[1])[:8]}
+            if ISSUER_HOLDINGS.get(t) == "roundhill":
+                try:
+                    ih = roundhill_holdings(t)
+                    if ih:
+                        rows[t]["top"] = ih["top"]
+                        rows[t]["aum"] = ih["aum"] or rows[t]["aum"]
+                except Exception as e:  # noqa: BLE001
+                    log(f"invest: {t} issuer holdings failed: {e}")
             time.sleep(0.3)
         cache = {"at": dt.datetime.now().isoformat(timespec="minutes"), "rows": rows}
         ETF_FILE.write_text(json.dumps(cache), encoding="utf-8")

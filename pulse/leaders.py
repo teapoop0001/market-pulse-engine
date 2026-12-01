@@ -540,7 +540,9 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
         f = CACHE / f"{t}.json"
         if f.exists() and now - f.stat().st_mtime < max_age_days * 86400:
             try:
-                weak = json.loads(f.read_text(encoding="utf-8")).get("how") in ("pattern", "ai") and have_ai
+                rec0 = json.loads(f.read_text(encoding="utf-8"))
+                # weak = still basic; but one the AI already tried (and couldn't read) waits 14 days, so it can't block the queue
+                weak = rec0.get("how") in ("pattern", "ai") and have_ai and now - (rec0.get("ai_try") or 0) > 14 * 86400
             except ValueError:
                 weak = True
             if not weak:
@@ -556,9 +558,13 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
     for i in range(0, len(gathered), 6):           # several biographies per Claude call: light on the usage limit
         part = gathered[i:i + 6]
         facts = ai_extract_batch(part) if have_ai else {}
+        answered = bool(facts)                     # the call worked (not a usage-limit / network failure)
         for g in part:
             try:
-                (CACHE / f"{g['t']}.json").write_text(json.dumps(finish(g, facts.get(g["t"]), ua, "ai2" if facts.get(g["t"]) else "pattern")), encoding="utf-8")
+                rec = finish(g, facts.get(g["t"]), ua, "ai2" if facts.get(g["t"]) else "pattern")
+                if answered and not facts.get(g["t"]):
+                    rec["ai_try"] = time.time()    # the AI read it and found nothing usable: retry in 14 days, not every run
+                (CACHE / f"{g['t']}.json").write_text(json.dumps(rec), encoding="utf-8")
                 done += 1
             except Exception as e:  # noqa: BLE001
                 log(f"leaders: {g['t']} failed: {e}")
