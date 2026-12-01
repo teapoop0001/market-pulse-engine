@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-81";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-83";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -1014,7 +1014,7 @@
     return r && r[2] ? verdictPill({ label: r[2], strong: !!r[3] }) + (r[4] ? '<span class="iscore">' + r[4] + "</span>" : "") : "";
   }
   function viewInst(cik) {
-    var back = '<button type="button" class="deep-btn" data-instback="1">‹ Invest</button>';
+    var back = '<button type="button" class="deep-btn" data-instback="1">' + instBackLabel() + "</button>";
     var d = IX.recs[cik];
     if (!SX.idx) loadSearch();
     if (d === undefined) { loadInstRec(cik); return back + '<p class="empty">Loading the portfolio…</p>'; }
@@ -1055,12 +1055,45 @@
     return out + '<p class="note">From the SEC’s Form 13F data: managers with $100M+ report their US-listed stock and fund positions 45 days after each quarter ends, so this is a snapshot, not today’s portfolio. ' +
       "Shares only (options not included). Ratings are Market Pulse’s screen, not advice.</p>";
   }
+  // where you came from, so "‹ Back" returns to the exact asset card (stack: asset -> institution -> asset -> institution...)
+  function instRemember() {
+    var pb = document.querySelector(".fpop-body");
+    (S.instStack = S.instStack || []).push({ view: S.view, hash: location.hash, inst: S.inst, itab: S.itab, pick: S.pick, pickIn: S.pickIn, sheet: S.sheet, fpop: S.fpop,
+      page: S.investPage, hopen: S.hopen, deep: S.deep, htab: S.htab, y: window.scrollY, py: pb ? pb.scrollTop : 0 });
+    if (S.instStack.length > 12) S.instStack.shift();
+  }
+  function instBackLabel() {
+    var o = (S.instStack || [])[(S.instStack || []).length - 1];
+    if (!o) return "‹ Invest";
+    var key = o.sheet ? (o.sheet.key || o.sheet.sym || "") : o.pick || "";
+    if (key) { var r = key.indexOf("c:") === 0 && SX.idx ? (SX.idx.coins.filter(function (c) { return c[0] === key.slice(2); })[0] || [])[1] : null;
+      return "‹ Back to " + esc(r || key.replace(/^[sc]:/, "").toUpperCase()); }
+    if (o.inst && IX.recs[o.inst]) return "‹ Back to " + esc(IX.recs[o.inst].n);
+    return "‹ Back";
+  }
+  function instGoBack() {
+    var o = (S.instStack || []).pop();
+    if (!o) { S.inst = null; S.pick = null; render(); window.scrollTo(0, 0); return; }
+    function apply() {
+      S.inst = o.inst; S.itab = o.itab || "hold"; S.pick = o.pick; S.pickIn = o.pickIn; S.sheet = o.sheet; S.fpop = o.fpop; S.investPage = o.page;
+      S.hopen = o.hopen; S.deep = o.deep; S.htab = o.htab;
+      if (o.pick && !SX.shards[shardOf(o.pick)]) openPick(o.pick); else render();
+      setTimeout(function () { window.scrollTo(0, o.y); var pb = document.querySelector(".fpop-body"); if (pb) pb.scrollTop = o.py; }, 40);
+    }
+    if (o.hash !== location.hash) { window.addEventListener("hashchange", function () { setTimeout(apply, 0); }, { once: true }); location.hash = o.hash || "#live"; }
+    else apply();
+  }
+  function instOpen(cik) {
+    S.inst = cik; S.itab = "hold"; S.iShown = 50; S.investPage = null; S.fpop = false; S.pick = null; S.sheet = null; S.q = ""; S.fq = "";
+    if (S.view !== "invest") location.hash = "#invest"; else { render(); window.scrollTo(0, 0); }
+  }
   // a holder on a stock's card -> that institution's whole portfolio (matched by name in the 13F list)
   function openInstByName(name) {
+    instRemember();
     loadInst(function () {
       var m = instMatches(String(name).replace(/\b(inc|llc|lp|ltd|corp|co|company|the|n a|na|plc)\b\.?/gi, " "), 1);
-      if (!m.length) { S.q = name; S.inst = null; render(); window.scrollTo(0, 0); return; }   // no exact match: show the search for that name
-      S.inst = m[0][0]; S.itab = "hold"; S.iShown = 50; S.investPage = null; S.fpop = false; S.pick = null; S.q = ""; render(); window.scrollTo(0, 0);
+      if (!m.length) { S.instStack.pop(); S.q = name; S.inst = null; render(); window.scrollTo(0, 0); return; }   // no exact match: show the search for that name
+      instOpen(m[0][0]);
     });
   }
   function showResults() {
@@ -2672,8 +2705,8 @@
       } else S.fdelArm = d.fdel;
       render(); return;
     }
-    if (d.inst) { S.inst = d.inst; S.itab = "hold"; S.iShown = 50; S.fpop = false; S.pick = null; S.q = ""; S.fq = ""; S.investPage = null; if (S.view !== "invest") location.hash = "#invest"; render(); window.scrollTo(0, 0); return; }
-    if (d.instback) { S.inst = null; S.pick = null; render(); window.scrollTo(0, 0); return; }
+    if (d.inst) { if (S.pick || S.sheet || S.inst) instRemember(); else S.instStack = []; instOpen(d.inst); return; }   // from a card: Back returns to it
+    if (d.instback) { instGoBack(); return; }
     if (d.instname) { openInstByName(d.instname); return; }
     if (d.isort) { S.isort = d.isort; render(); return; }
     if (d.itab) { S.itab = d.itab; S.iShown = 50; render(); return; }
