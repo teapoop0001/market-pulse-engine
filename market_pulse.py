@@ -544,6 +544,10 @@ def main(argv: list[str]) -> int:
         if mode == "sync-engine":                # push the code to the cloud engine repo now
             from pulse import cloud
             return 0 if cloud.sync_engine(load_cfg(), seed_db="--seed" in argv) else 1
+        if mode == "institutions":               # every 13F filer's portfolio: python market_pulse.py institutions [force] (pulse/managers.py)
+            from pulse import managers
+            managers.run(load_cfg(), force="force" in args)
+            return 0
         if mode == "publish-app":                # push the app to GitHub Pages now
             from pulse import publish_app
             cfg = load_cfg()

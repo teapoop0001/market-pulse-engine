@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-78";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-80";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -501,7 +501,7 @@
         (x[1] == null ? "–" : x[1].toFixed(2) + "%") + "</span></button>" +
         (open ? '<div class="hdetail"><div><b>' + nfmt(x[3]) + "</b><small>shares</small></div><div><b>" + money(x[4]) + "</b><small>value</small></div>" +
           "<div><b>" + (chg == null ? "–" : colored(chg, sgn(chg, 2))) + "</b><small>change last quarter</small></div><div><b>" + esc(x[2] || "–") +
-          "</b><small>filing date</small></div></div>" : "") + "</li>";
+          "</b><small>filing date</small></div>" + (kind === "inst" ? '<button type="button" class="deep-btn hinst" data-instname="' + esc(x[0]) + '">Everything ' + esc(x[0]) + " owns ›</button>" : "") + "</div>" : "") + "</li>";
     }).join("") + "</ol>";
   }
   function holdersHtml(h, r) {
@@ -954,12 +954,114 @@
     q = q == null ? (S.q || "") : q;
     if (!q.trim()) return "";
     if (!SX.idx) return '<p class="note">' + (SX.error ? "Couldn't load the search list (" + esc(SX.error) + ")." : "Loading the search list…") + "</p>";
-    var m = searchMatches(q);
-    if (!m.length) return '<p class="empty">No match for "' + esc(q) + '". Search covers every stock on Nasdaq, NYSE and NYSE American, about 2,500 OTC stocks that file with the SEC, old company names, and about 2,500 coins.</p>';
-    return '<ol class="sres">' + m.map(function (x) {
+    var m = searchMatches(q), inst = instResultsHtml(q);
+    if (!m.length) return inst || '<p class="empty">No match for "' + esc(q) + '". Search covers every stock on Nasdaq, NYSE and NYSE American, about 2,500 OTC stocks that file with the SEC, old company names, about 2,500 coins, and every institution that files a 13F (type 3+ letters of its name).</p>';
+    return (inst && m[0].rank >= 2 ? inst : "") + '<ol class="sres">' + m.map(function (x) {
       return '<li><button type="button" data-pick="' + (x.kind === "coin" ? "c:" : "s:") + esc(x.id) + '"><b class="sym">' + esc(x.sym) + "</b><span class=\"sn\">" + esc(x.name) + "</span>" +
         '<span class="sk">' + esc(x.tag) + "</span>" + verdictPill(x.v) + "</button></li>";
-    }).join("") + "</ol>";
+    }).join("") + "</ol>" + (inst && m[0].rank < 2 ? inst : "");
+  }
+  // ---------- Institutions (13F filers): search any manager, see everything it holds, bought and sold (pulse/managers.py)
+  var I13 = (function () { try { var q = new URLSearchParams(location.search).get("i13"); if (q && /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(q)) return q; } catch (e) {}
+    return "https://teapoop0001.github.io/market-pulse-13f/"; })();   // its own small site, updated once a quarter (pulse/managers.py); ?i13= only for local testing
+  var IX = { d: null, loading: false, err: false, recs: {}, busy: {} };
+  function loadInst(cb) {
+    if (IX.d) { cb && cb(); return; }
+    if (IX.loading) return;
+    IX.loading = true;
+    fetch(I13 + "index.json?t=" + Math.floor(Date.now() / 3600000), { cache: "no-store" }).then(function (x) { return x.json(); })
+      .then(function (j) { IX.d = j; IX.d.f = j.m.map(function (r) { return " " + instFold(r[1]) + " "; }); }).catch(function () { IX.err = true; })
+      .then(function () { IX.loading = false; showResults(); if (cb) cb(); else if (S.inst) render(); });
+  }
+  function instFold(x) { return String(x || "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim(); }
+  function instMatches(q, n) {
+    var words = instFold(q).split(" ").filter(Boolean); if (!words.length || !IX.d) return [];
+    var out = [];
+    for (var i = 0; i < IX.d.m.length && out.length < (n || 8); i++) {         // the index is biggest first, so the big names lead
+      var f = IX.d.f[i];
+      if (words.every(function (w) { return f.indexOf(" " + w) >= 0; })) out.push(IX.d.m[i]);
+    }
+    return out;
+  }
+  function instResultsHtml(q) {
+    if (instFold(q).replace(/ /g, "").length < 3) return "";
+    if (!IX.d) { loadInst(); return IX.err ? "" : '<p class="note">Looking through institutions…</p>'; }
+    var m = instMatches(q, 8); if (!m.length) return "";
+    return '<p class="note ihead">Institutions · 13F holdings, ' + esc(qtrName(IX.d.q)) + '</p><ol class="sres">' + m.map(function (r) {
+      return '<li><button type="button" data-inst="' + esc(r[0]) + '"><b class="sym">13F</b><span class="sn">' + esc(r[1]) + '<small class="isz">' + money(r[2]) + " · " + r[3].toLocaleString() + " positions" + (r[4] ? " · " + esc(r[4]) : "") +
+        "</small></span></button></li>"; }).join("") + "</ol>";
+  }
+  function qtrName(q) { if (!q) return ""; var e = { 1: "Mar 31", 2: "Jun 30", 3: "Sep 30", 4: "Dec 31" }[q.charAt(5)]; return e + ", " + q.slice(0, 4); }
+  function loadInstRec(cik) {
+    if (IX.recs[cik] || IX.busy[cik]) return;
+    IX.busy[cik] = 1;
+    fetch(I13 + "m/" + encodeURIComponent(cik) + ".json?t=" + Math.floor(Date.now() / 3600000), { cache: "no-store" }).then(function (x) { return x.json(); })
+      .then(function (j) { IX.recs[cik] = j; }).catch(function () { IX.recs[cik] = false; })
+      .then(function () { IX.busy[cik] = 0; if (S.inst === cik) render(); });
+  }
+  function stockRow(t) {                               // the search list's record for a ticker: [ticker, name, verdict, strong, score, ...]
+    if (!SX.idx) return null;
+    if (!SX.byT) { SX.byT = {}; SX.idx.stocks.forEach(function (r) { SX.byT[r[0]] = r; }); }
+    return SX.byT[t] || null;
+  }
+  function instTk(t, issuer) {                         // a ticker that opens its full card, with its Market Pulse rating
+    var r = t ? stockRow(t) : null;
+    if (!r) return '<span class="ptk nt">' + esc(t || "no ticker") + "</span>";
+    return '<button type="button" class="ptk" data-pick="s:' + esc(t) + '">' + esc(t) + "</button>";
+  }
+  function instRating(t) {
+    var r = t ? stockRow(t) : null;
+    return r && r[2] ? verdictPill({ label: r[2], strong: !!r[3] }) + (r[4] ? '<span class="iscore">' + r[4] + "</span>" : "") : "";
+  }
+  function viewInst(cik) {
+    var back = '<button type="button" class="deep-btn" data-instback="1">‹ Invest</button>';
+    var d = IX.recs[cik];
+    if (!SX.idx) loadSearch();
+    if (d === undefined) { loadInstRec(cik); return back + '<p class="empty">Loading the portfolio…</p>'; }
+    if (!d) return back + '<p class="empty">Couldn’t load this institution. Try again in a moment.</p>';
+    var c = d.c || {}, tab = S.itab || "hold", sort = S.isort || "size";
+    var out = back + searchBar() + '<div class="ihead2"><h2 class="v">' + esc(d.n) + '</h2><p class="lede">' + (d.st ? esc(d.st) + " · " : "") + "13F holdings as of " + esc(qtrName(d.q)) +
+      " (filed " + esc(d.filed) + ")" + (d.pq ? ", compared with " + esc(qtrName(d.pq)) : ", its first report") + ". Tap a ticker for its full card.</p></div>" +
+      '<div class="dstats">' + [[money(d.v), "in US stocks & funds"], [d.np.toLocaleString(), "positions"], ['<span class="up">' + (c.new || 0) + "</span>", "new"], ['<span class="up">' + (c.add || 0) + "</span>", "added to"],
+        ['<span class="down">' + (c.trim || 0) + "</span>", "trimmed"], ['<span class="down">' + (c.sold || 0) + "</span>", "sold out"]]
+        .map(function (x) { return "<div><b>" + x[0] + "</b><small>" + x[1] + "</small></div>"; }).join("") + "</div>";
+    var tabs = [["hold", "Holdings"], ["buy", "Buying"], ["sell", "Selling"], ["sold", "Sold out"]];
+    out += '<div class="chips" role="group" aria-label="Portfolio view">' + tabs.map(function (x) { return chip("itab", x[1], tab === x[0], x[0]); }).join("") + "</div>";
+    var shown = S.iShown || 50;
+    if (tab === "hold") {
+      var rows = (d.pos || []).map(function (r, i) { return { r: r, i: i }; });
+      if (sort === "rated") rows.sort(function (a, b) { var x = stockRow(a.r[0]), y = stockRow(b.r[0]); return ((y && y[4]) || -1) - ((x && x[4]) || -1) || a.i - b.i; });
+      out += '<div class="seg" role="group" aria-label="Order"><button type="button" data-isort="size" aria-pressed="' + (sort === "size") + '">Biggest positions</button>' +
+        '<button type="button" data-isort="rated" aria-pressed="' + (sort === "rated") + '">Best Market Pulse rating</button></div>';
+      var mx = d.pos && d.pos.length ? d.pos[0][4] : 1;
+      out += '<ol class="ptrs ipos">' + rows.slice(0, shown).map(function (o) {
+        var r = o.r, st = r[5], badge = st === "N" ? '<span class="lbadge found">NEW</span>' : st === "A" ? '<span class="up">+' + (r[6] > 999 ? ">999" : r[6]) + "% shares</span>" :
+          st === "T" ? '<span class="down">' + r[6] + "% shares</span>" : st === "H" ? "<span>held</span>" : "";
+        return '<li class="ptr"><div class="pt1"><span class="prk">' + (o.i + 1) + "</span>" + instTk(r[0]) + "<b>" + esc(r[1]) + "</b>" + instRating(r[0]) + "</div>" +
+          '<div class="pt2"><span class="ibar"><i style="width:' + Math.max(2, r[4] / mx * 100).toFixed(0) + '%"></i></span><span class="pamt">' + r[4].toFixed(2) + "% · " + money(r[2]) + "</span><span>" + nfmt(r[3]) + " sh</span>" + badge + "</div></li>"; }).join("") + "</ol>";
+      if ((d.pos || []).length > shown) out += '<button type="button" class="more" data-imore="1">Show more</button>';
+      if (d.np > (d.pos || []).length) out += '<p class="note">The ' + (d.pos || []).length + " biggest of " + d.np.toLocaleString() + " positions are listed.</p>";
+    } else {
+      var L = tab === "buy" ? d.buys : tab === "sell" ? d.sells : d.sold, empty = d.pq ? "Nothing here this quarter." : "This is its first 13F report, so there’s nothing to compare.";
+      var note = tab === "buy" ? "New positions and positions it added to, ranked by dollars put in (shares bought × the quarter-end price)." :
+        tab === "sell" ? "Positions it trimmed or sold completely, ranked by dollars taken out." : "Everything it held at " + qtrName(d.pq) + " and no longer reports.";
+      out += '<p class="note">' + note + "</p>" + (L && L.length ? '<ol class="ptrs">' + L.map(function (r, i) {
+        var tag = tab === "buy" ? ((d.pos || []).some(function (p) { return p[0] === r[0] && p[1] === r[1] && p[5] === "N"; }) ? '<span class="lbadge found">NEW</span>' : '<span class="up">added</span>') :
+          tab === "sell" ? (r[3] === "S" ? '<span class="lbadge bad">SOLD OUT</span>' : '<span class="down">trimmed</span>') : "";
+        return '<li class="ptr"><div class="pt1"><span class="prk">' + (i + 1) + "</span>" + instTk(r[0]) + "<b>" + esc(r[1]) + "</b>" + instRating(r[0]) + "</div>" +
+          '<div class="pt2"><span class="pamt ' + (tab === "buy" ? "up" : "down") + '">' + (tab === "buy" ? "+" : tab === "sell" ? "−" : "") + money(r[2]) + "</span>" + (tab === "sold" ? "<span>" + nfmt(r[3]) + " sh last quarter</span>" : "") + tag + "</div></li>"; }).join("") + "</ol>"
+        : '<p class="empty">' + empty + "</p>");
+    }
+    return out + '<p class="note">From the SEC’s Form 13F data: managers with $100M+ report their US-listed stock and fund positions 45 days after each quarter ends, so this is a snapshot, not today’s portfolio. ' +
+      "Shares only (options not included). Ratings are Market Pulse’s screen, not advice.</p>";
+  }
+  // a holder on a stock's card -> that institution's whole portfolio (matched by name in the 13F list)
+  function openInstByName(name) {
+    loadInst(function () {
+      var m = instMatches(String(name).replace(/\b(inc|llc|lp|ltd|corp|co|company|the|n a|na|plc)\b\.?/gi, " "), 1);
+      if (!m.length) { S.q = name; S.inst = null; render(); window.scrollTo(0, 0); return; }   // no exact match: show the search for that name
+      S.inst = m[0][0]; S.itab = "hold"; S.iShown = 50; S.investPage = null; S.fpop = false; S.pick = null; S.q = ""; render(); window.scrollTo(0, 0);
+    });
   }
   function showResults() {
     var el = document.getElementById("sresults"); if (el) el.innerHTML = resultsHtml();
@@ -1417,6 +1519,7 @@
     return invPager() + '<div class="ipage' + (anim ? " from-" + anim : "") + '">' + (S.investPage === "pol" ? viewPolTracker() : viewInvestMain()) + "</div>";
   }
   function viewInvestMain() {
+    if (S.inst) return viewInst(S.inst);
     var v = investData();
     if (!v || !v.all) return '<p class="empty">' + (S.investLoading ? "Loading the investment screen…" : "The investment screen appears after the next update.") + "</p>";
     var sec = S.investSec || "all";
@@ -2569,6 +2672,12 @@
       } else S.fdelArm = d.fdel;
       render(); return;
     }
+    if (d.inst) { S.inst = d.inst; S.itab = "hold"; S.iShown = 50; S.fpop = false; S.pick = null; S.q = ""; S.fq = ""; S.investPage = null; if (S.view !== "invest") location.hash = "#invest"; render(); window.scrollTo(0, 0); return; }
+    if (d.instback) { S.inst = null; S.pick = null; render(); window.scrollTo(0, 0); return; }
+    if (d.instname) { openInstByName(d.instname); return; }
+    if (d.isort) { S.isort = d.isort; render(); return; }
+    if (d.itab) { S.itab = d.itab; S.iShown = 50; render(); return; }
+    if (d.imore) { S.iShown = (S.iShown || 50) + 50; render(); return; }
     if (d.pick) { S.pickIn = el.closest(".fpop") ? "pop" : "main"; openPick(d.pick); return; }
     if (d.unpick) { S.pick = null; render(); }
   });

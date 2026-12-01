@@ -339,10 +339,11 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
     pri = [(e["t"], True) for e in etfs]
     pri += [(r["t"], False) for r in sorted((r for r in raw.values() if r["secs"]), key=lambda r: -(r["mcap"] or 0))]
     pri += [(r["t"], False) for r in sorted(raw.values(), key=lambda r: -(r["mcap"] or 0))[:600]]
+    pri += [(r["t"], False, 14) for r in sorted(raw.values(), key=lambda r: -(r["mcap"] or 0))]   # then every other stock, refreshed every 2 weeks
     seen_p = set()
     pri = [x for x in pri if not (x[0] in seen_p or seen_p.add(x[0]))]
     try:
-        holders2.build_all(pri, max_new=int(cfg.get("deep_holders_per_run", 25)), cfg=cfg)
+        holders2.build_all(pri, max_new=int(cfg.get("deep_holders_per_run", 100)), cfg=cfg)
     except Exception as e:  # noqa: BLE001
         log(f"invest: deep holders failed: {e}")
     # politician trades: new House/Senate disclosures since the last run (pulse/congress.py)
@@ -378,7 +379,7 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
                                      "y1_rev", "y0_end", "y1_end", "y0_eps", "y1_eps", "earnings", "as_of", "flags", "score",
                                      "tier", "deals_90d", "cur", "avgvol", "shares", "pe", "fpe", "pb", "dy")},
                 "fwd": pct(r["fwd_growth"]), "up": pct(r["upside"]), "revs": pct(r["revisions"]), "ttm": pct(r["ttm"]),
-                "steady": not r["flags"] and r["analysts"] >= 10, "holders": hold,
+                "steady": not r["flags"] and r["analysts"] >= 10, "holders": hold, **({"deep": 1} if r["t"] in deep_set else {}),
                 "verdict": stock_verdict(r["rating"], r["score"], r["analysts"])}
 
     everything = sorted(raw.values(), key=lambda r: r["score"], reverse=True)    # search: every US stock

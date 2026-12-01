@@ -360,10 +360,16 @@ Return a JSON array, one object per person in the same order, each exactly:
 
 def ai_extract_batch(items: list[dict]) -> dict:
     """items = [{"t", "name", "company", "text"}] -> {ticker: facts}. One Claude call for several people."""
+    return ai_extract_batch2(items)[0]
+
+
+def ai_extract_batch2(items: list[dict]) -> tuple[dict, bool]:
+    """(facts by ticker, answered). answered = Claude replied (even with nothing usable or unreadable JSON); False only
+    when there was no reply at all (usage limit, network, no Claude) - those are the ones worth retrying next run."""
     from .analysis import ask_claude, find_claude
     import os
     if not items or not find_claude() or os.environ.get("MP_LEADERS_NO_AI"):   # backfill without AI: basics now, AI later
-        return {}
+        return {}, False
     body = PROMPT2 + "".join(f"\n===== PERSON {k + 1}: ticker {x['t']} | {x['name']} | current company: {x['company']}\nTEXT:\n{x['text'][:8500]}\n"
                              for k, x in enumerate(items))
     out = None
@@ -372,11 +378,13 @@ def ai_extract_batch(items: list[dict]) -> dict:
         if out and "[" in out:
             break
         time.sleep(15)
-    m = re.search(r"\[.*\]", out or "", re.S)
+    if not out:
+        return {}, False
+    m = re.search(r"\[.*\]", out, re.S)
     try:
         arr = json.loads(m.group(0)) if m else []
     except ValueError:
-        return {}
+        return {}, True
     res = {}
     by_t = {x["t"]: x for x in items}
     for j in arr if isinstance(arr, list) else []:
@@ -388,7 +396,7 @@ def ai_extract_batch(items: list[dict]) -> dict:
                       and norm(p["company"]).split(" ")[0] in low][:8]          # keep only companies the text names
         j["highlights"] = [str(h)[:220] for h in (j.get("highlights") or []) if h][:5]
         res[x["t"]] = j
-    return res
+    return res, True
 
 
 def ai_extract(name: str, company: str, text: str) -> dict | None:
@@ -552,13 +560,14 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
         except Exception as e:  # noqa: BLE001
             log(f"leaders: {t} failed: {e}"); continue
         if g.get("none") or not g.get("text"):
-            f.write_text(json.dumps(finish(g, None, ua, "pattern")), encoding="utf-8"); done += 1
+            rec = finish(g, None, ua, "pattern")
+            rec["ai_try"] = time.time()                # nothing for the AI to read: look again in 14 days, not every run
+            f.write_text(json.dumps(rec), encoding="utf-8"); done += 1
         else:
             gathered.append(g)
     for i in range(0, len(gathered), 6):           # several biographies per Claude call: light on the usage limit
         part = gathered[i:i + 6]
-        facts = ai_extract_batch(part) if have_ai else {}
-        answered = bool(facts)                     # the call worked (not a usage-limit / network failure)
+        facts, answered = ai_extract_batch2(part) if have_ai else ({}, False)   # answered = Claude replied (not a usage-limit / network failure)
         for g in part:
             try:
                 rec = finish(g, facts.get(g["t"]), ua, "ai2" if facts.get(g["t"]) else "pattern")

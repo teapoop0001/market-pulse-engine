@@ -167,6 +167,10 @@ def deep(t: str, cusip: str, etf: bool = False) -> dict:
         except Exception as e:  # noqa: BLE001
             log(f"holders2: {t} {y}Q{q} failed: {e}")
             hist.append({})
+    if len(hist) > 2 and len(hist[1]) >= 20 and len(hist[0]) < len(hist[1]) / 4:
+        # the newest quarter barely has anyone: the security changed CUSIP (reverse split, merger) or the data isn't in yet;
+        # start from the quarter before instead of showing everyone as gone
+        hist, labels = hist[1:], labels[1:]
     latest = sorted(hist[0].values(), key=lambda r: -r[4]) if hist and hist[0] else []
     holders = []
     for r in latest[:30]:
@@ -204,7 +208,7 @@ def deep(t: str, cusip: str, etf: bool = False) -> dict:
     return rec
 
 
-def build_all(priority: list[tuple[str, bool]], max_new: int = 25, max_age_days: int = 7, cfg: dict | None = None) -> int:
+def build_all(priority: list[tuple], max_new: int = 25, max_age_days: int = 7, cfg: dict | None = None, budget_s: int = 360) -> int:
     """priority = [(ticker, is_etf), ...] most important first. Refreshes up to max_new tickers this run, then writes
     every cached record into the app's data/h shards. Returns how many tickers have deep data."""
     now = time.time()
@@ -216,16 +220,21 @@ def build_all(priority: list[tuple[str, bool]], max_new: int = 25, max_age_days:
             try:
                 sec13f.update(cfg)
                 stamp.write_text(dt.datetime.now().isoformat(), encoding="utf-8")
+                from . import managers                   # every institution's portfolio, rebuilt when a new quarter arrives
+                managers.run(cfg)
             except Exception as e:  # noqa: BLE001
                 log(f"holders2: SEC 13F update failed: {e}")
     cmap = cusip_map()
     done, now = 0, time.time()
-    for t, etf in priority:
-        if done >= max_new:
+    t_end = now + budget_s                           # never hold up a Market Pulse update: the rest waits for the next run
+    for item in priority:                            # (ticker, is_etf) or (ticker, is_etf, refresh age in days)
+        t, etf = item[0], item[1]
+        age = item[2] if len(item) > 2 else max_age_days
+        if done >= max_new or time.time() > t_end:
             break
         c = cmap.get(t.upper())
         f = CACHE / f"{t}.json"
-        if not c or (f.exists() and now - f.stat().st_mtime < max_age_days * 86400):
+        if not c or (f.exists() and now - f.stat().st_mtime < age * 86400):
             continue
         try:
             f.write_text(json.dumps(deep(t, c, etf)), encoding="utf-8")
@@ -234,7 +243,7 @@ def build_all(priority: list[tuple[str, bool]], max_new: int = 25, max_age_days:
             log(f"holders2: {t} failed: {e}")
     shards = [dict() for _ in range(SHARDS)]
     n = 0
-    wanted = {t for t, _ in priority}
+    wanted = {x[0] for x in priority}
     for f in CACHE.glob("*.json"):
         if f.stem not in wanted:
             continue

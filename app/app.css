@@ -778,3 +778,12 @@ input, select, textarea { font-size: max(16px, 1em); }
 
 .pwheel { flex: 1 1 100%; width: 100%; }
 .ptk.nt { cursor: default; color: var(--muted); font-size: 11px; letter-spacing: .03em; border-style: dashed; }
+/* Institutions (13F): search rows, portfolio list */
+.ihead { margin: 10px 2px 4px; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.iscore { font: 700 11px var(--mono); color: var(--muted); margin-left: 2px; }
+.ipos .pt1 b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ibar { flex: 0 0 70px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; align-self: center; }
+.ibar i { display: block; height: 100%; background: var(--accent, #57c7ff); border-radius: 3px; }
+.ihead2 .lede { margin-top: 2px; }
+.hinst { grid-column: 1 / -1; margin-top: 2px; width: 100%; }
+.sres .sn .isz { display: block; color: var(--muted); font-size: 11.5px; margin-top: 1px; }
