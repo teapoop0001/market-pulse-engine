@@ -59,6 +59,8 @@ jobs:
           end=$(( $(date +%s) + 330 * 60 )); n=0
           while :; do
             n=$((n + 1))
+            # newest code first: the PC may have published a newer app since this run started (never re-publish stale code)
+            ( git fetch -q --depth 1 origin main && git reset -q --hard FETCH_HEAD ) || echo "engine refresh failed"
             ( cd site && git fetch -q --depth 1 origin main && git checkout -q -B main FETCH_HEAD && git reset -q --hard FETCH_HEAD ) || echo "site refresh failed"
             set +e; python market_pulse.py cloud site; code=$?; set -e
             if [ "$code" = "0" ]; then
