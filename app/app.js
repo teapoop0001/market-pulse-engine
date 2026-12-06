@@ -1832,6 +1832,48 @@
     if (nm < cal.from.slice(0, 7) || nm > cal.to.slice(0, 7)) return;
     S.calM = nm; S.calD = null; render();
   }
+  // what each calendar event is and why it moves markets (shown when a day is tapped, and in "Explained")
+  var CALX = {
+    fomc: ["FED", "Fed rate decision (FOMC)", "The Federal Reserve's committee decides interest rates eight times a year. The decision comes at 2:00 pm ET, the Fed chair's press conference at 2:30; four meetings a year add new projections (the 'dot plot').",
+      "Rates set the price of money for everything: a surprise hike or a hawkish tone (rates staying high longer) usually hits stocks, bonds and crypto and lifts the dollar; a cut or dovish tone does the opposite. Even with no change, the wording and the press conference can move markets hard.",
+      "Whether the decision matches what futures priced in, changes in the statement's wording, the dot plot, and what the chair says about inflation and jobs."],
+    cpi: ["CPI", "CPI inflation report", "The Consumer Price Index from the Bureau of Labor Statistics: how much prices of everyday goods and services changed in the last month and year. Out at 8:30 am ET, around the middle of each month.",
+      "Inflation decides what the Fed does next. Hotter than expected = rates stay high longer, so stocks and bonds usually fall and the dollar rises; cooler = relief rally. It's often the biggest scheduled mover of the month.",
+      "Core CPI (without food and energy) month over month versus the forecast. A 0.1-point miss either way is enough to move the market."],
+    jobs: ["JOBS", "Jobs report (Employment Situation)", "Usually the first Friday of the month at 8:30 am ET: how many jobs the economy added (nonfarm payrolls), the unemployment rate and wage growth.",
+      "The Fed's other mandate is employment. Strong jobs and hot wages can mean higher rates for longer; weak jobs can mean cuts but also recession fears - so the reaction depends on what the market is worried about that month.",
+      "Payrolls versus the forecast, revisions to earlier months, the unemployment rate and average hourly earnings."],
+    pce: ["PCE", "PCE inflation (Personal Income & Outlays)", "The Personal Consumption Expenditures price index from the Bureau of Economic Analysis, near the end of each month - the Fed's preferred inflation measure.",
+      "Usually less of a surprise than CPI (much of it can be estimated from CPI and PPI), so moves are smaller - unless it breaks the trend.", "Core PCE month over month versus the forecast; consumer spending and income in the same report."],
+    ppi: ["PPI", "PPI (producer prices)", "Prices businesses receive for their goods and services - inflation earlier in the supply chain. Out mid-month at 8:30 am ET, often right before or after CPI.",
+      "A hot PPI can warn that consumer prices will follow; parts of it feed into the PCE estimate.", "Core PPI versus the forecast, especially when it lands the day before CPI."],
+    gdp: ["GDP", "GDP", "Gross Domestic Product: the total size and growth of the economy for a quarter, released as an advance estimate about a month after the quarter, then revised twice.",
+      "Shows whether the economy is growing or shrinking. The first (advance) estimate moves markets most; a big miss feeds recession or overheating fears.", "The headline growth rate versus the forecast, consumer spending inside it, and the price index in the report."],
+    retail: ["RETAIL", "Retail sales", "How much Americans spent at stores and online last month, mid-month at 8:30 am ET.",
+      "Consumers are about two-thirds of the economy: strong spending supports earnings but can keep inflation (and rates) up; weak spending raises slowdown fears.", "The 'control group' (excluding autos, gas, building materials and food services) versus the forecast."],
+    jolts: ["JOLTS", "JOLTS job openings", "The Job Openings and Labor Turnover Survey: how many jobs are open, how many people quit and were hired. It describes the month before last.",
+      "A softer read on the labor market than the jobs report, so it usually moves markets less - more when the job market is the main worry.", "Openings versus the forecast and the quits rate (people quit when they're confident of finding work)."],
+    opex: ["OPEX", "Monthly options expiration", "Stock and index options expire on the third Friday of each month.",
+      "Big option positions can 'pin' prices near popular strikes in the days before, and that pressure releases after expiration - volume is high and moves can be jumpy.", "Large open-interest strikes on SPY, QQQ and big stocks, and whether price breaks away from them after expiration."],
+    quad: ["QUAD", "Quad witching", "Four times a year (third Friday of March, June, September, December) stock options, index options, index futures and single-stock futures all expire the same day; the S&P index rebalancing takes effect at the close too.",
+      "Some of the heaviest volume of the year, especially in the last hour - prices can jump around as huge positions are closed or rolled.", "The closing auction, and whether the market trends differently once the expiring positions are gone the next week."],
+    fedtest: ["FED", "Fed officials testifying to Congress", "Fed leaders (above all the chair, twice a year for the Monetary Policy Report) answer lawmakers' questions in hearings.",
+      "Every answer about rates, inflation or the economy is read for hints about the next decision - live, unscripted, so it can surprise.", "Comments on the timing of rate changes and on inflation versus the job market."],
+    hearing: ["HEAR", "Congressional hearing", "A Senate or House committee hearing: lawmakers question officials, CEOs or experts, or consider nominations.",
+      "Most hearings don't move the market. They matter when they touch money directly: the Fed, the Treasury, bank or crypto regulators, a company's CEO, or a sector under investigation.", "Who is testifying and which companies or sectors are mentioned - then check those tickers."],
+    half: ["HALF", "Early close (half day)", "The stock market closes at 1:00 pm ET (around holidays like Thanksgiving and Christmas Eve).",
+      "Light volume: moves can be thin and quiet - or exaggerated when few traders are around.", "Lower liquidity: wider spreads and fewer reliable breakouts."],
+    closed: ["SHUT", "Market holiday", "US stock exchanges are closed (some futures trade on a shortened schedule).", "No regular trading; news still happens, so the next session can open with a gap.", "Gaps at the next open, especially after a long weekend."]
+  };
+  function calTag(e) {                                   // the short label shown in a day's square: its biggest event
+    if (!e) return "";
+    if (e.closed) return "SHUT";
+    var top = (e.x || [])[0]; return top && CALX[top[2]] ? CALX[top[2]][0] : "";
+  }
+  function calExplain(kind, open) {
+    var x = CALX[kind]; if (!x) return "";
+    return '<details class="tcx2"' + (open ? " open" : "") + "><summary>What is " + esc(x[1]) + "?</summary><p>" + esc(x[2]) + "</p><p><b>Why it moves markets.</b> " + esc(x[3]) + "</p><p><b>What to watch.</b> " + esc(x[4]) + "</p></details>";
+  }
   function calDots(lv) {
     return lv === 2 ? '<i class="dot2"></i><i class="dot2"></i>' : lv === 1 ? '<i class="dot2"></i>' : lv === 0 ? '<i class="doto"></i>' : "";
   }
@@ -1850,7 +1892,9 @@
     for (var dd = 1; dd <= nd; dd++) {
       var iso = y + "-" + String(mo + 1).padStart(2, "0") + "-" + String(dd).padStart(2, "0"), e = days[iso], wk = new Date(y, mo, dd).getDay() % 6 === 0;
       var cls = "tcd" + (wk ? " wkend" : "") + (iso === today ? " today" : "") + (S.calD === iso ? " sel" : "") + (e && e.closed ? " closed" : "") + (e && e.lv === 2 ? " ext" : "");
-      cells += '<button type="button" class="' + cls + '" data-cald="' + iso + '"><span class="n">' + dd + '</span><span class="dots">' + (e ? calDots(e.lv) : "") + "</span>" + (e && e.closed ? '<span class="tcx">×</span>' : "") + "</button>";
+      var tg = calTag(e);
+      cells += '<button type="button" class="' + cls + '" data-cald="' + iso + '"' + (tg ? ' aria-label="' + esc(dd + " " + tg) + '"' : "") + '><span class="n">' + dd + '</span><span class="dots">' + (e ? calDots(e.lv) : "") + "</span>" +
+        (tg ? '<span class="tg tg-' + (e.closed ? "closed" : (e.x[0] || [])[2]) + '">' + tg + "</span>" : "") + "</button>";
     }
     out += '<div class="tcal" data-noswipe-x="1">' + cells + "</div>";
     var sel = S.calD, list = [];
@@ -1860,9 +1904,12 @@
     out += list.length ? '<ol class="tclist">' + list.map(function (k) {
       var e = days[k] || { x: [] };
       return '<li><div class="tcl-h"><b>' + esc(hDate(k)) + '</b><span class="dots">' + calDots(e.lv) + "</span></div>" + (e.closed ? '<p class="down">Market closed: ' + esc(e.closed) + "</p>" : "") +
-        (e.x || []).slice(0, sel ? 40 : 4).map(function (x) { return '<p><span class="dots">' + calDots(x[1]) + "</span>" + esc(x[0]) + "</p>"; }).join("") +
+        (e.x || []).slice(0, sel ? 40 : 4).map(function (x) { return '<p><span class="dots">' + calDots(x[1]) + "</span>" + esc(x[0]) + "</p>" + (sel && x[1] >= 0 && x[2] !== "hearing" ? calExplain(x[2], false) : ""); }).join("") +
+        (sel && e.closed ? calExplain("closed", false) : "") + (sel && (e.x || []).some(function (x) { return x[2] === "hearing"; }) ? calExplain("hearing", false) : "") +
         (!sel && (e.x || []).length > 4 ? '<p class="note">+' + (e.x.length - 4) + " more — tap the day</p>" : "") + (!e.x.length && !e.closed ? '<p class="note">Nothing scheduled.</p>' : "") + "</li>"; }).join("") + "</ol>"
       : '<p class="empty">No big scheduled days this month (yet). Dates are added as they’re published.</p>';
+    out += '<h4 id="tcexp">Explained: what each event tells you</h4><div class="tcexp">' + ["fomc", "cpi", "jobs", "pce", "ppi", "gdp", "retail", "jolts", "opex", "quad", "fedtest", "hearing", "half", "closed"].map(function (k) {
+      return '<div class="tcxrow"><span class="tg tg-' + k + '">' + CALX[k][0] + "</span>" + calExplain(k, false) + "</div>"; }).join("") + "</div>";
     return out + '<p class="note">Fed decisions from the Federal Reserve’s calendar; CPI, jobs, PCE, PPI, GDP, retail sales and JOLTS from the St. Louis Fed (FRED) release calendar; options expirations and market holidays from the exchange rules; hearings from senate.gov and docs.house.gov. Swipe the grid to change months. Times are Eastern.</p>';
   }
   function viewHearings() {
@@ -3009,7 +3056,7 @@
     if (d.isort) { S.isort = d.isort; render(); return; }
     if (d.hpage) { setHearPage(d.hpage); return; }
     if (d.calstep) { calStep(+d.calstep); return; }
-    if (d.cald) { S.calD = S.calD === d.cald ? null : d.cald; render(); return; }
+    if (d.cald) { S.calD = S.calD === d.cald ? null : d.cald; render(); if (S.calD) setTimeout(function () { var l = document.querySelector(".tclist"); if (l) l.scrollIntoView({ behavior: "smooth", block: "start" }); }, 30); return; }
     if (d.hvid) { S.hvid = d.hvid; S.htab2 = "watch"; render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     if (d.htab2) { S.htab2 = d.htab2; render(); return; }
     if (d.crng) { S.chartRng = d.crng; render(); return; }

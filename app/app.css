@@ -860,3 +860,13 @@ iframe.tv { display: block; width: 100%; height: min(58vw, 340px); min-height: 2
 .tcl-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 .tclist p { margin: 4px 0; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
 .tclist p .dots { flex: none; display: inline-flex; gap: 2px; min-width: 18px; }
+
+/* calendar: labels in the day squares, pinned legend, explainers */
+.tclegend { position: sticky; top: calc(var(--hdr-h, 0px)); z-index: 2; background: var(--bg); padding: 6px 2px; margin: 0 0 8px; }
+.tcd .tg { position: absolute; left: 4px; right: 4px; top: 50%; transform: translateY(-58%); text-align: center; font: 800 8.5px var(--mono); letter-spacing: .02em;
+  color: var(--amber, #ffb347); white-space: nowrap; overflow: hidden; }
+.tg-hearing, .tg-jolts, .tg-half { color: #8fd3ff !important; } .tg-closed { color: var(--down, #ff5d7c) !important; }
+.tcexp .tg, .tcxrow .tg { position: static; transform: none; display: inline-block; min-width: 44px; font: 800 10px var(--mono); color: var(--amber, #ffb347); }
+.tcxrow { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--line); }
+details.tcx2 { margin: 4px 0 6px 26px; font-size: 12.5px; } details.tcx2 summary { cursor: pointer; color: var(--accent, #57c7ff); font-weight: 600; }
+.tcxrow details.tcx2 { margin: 0; } details.tcx2 p { display: block; margin: 6px 0; color: var(--ink); opacity: .9; }

@@ -18,7 +18,7 @@ from .util import log
 
 STORE = DATA / "moneyline-charts"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"   # Yahoo's chart API needs a browser-style client (same as fetch_data.py)
-FRAMES = [("5m", "60d"), ("1h", "730d")]
+FRAMES = [("1m", "7d"), ("5m", "60d"), ("1h", "730d")]          # Yahoo keeps 7 days of 1-minute candles: the weekly run catches each week
 
 
 def _assets() -> list[tuple[str, str]]:
@@ -50,10 +50,13 @@ def _fetch(sym: str, interval: str, rng: str) -> dict:
 
 def _piece(ts: int, tf: str) -> str:
     d = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
+    if tf == "1m":
+        y, w, _ = d.isocalendar()
+        return f"{y}-W{w:02d}"
     return f"{d:%Y-%m}" if tf == "5m" else f"{d.year}H{1 if d.month <= 6 else 2}"
 
 
-def update(min_age_days: float = 6) -> int:
+def update(min_age_days: float = 5) -> int:
     """Merge the latest candles into the archive (about weekly). Returns candles added."""
     STORE.mkdir(parents=True, exist_ok=True)
     stamp = STORE / "_updated"
