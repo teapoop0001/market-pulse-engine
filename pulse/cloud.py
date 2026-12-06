@@ -19,7 +19,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from . import DATA, ROOT
+from . import DATA, DBDIR, ROOT
 from .util import log
 
 ENGINE = DATA / "engine-repo"
@@ -53,6 +53,16 @@ def run(site_dir: str) -> int:
             return 3
     app_feed.build(cfg, con, carry=carry, invest=False)
     (site / "data").mkdir(parents=True, exist_ok=True)
+    try:                                            # Hearings tab: live streams and new hearings, every run, PC on or off
+        from . import hearings
+        hearings.run()
+        shutil.copyfile(ROOT / "app" / "data" / "hearings.json", site / "data" / "hearings.json")
+    except Exception as e:  # noqa: BLE001
+        log(f"cloud: hearings failed: {e}")
+    try:                                            # every stock and coin price, every run, PC on or off
+        app_feed.refresh_prices(site / "data" / "prices.json")
+    except Exception as e:  # noqa: BLE001
+        log(f"cloud: price refresh failed: {e}")
     try:                                            # politician trades: new House/Senate filings every run, PC on or off
         from . import congress
         tf = DATA / "congress" / "trades.json"
@@ -93,7 +103,7 @@ permissions:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -125,22 +135,28 @@ jobs:
           mkdir -p ~/.ssh && printf '%s\\n' "$SITE_KEY" > ~/.ssh/site && chmod 600 ~/.ssh/site
           ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
           GIT_SSH_COMMAND="ssh -i ~/.ssh/site" git clone -q --depth 1 git@github.com:SITE_REPO.git site
-      - name: Collect news and build the feed
-        id: build
+      - name: Collect, build and publish every 15 minutes (about 5.5 hours per run)
+        # GitHub starts scheduled runs only every few hours for this repo (best effort), so one run keeps going and
+        # updates on its own 15-minute clock; the next trigger takes over when it ends. Public repo: no minutes cost.
         env:
           MP_FORCE: ${{ github.event.inputs.force == 'true' && '1' || '0' }}
+          GIT_SSH_COMMAND: ssh -i ~/.ssh/site
         run: |
-          set +e
-          python market_pulse.py cloud site
-          echo "code=$?" >> "$GITHUB_OUTPUT"
-      - name: Publish
-        if: steps.build.outputs.code == '0'
-        run: |
-          cd site
-          git checkout -q --orphan fresh
-          git add -A
-          git -c user.name="Market Pulse" -c user.email="actions@users.noreply.github.com" commit -q -m "Market Pulse update $(date -u +'%Y-%m-%d %H:%M') UTC (cloud)"
-          GIT_SSH_COMMAND="ssh -i ~/.ssh/site" git push -q -f origin fresh:main
+          end=$(( $(date +%s) + 330 * 60 )); n=0
+          while :; do
+            n=$((n + 1))
+            ( cd site && git fetch -q --depth 1 origin main && git checkout -q -B main FETCH_HEAD && git reset -q --hard FETCH_HEAD ) || echo "site refresh failed"
+            set +e; python market_pulse.py cloud site; code=$?; set -e
+            if [ "$code" = "0" ]; then
+              ( cd site && git checkout -q --orphan "fresh$n" && git add -A &&
+                git -c user.name="Market Pulse" -c user.email="actions@users.noreply.github.com" commit -q -m "Market Pulse update $(date -u +'%Y-%m-%d %H:%M') UTC (cloud)" &&
+                git push -q -f origin "fresh$n:main" ) || echo "publish failed"
+            fi
+            export MP_FORCE=0
+            now=$(date +%s); [ "$now" -ge "$end" ] && break
+            wait=$(( 900 - (now - 420) % 900 )); [ $(( now + wait )) -ge "$end" ] && break
+            echo "update $n done (code $code); next in $wait s"; sleep "$wait"
+          done
       - name: Save archive
         if: always()
         uses: actions/cache/save@v4
@@ -237,7 +253,7 @@ def sync_engine(cfg: dict, seed_db: bool = False) -> bool:
         if seed_db or not (ENGINE / "seed" / "pulse.db.gz").exists():
             import sqlite3
             tmp = DATA / "seed-tmp.db"
-            src = sqlite3.connect(DATA / "pulse.db")
+            src = sqlite3.connect(DBDIR / "pulse.db")
             dst = sqlite3.connect(tmp)
             src.backup(dst)
             src.close()

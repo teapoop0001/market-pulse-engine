@@ -1,0 +1,119 @@
+"""Moneyline chart archive: real candles for the game that only ever grow, so the dealer never runs out of fresh charts.
+
+The game ships with a snapshot (Practice Game/market-data.json: 2,400 five-minute and 2,000 hourly candles per market).
+Here every market's 5-minute (Yahoo keeps 60 days) and 1-hour (2 years) candles are merged into an archive on the PC
+once a week - new candles added, old ones never dropped - and published in pieces that don't change once complete:
+5-minute candles by month, hourly candles by half-year. They go to the game's asset site (the same repo as the
+soundtrack, pulse/music.py: normal commits, so only new pieces upload). The game loads a few random pieces in the
+background and merges them into its chart pool; together with its "charts you've played" memory, rounds don't repeat.
+Output: <music site>/charts/index.json + charts/<SYM>/<tf>/<piece>.json ({"t0", "dt", "c"} like market-data.json)."""
+import datetime as dt
+import json
+import time
+import urllib.request
+from pathlib import Path
+
+from . import DATA, ROOT
+from .util import log
+
+STORE = DATA / "moneyline-charts"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"   # Yahoo's chart API needs a browser-style client (same as fetch_data.py)
+FRAMES = [("5m", "60d"), ("1h", "730d")]
+
+
+def _assets() -> list[tuple[str, str]]:
+    """The game's markets, read from its own data snapshot."""
+    md = ROOT.parent / "Practice Game" / "market-data.json"
+    try:
+        return [(m["sym"], m["name"]) for m in json.loads(md.read_text(encoding="utf-8"))]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _sig(v: float) -> float:
+    return float(f"{v:.5g}")
+
+
+def _fetch(sym: str, interval: str, rng: str) -> dict:
+    u = f"https://query2.finance.yahoo.com/v8/finance/chart/{sym.replace('=', '%3D')}?range={rng}&interval={interval}"
+    j = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=60).read())
+    r = j["chart"]["result"][0]
+    q = r["indicators"]["quote"][0]
+    out = {}
+    for t, o, h, l, c, v in zip(r["timestamp"], q["open"], q["high"], q["low"], q["close"], q.get("volume") or [0] * len(r["timestamp"])):
+        if None in (o, h, l, c) or min(o, h, l, c) <= 0:
+            continue
+        h, l = max(h, o, c), min(l, o, c)
+        out[str(t)] = [_sig(o), _sig(h), _sig(l), _sig(c), int(float(f"{(v or 0):.3g}"))]
+    return out
+
+
+def _piece(ts: int, tf: str) -> str:
+    d = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
+    return f"{d:%Y-%m}" if tf == "5m" else f"{d.year}H{1 if d.month <= 6 else 2}"
+
+
+def update(min_age_days: float = 6) -> int:
+    """Merge the latest candles into the archive (about weekly). Returns candles added."""
+    STORE.mkdir(parents=True, exist_ok=True)
+    stamp = STORE / "_updated"
+    if stamp.exists() and time.time() - stamp.stat().st_mtime < min_age_days * 86400:
+        return 0
+    added = 0
+    for sym, _ in _assets():
+        for tf, rng in FRAMES:
+            f = STORE / f"{sym.replace('=', '_')}_{tf}.json"
+            have = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+            try:
+                new = _fetch(sym, tf, rng)
+            except Exception as e:  # noqa: BLE001
+                log(f"mlcharts: {sym} {tf} failed ({str(e)[:60]})"); time.sleep(2); continue
+            n0 = len(have); have.update(new); added += len(have) - n0
+            f.write_text(json.dumps(have, separators=(",", ":")), encoding="utf-8")
+            time.sleep(0.7)
+    stamp.write_text(dt.datetime.now().isoformat(), encoding="utf-8")
+    log(f"mlcharts: +{added} candles in the Moneyline chart archive")
+    return added
+
+
+def write_site(site: Path) -> int:
+    """Write the pieces into the game's asset site; unchanged pieces are left alone (no new commit for them)."""
+    out = site / "charts"
+    index, n = {}, 0
+    for f in sorted(STORE.glob("*_*.json")):
+        stem = f.stem
+        sym_s, tf = stem.rsplit("_", 1)
+        sym = sym_s.replace("_", "=") if sym_s.endswith("_F") else sym_s
+        have = json.loads(f.read_text(encoding="utf-8"))
+        pieces: dict = {}
+        for t in sorted(have, key=int):
+            pieces.setdefault(_piece(int(t), tf), []).append(int(t))
+        for name, ts in pieces.items():
+            if len(ts) < 150:                              # too short to deal a round from
+                continue
+            rec = {"t0": ts[0], "dt": [ts[i] - ts[i - 1] for i in range(1, len(ts))], "c": [have[str(t)] for t in ts]}
+            p = out / sym.replace("=", "_") / tf / f"{name}.json"
+            body = json.dumps(rec, separators=(",", ":"))
+            if not p.exists() or p.read_text(encoding="utf-8") != body:
+                p.parent.mkdir(parents=True, exist_ok=True); p.write_text(body, encoding="utf-8"); n += 1
+            index.setdefault(sym, {}).setdefault(tf, []).append([name, len(ts)])
+    (out / "index.json").write_text(json.dumps({"updated": dt.date.today().isoformat(), "markets": index}, separators=(",", ":")), encoding="utf-8")
+    return n
+
+
+def run(cfg: dict | None = None) -> None:
+    try:
+        if not update():
+            return
+        from . import music
+        n = write_site(music.SITE)
+        log(f"mlcharts: {n} chart pieces written")
+        music.publish(cfg or {})
+    except Exception as e:  # noqa: BLE001
+        log(f"mlcharts: failed: {e}")
+
+
+if __name__ == "__main__":
+    update(0)
+    from . import music
+    print(write_site(music.SITE))

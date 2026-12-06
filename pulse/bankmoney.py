@@ -22,7 +22,7 @@ import concurrent.futures as cf
 
 from . import DATA
 from .render import E
-from .util import http_get, log
+from .util import curl_get, http_get, log
 
 CACHE = DATA / "bankmoney.json"
 F13_DIR = DATA / "13f"
@@ -91,7 +91,7 @@ F13 = "https://13f.info"
 # ------------------------------------------------------------ series
 def _fred(sid: str) -> list[tuple[str, float]]:
     since = (dt.date.today() - dt.timedelta(days=800)).isoformat()
-    raw = http_get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={since}", timeout=40, ua=UA_DATA).decode()
+    raw = curl_get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={since}", timeout=40, ua=UA_DATA).decode()   # FRED stalls on urllib
     out = []
     for row in list(csv.reader(io.StringIO(raw)))[1:]:
         if len(row) >= 2 and row[1] not in ("", "."):

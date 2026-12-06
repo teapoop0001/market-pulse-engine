@@ -8,6 +8,7 @@ The app is a static page, so any web host can serve the app folder; publishing i
 """
 import datetime as dt
 import json
+from pathlib import Path
 import re
 import time
 
@@ -149,6 +150,43 @@ def write_search(con, generated: str, stocks: list[dict], coins: list[dict], ext
         old.unlink()
     write_prices(generated, stocks, coins, extra)
     log(f"app feed: search index {len(idx_s)} stocks, {len(idx_c)} coins")
+
+
+def refresh_prices(path: Path) -> int:
+    """Cloud runs: bring an existing prices.json up to date in place - every stock from Nasdaq's screener (one request)
+    and the top coins from CoinGecko (two requests). Returns how many rows changed."""
+    import datetime as _dt
+    try:
+        j = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return 0
+    rows, n = j.get("rows") or [], 0
+    try:
+        from .universe import nasdaq_screener
+        nd = nasdaq_screener()
+    except Exception as e:  # noqa: BLE001
+        log(f"app feed: cloud stock prices failed ({e})"); nd = {}
+    coins = {}
+    try:
+        from .util import http_get
+        for page in (1, 2):
+            for c in json.loads(http_get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc"
+                                         f"&per_page=250&page={page}&price_change_percentage=24h", timeout=40)):
+                coins.setdefault((c.get("symbol") or "").upper(), c)
+    except Exception as e:  # noqa: BLE001
+        log(f"app feed: cloud coin prices failed ({e})")
+    for r in rows:
+        if r[4] == "s" and r[0] in nd and nd[r[0]].get("regularMarketPrice") is not None:
+            d = nd[r[0]]; r[2] = d["regularMarketPrice"]; c = d.get("regularMarketChangePercent")
+            r[3] = None if c is None else round(c, 2); n += 1
+        elif r[4] == "c" and r[0].upper() in coins and coins[r[0].upper()].get("current_price") is not None:
+            c = coins[r[0].upper()]; r[2] = c["current_price"]; ch = c.get("price_change_percentage_24h")
+            r[3] = None if ch is None else round(ch, 2); n += 1
+    if n:
+        j["generated"] = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        path.write_text(json.dumps(j, ensure_ascii=False, separators=(",", ":"), default=str), encoding="utf-8")
+    log(f"app feed: cloud refreshed {n} of {len(rows)} prices")
+    return n
 
 
 def write_prices(generated: str, stocks: list[dict], coins: list[dict], extra: list[dict] | None = None) -> None:

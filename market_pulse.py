@@ -92,6 +92,15 @@ def collect(cfg: dict, con, force_all: bool = False, refresh_docs: bool = True) 
     if refresh_docs:
         refresh_documents(cfg, con)
         build_app_feed(cfg, con)
+    try:                                     # Hearings tab: economic calendar, hearings, live video (pulse/hearings.py)
+        from pulse import hearings
+        hearings.run()
+    except Exception as e:  # noqa: BLE001
+        log(f"hearings failed: {e}")
+    try:                                     # a clean daily copy of the databases into the Drive folder (pulse/db.py)
+        db.backup_daily(con)
+    except Exception as e:  # noqa: BLE001
+        log(f"db backup failed: {e}")
 
 
 def build_app_feed(cfg: dict, con) -> None:
@@ -112,6 +121,8 @@ def build_app_feed(cfg: dict, con) -> None:
     try:                                     # Wickline soundtrack: new beats/songs from the Drive folder (pulse/music.py)
         from pulse import music
         music.sync(cfg, max_new=int(cfg.get("music_per_run", 25)))
+        from pulse import mlcharts                   # Moneyline chart archive: weekly, adds new real candles (pulse/mlcharts.py)
+        mlcharts.run(cfg)
     except Exception as e:  # noqa: BLE001
         log(f"music: sync failed: {e}")
     if publish_app.publish(cfg, con):        # push the app + fresh data to GitHub Pages (throttled; never raises)

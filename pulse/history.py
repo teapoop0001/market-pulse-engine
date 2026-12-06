@@ -21,12 +21,12 @@ import sqlite3
 import time
 import urllib.parse
 
-from . import DATA, ROOT
+from . import DATA, ROOT, DBDIR
 from .util import http_get, log
 
 APP_DATA = ROOT / "app" / "data"
 SHARDS = 40
-DB_PATH = DATA / "history.db"
+DB_PATH = DBDIR / "history.db"                 # outside the Google Drive folder on the PC (pulse/__init__.py)
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 STALE_DAYS = 7
 BENCH = "s:SPY"

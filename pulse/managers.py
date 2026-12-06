@@ -130,20 +130,23 @@ def build(force: bool = False) -> int:
         counts[p] = counts.get(p, 0) + 1
     q = max(p for p, n in counts.items() if n >= 3000)      # the latest quarter most managers have filed
     pq = _prev(q)
-    want = {}                                               # accession -> (cik, which)
+    QS = [q]                                                # the latest quarter and up to 4 before it: each holding's history
+    while len(QS) < 5:
+        QS.append(_prev(QS[-1]))
+    want = {}                                               # accession -> (cik, quarter index in QS)
     for (cik, p), (acc, _, _) in best.items():
         if p == q:
             want[acc] = (cik, 0)
     ciks = {cik for cik, _ in want.values()}
     for (cik, p), (acc, _, _) in best.items():
-        if p == pq and cik in ciks:
-            want[acc] = (cik, 1)
+        if p in QS[1:] and cik in ciks:
+            want[acc] = (cik, QS.index(p))
     # every share position of those filings, through a scratch database (millions of rows)
     WORK.unlink(missing_ok=True)
     con = sqlite3.connect(WORK)
     con.execute("PRAGMA journal_mode=OFF"); con.execute("PRAGMA synchronous=OFF")
     con.execute("CREATE TABLE pos (cik TEXT, w INTEGER, cusip TEXT, issuer TEXT, value REAL, shares REAL)")
-    zs = sorted({best[(cik, q if w == 0 else pq)][2] for cik, w in want.values()})
+    zs = sorted({best[(cik, QS[w])][2] for cik, w in want.values()})
     for zp in zs:
         z = zipfile.ZipFile(zp)
         batch = []
@@ -170,8 +173,17 @@ def build(force: bool = False) -> int:
     for cik in sorted(ciks):
         cur: dict = {}
         prev: dict = {}
+        hist = [dict() for _ in QS]                          # shares per quarter, newest first
         for w, cusip, issuer, value, shares in con.execute("SELECT w, cusip, MAX(issuer), SUM(value), SUM(shares) FROM pos WHERE cik = ? GROUP BY w, cusip", (cik,)):
-            (cur if w == 0 else prev)[cusip] = (issuer, value, shares)
+            if w == 0:
+                cur[cusip] = (issuer, value, shares)
+            elif w == 1:
+                prev[cusip] = (issuer, value, shares)
+            hist[w][cusip] = shares
+        filed_q = [(cik, x) in best for x in QS]
+
+        def hrow(cusip):                                   # [shares at QS[0], QS[1], ...]; None = no 13F that quarter
+            return [round(hist[k].get(cusip, 0)) if filed_q[k] else None for k in range(len(QS))]
         acc, filed, _ = best[(cik, q)]
         name, state = meta[acc][0], meta[acc][1]
         total = sum(v for _, v, _ in cur.values())
@@ -198,17 +210,17 @@ def build(force: bool = False) -> int:
                     buys.append((dv, cusip))
                 elif st == "T":
                     sells.append((-dv, cusip))
-            rows.append([tick.get(cusip, ""), issuer, round(value), round(shares), round(value / total * 100, 2), st, chg])
+            rows.append([tick.get(cusip, ""), issuer, round(value), round(shares), round(value / total * 100, 2), st, chg, hrow(cusip)])
         sold = []
         if has_prev:
             for cusip, (issuer, value, shares) in prev.items():
                 if cusip not in cur and value > 0:
-                    sold.append([tick.get(cusip, ""), issuer, round(value), round(shares)])
+                    sold.append([tick.get(cusip, ""), issuer, round(value), round(shares), hrow(cusip)])
                     sells.append((value, cusip))
             sold.sort(key=lambda r: -r[2])
         pos_by = {r[0] or r[1]: r for r in rows}
         name_n = nice(name)
-        rec = {"cik": cik, "n": name_n, "st": state, "q": q, "pq": pq if has_prev else None, "filed": filed, "v": round(total), "np": len(rows),
+        rec = {"cik": cik, "n": name_n, "st": state, "q": q, "pq": pq if has_prev else None, "qs": QS, "filed": filed, "v": round(total), "np": len(rows),
                "c": {"new": n_new, "add": n_add, "trim": n_trim, "held": n_held, "sold": len(sold)},
                "pos": rows[:MAX_POS], "sold": sold[:MAX_SOLD],
                "buys": [[tick.get(c, ""), cur[c][0], round(v)] for v, c in sorted(buys, reverse=True)[:20]],

@@ -6,6 +6,14 @@ REPORTS = ROOT / "reports"
 DATA = ROOT / "data"
 LOGS = ROOT / "logs"
 
+# The SQLite databases live OUTSIDE the Google Drive folder on the PC: Drive syncing a database file mid-write corrupted
+# pulse.db on 2026-12-04 (it left a "pulse (1).db-journal" behind). The cloud runner (GitHub Actions) keeps data/.
+# A clean daily snapshot still goes to data/db-backup/ (db.backup_daily), so Drive has a copy that is never mid-write.
+import os as _os0
+DBDIR = Path(_os0.environ.get("MP_DB_DIR") or (Path(_os0.environ["LOCALAPPDATA"]) / "MarketPulse" / "db"
+                                               if _os0.name == "nt" and _os0.environ.get("LOCALAPPDATA") and not _os0.environ.get("GITHUB_ACTIONS")
+                                               else DATA))
+
 # Windows: programs the app starts (curl, git, Edge, claude) must never flash a console window on the desktop,
 # especially during the scheduled background runs.
 import os as _os

@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-83";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-85";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -312,7 +312,9 @@
           '<span class="go" aria-hidden="true">›</span></div><p>' + esc(s.subtitle) + "</p>" +
           (q.length ? '<div class="mini">' + q.map(function (x) { return "<span><b>" + esc(x.symbol) + "</b> " + pct(x.chg) + "</span>"; }).join("") + "</div>" : "") +
           '<p class="note">' + (dates.length ? "Latest brief " + esc(dates[0]) : "No brief yet") + " · " + s.stories.length + " stories · " + s.deals.length + " deals tracked</p></a>";
-      }).join("") + "</div>";
+      }).join("") + '<a class="card" href="#hearings"><div class="card-h"><span class="dot" style="--sec:#8fd3ff"></span>Congress &amp; Macro' +
+      '<span class="go" aria-hidden="true">›</span></div><p>Fed meetings, CPI, jobs and GDP dates, congressional hearings, and live hearing video you can watch here.</p>' +
+      '<p class="note">' + (HR.d ? HR.d.events.length + " upcoming · " + HR.d.live.length + " live now" : "Calendar and live video") + "</p></a></div>";
   }
 
 
@@ -844,7 +846,9 @@
     return '<div class="owners spl">' + head + out + "</div>";
   }
   function etfLi(r) {
-    var stats = [["Price", r.price != null ? price(r.price) : "–", r.chg != null ? colored(r.chg, sgn(r.chg, 2)) + " today" : ""],
+    var lpE = livePx(r.t, "s");
+    var stats = [lpE ? ["Price", price(lpE[2]), (lpE[3] != null ? colored(lpE[3], sgn(lpE[3], 2)) + " today \u00B7 " : "") + "as of " + pxWhen()]
+      : ["Price", r.price != null ? price(r.price) : "–", r.chg != null ? colored(r.chg, sgn(r.chg, 2)) + " today" : ""],
       ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""],
       ["Dividend yield", r.yield == null ? "–" : r.yield.toFixed(2) + "%", ""], ["Expense ratio", r.er == null ? "–" : r.er.toFixed(2) + "%", "per year"],
       ["Assets", money(r.aum), ""], ["YTD return", colored(r.ytd, sgn(r.ytd, 1)), ""], ["3-year avg", colored(r.r3, sgn(r.r3, 1)), "per year"],
@@ -871,8 +875,12 @@
       ["Analysts", String(r.analysts || "–"), esc(r.rating || "")],
       ["Deals, 90 days", String(r.deals_90d || 0), "headlines"],
       [r.earnings && r.earnings < today ? "Last earnings" : "Next earnings", esc(r.earnings || "–"), ""],
-      ["Price", r.price != null ? price(r.price) + (r.cur && r.cur !== "USD" ? " " + esc(r.cur === "GBp" ? "pence" : r.cur) : "") : "–",
-        (r.cur && r.cur !== "USD" ? "home listing \u00B7 targets in " + esc(r.cur === "GBp" ? "pence" : r.cur) + " \u00B7 " : "") + (r.as_of ? "as of " + esc(r.as_of) : (r.exch ? esc(r.exch) : ""))],
+      (function () {                                    // the newest price (prices.json) over the one this card was built with
+        var lp = r.cur && r.cur !== "USD" ? null : livePx(r.t, "s");
+        if (lp) return ["Price", price(lp[2]), (lp[3] != null ? colored(lp[3], sgn(lp[3], 2)) + " today \u00B7 " : "") + "as of " + pxWhen()];
+        return ["Price", r.price != null ? price(r.price) + (r.cur && r.cur !== "USD" ? " " + esc(r.cur === "GBp" ? "pence" : r.cur) : "") : "–",
+          (r.cur && r.cur !== "USD" ? "home listing \u00B7 targets in " + esc(r.cur === "GBp" ? "pence" : r.cur) + " \u00B7 " : "") + (r.as_of ? "as of " + esc(r.as_of) : (r.exch ? esc(r.exch) : ""))];
+      })(),
       ["Market cap", money(r.mcap), ""],
       ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""]
     ];
@@ -1013,6 +1021,34 @@
     var r = t ? stockRow(t) : null;
     return r && r[2] ? verdictPill({ label: r[2], strong: !!r[3] }) + (r[4] ? '<span class="iscore">' + r[4] + "</span>" : "") : "";
   }
+  function qLabel(q) { return q ? "Q" + q.charAt(5) + " " + q.slice(0, 4) : ""; }
+  function instHist(d, h, nowVal, pct) {             // h = shares per quarter, newest first (null = no 13F filed that quarter)
+    if (!h || !h.length) return "";
+    var qs = d.qs || [d.q, d.pq], mx = Math.max.apply(null, h.map(function (v) { return v || 0; }).concat([1]));
+    var k = 0; while (k + 1 < h.length && h[k + 1]) k++;
+    var since = !h[0] ? "" : k === h.length - 1 && h[k] ? "held since before " + qLabel(qs[k]) : "first reported " + qLabel(qs[k]);
+    var bars = h.slice().reverse().map(function (v) { return '<i style="height:' + Math.max(v ? 8 : 2, (v || 0) / mx * 100).toFixed(0) + '%"></i>'; }).join("");
+    var rows = h.map(function (v, i) {
+      var p0 = h[i + 1], c = v == null || p0 == null ? null : v - p0, tag;
+      if (v == null) tag = '<span class="muted">no filing</span>';
+      else if (c == null) tag = "";
+      else if (c === 0) tag = v ? "held" : "–";
+      else if (!p0) tag = colored(1, "NEW +" + nfmt(v));
+      else if (!v) tag = colored(-1, "sold all " + nfmt(p0));
+      else tag = colored(c, (c > 0 ? "bought " : "sold ") + nfmt(Math.abs(c)) + " (" + (c > 0 ? "+" : "−") + Math.abs(c / p0 * 100).toFixed(c / p0 > -0.1 && c / p0 < 0.1 ? 1 : 0) + "%)");
+      return "<tr><td>" + qLabel(qs[i]) + "</td><td>" + (v == null ? "–" : v ? nfmt(v) : "0") + "</td><td>" + tag + "</td></tr>";
+    }).join("");
+    return '<div class="ihist"><div class="ihist-h"><span class="spark-q">' + bars + "</span><span>" + (since ? esc(since) : "") +
+      (nowVal != null ? "<br><b>" + money(nowVal) + "</b>" + (pct != null ? " · " + pct.toFixed(2) + "% of the portfolio" : "") : "") + "</span></div>" +
+      '<table class="qhist"><tr><th>Quarter end</th><th>Shares</th><th>Change</th></tr>' + rows + "</table>" +
+      '<p class="note">From its 13F filings: shares held at each quarter end. The exact days it bought or sold aren’t reported, only the quarter.</p></div>';
+  }
+  function instFind(d, r) {                          // the holding (or sold-out position) a Buying / Selling row refers to
+    var f = function (L) { return (L || []).filter(function (p) { return p[0] === r[0] && p[1] === r[1]; })[0]; };
+    var p = f(d.pos); if (p) return { h: p[7], v: p[2], pct: p[4] };
+    var q = f(d.sold); if (q) return { h: q[4], v: 0, pct: null };
+    return null;
+  }
   function viewInst(cik) {
     var back = '<button type="button" class="deep-btn" data-instback="1">' + instBackLabel() + "</button>";
     var d = IX.recs[cik];
@@ -1037,8 +1073,11 @@
       out += '<ol class="ptrs ipos">' + rows.slice(0, shown).map(function (o) {
         var r = o.r, st = r[5], badge = st === "N" ? '<span class="lbadge found">NEW</span>' : st === "A" ? '<span class="up">+' + (r[6] > 999 ? ">999" : r[6]) + "% shares</span>" :
           st === "T" ? '<span class="down">' + r[6] + "% shares</span>" : st === "H" ? "<span>held</span>" : "";
-        return '<li class="ptr"><div class="pt1"><span class="prk">' + (o.i + 1) + "</span>" + instTk(r[0]) + "<b>" + esc(r[1]) + "</b>" + instRating(r[0]) + "</div>" +
-          '<div class="pt2"><span class="ibar"><i style="width:' + Math.max(2, r[4] / mx * 100).toFixed(0) + '%"></i></span><span class="pamt">' + r[4].toFixed(2) + "% · " + money(r[2]) + "</span><span>" + nfmt(r[3]) + " sh</span>" + badge + "</div></li>"; }).join("") + "</ol>";
+        var key = "h:" + o.i, open = S.iopen === key;
+        return '<li class="ptr' + (open ? " open" : "") + '"><div class="pt1"><span class="prk">' + (o.i + 1) + "</span>" + instTk(r[0]) +
+          '<button type="button" class="iname" data-iopen="' + key + '" aria-expanded="' + open + '">' + esc(r[1]) + (r[7] ? ' <span class="ichev">' + (open ? "▴" : "▾") + "</span>" : "") + "</button>" + instRating(r[0]) + "</div>" +
+          '<div class="pt2"><span class="ibar"><i style="width:' + Math.max(2, r[4] / mx * 100).toFixed(0) + '%"></i></span><span class="pamt">' + r[4].toFixed(2) + "% · " + money(r[2]) + "</span><span>" + nfmt(r[3]) + " sh</span>" + badge + "</div>" +
+          (open ? instHist(d, r[7], r[2], r[4]) : "") + "</li>"; }).join("") + "</ol>";
       if ((d.pos || []).length > shown) out += '<button type="button" class="more" data-imore="1">Show more</button>';
       if (d.np > (d.pos || []).length) out += '<p class="note">The ' + (d.pos || []).length + " biggest of " + d.np.toLocaleString() + " positions are listed.</p>";
     } else {
@@ -1048,12 +1087,15 @@
       out += '<p class="note">' + note + "</p>" + (L && L.length ? '<ol class="ptrs">' + L.map(function (r, i) {
         var tag = tab === "buy" ? ((d.pos || []).some(function (p) { return p[0] === r[0] && p[1] === r[1] && p[5] === "N"; }) ? '<span class="lbadge found">NEW</span>' : '<span class="up">added</span>') :
           tab === "sell" ? (r[3] === "S" ? '<span class="lbadge bad">SOLD OUT</span>' : '<span class="down">trimmed</span>') : "";
-        return '<li class="ptr"><div class="pt1"><span class="prk">' + (i + 1) + "</span>" + instTk(r[0]) + "<b>" + esc(r[1]) + "</b>" + instRating(r[0]) + "</div>" +
-          '<div class="pt2"><span class="pamt ' + (tab === "buy" ? "up" : "down") + '">' + (tab === "buy" ? "+" : tab === "sell" ? "−" : "") + money(r[2]) + "</span>" + (tab === "sold" ? "<span>" + nfmt(r[3]) + " sh last quarter</span>" : "") + tag + "</div></li>"; }).join("") + "</ol>"
+        var key = tab + ":" + i, open = S.iopen === key, hit = tab === "sold" ? { h: r[4], v: 0, pct: null } : instFind(d, r);
+        return '<li class="ptr' + (open ? " open" : "") + '"><div class="pt1"><span class="prk">' + (i + 1) + "</span>" + instTk(r[0]) +
+          '<button type="button" class="iname" data-iopen="' + key + '" aria-expanded="' + open + '">' + esc(r[1]) + (hit && hit.h ? ' <span class="ichev">' + (open ? "▴" : "▾") + "</span>" : "") + "</button>" + instRating(r[0]) + "</div>" +
+          '<div class="pt2"><span class="pamt ' + (tab === "buy" ? "up" : "down") + '">' + (tab === "buy" ? "+" : tab === "sell" ? "−" : "") + money(r[2]) + "</span>" + (tab === "sold" ? "<span>" + nfmt(r[3]) + " sh last quarter</span>" : "") + tag + "</div>" +
+          (open && hit ? instHist(d, hit.h, hit.v || null, hit.pct) : "") + "</li>"; }).join("") + "</ol>"
         : '<p class="empty">' + empty + "</p>");
     }
     return out + '<p class="note">From the SEC’s Form 13F data: managers with $100M+ report their US-listed stock and fund positions 45 days after each quarter ends, so this is a snapshot, not today’s portfolio. ' +
-      "Shares only (options not included). Ratings are Market Pulse’s screen, not advice.</p>";
+      "Shares only (options not included). Tap a company for its quarter-by-quarter history. Ratings are Market Pulse’s screen, not advice.</p>";
   }
   // where you came from, so "‹ Back" returns to the exact asset card (stack: asset -> institution -> asset -> institution...)
   function instRemember() {
@@ -1231,18 +1273,43 @@
       (items.length ? '<ol class="list">' + items.slice(0, 10).map(li).join("") + "</ol>" : '<p class="note">No headlines in the last 30 days.</p>') +
       '<p class="note"><a href="' + gq + '" target="_blank" rel="noopener">More on Google News ›</a></p>';
   }
+  // ---------- price chart for any asset: 1 day / 1 week / 1 year (TradingView's free embed; stocks ~15 min delayed)
+  var TV_FUT = { "ES=F": "CME_MINI:ES1!", "NQ=F": "CME_MINI:NQ1!", "YM=F": "CBOT_MINI:YM1!", "RTY=F": "CME_MINI:RTY1!", "GC=F": "COMEX:GC1!",
+    "SI=F": "COMEX:SI1!", "HG=F": "COMEX:HG1!", "CL=F": "NYMEX:CL1!", "NG=F": "NYMEX:NG1!", "PL=F": "NYMEX:PL1!", "PA=F": "NYMEX:PA1!",
+    "^GSPC": "SP:SPX", "^IXIC": "NASDAQ:IXIC", "^DJI": "DJ:DJI", "^RUT": "TVC:RUT", "^VIX": "CBOE:VIX", "^TNX": "TVC:TNX", "DX-Y.NYB": "TVC:DXY" };
+  function tvSym(key, sym, r) {
+    if (key && key[0] === "c") return "CRYPTO:" + String((r && r.tk) || sym || key.slice(2)).toUpperCase() + "USD";
+    var t = key && key[0] === "s" ? key.slice(2) : sym || "";
+    if (!t) return null;
+    if (TV_FUT[t]) return TV_FUT[t];
+    if (/=F$/.test(t)) return t.replace("=F", "1!");
+    if (/-USD$/.test(t)) return "CRYPTO:" + t.replace(/\d*-USD$/, "") + "USD";
+    if (/^\^/.test(t)) return null;
+    if (r && r.otc) return "OTC:" + t;
+    return t.replace(/-/g, ".");                       // BRK-B -> BRK.B
+  }
+  function chartBlock(tv) {
+    if (!tv) return "";
+    var rng = S.chartRng || "1D", cfg = { "1D": ["5", "1D"], "1W": ["30", "5D"], "1Y": ["D", "12M"] }[rng];
+    var dark = !(document.documentElement.dataset.theme === "light");
+    return '<div class="tvbox"><div class="seg tvseg" role="group" aria-label="Chart range">' + [["1D", "1 day"], ["1W", "1 week"], ["1Y", "1 year"]].map(function (x) {
+        return '<button type="button" data-crng="' + x[0] + '" aria-pressed="' + (rng === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>" +
+      '<iframe class="tv" loading="lazy" title="Price chart" referrerpolicy="no-referrer-when-downgrade" src="https://s.tradingview.com/widgetembed/?symbol=' + encodeURIComponent(tv) +
+      "&interval=" + cfg[0] + "&range=" + cfg[1] + "&theme=" + (dark ? "dark" : "light") + "&style=1&locale=en&hidesidetoolbar=1&hidetoptoolbar=1&saveimage=0&withdateranges=0" +
+      '&allow_symbol_change=0&details=0&hideideas=1&timezone=America%2FNew_York"></iframe><p class="note tvnote">Live chart by TradingView · US stocks can be delayed about 15 minutes</p></div>';
+  }
   function pickedHtml(where) {
     if (!S.pick || (S.pickIn === "pop") !== (where === "pop")) return "";
     var r = pickedRecord(), kind = S.pick[0];
     var head = '<div class="picked-h"><h3 class="k">Search result</h3><button type="button" class="back" data-unpick="1">Close ✕</button></div>';
     if (!r) return '<section class="picked">' + head + '<p class="note">' + (SX.shards[shardOf(S.pick)] ? "No details for this one yet." : "Loading the report…") + "</p></section>";
-    return '<section class="picked">' + head + '<ol class="list ideas">' + (kind === "c" ? cryptoLi(r, 0) : r.etf ? etfLi(r) : ideaLi(r, 0)) + "</ol>" +
+    return '<section class="picked">' + head + chartBlock(tvSym(S.pick, null, r)) + '<ol class="list ideas">' + (kind === "c" ? cryptoLi(r, 0) : r.etf ? etfLi(r) : ideaLi(r, 0)) + "</ol>" +
       histBlock(S.pick) + '<div class="pnews" id="pnews">' + newsHtml(S.pick, r) + "</div></section>";
   }
   function searchBar() {
     return '<div class="search"><label class="sbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">' +
       '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="isearch" type="search" autocomplete="off" spellcheck="false" ' +
-      'placeholder="Search any stock or coin: OPTT, Tesla, ZORA, Chainlink…" value="' + esc(S.q || "") + '" aria-label="Search a stock or coin"></label>' +
+      'placeholder="Search any stock, coin or institution: NVDA, Bitcoin, BlackRock…" value="' + esc(S.q || "") + '" aria-label="Search any stock, coin or institution"></label>' +
       '<div id="sresults">' + resultsHtml() + "</div></div>" + pickedHtml();
   }
   // floating search bubble (Invest): a small search that pops up by the corner button, so you never leave your place
@@ -1281,7 +1348,7 @@
   app.addEventListener("focusout", function (e) { if (e.target.id === "fsearch") setTimeout(fpopFit, 300); });
   function fpopHtml() {
     var polPg = S.view === "invest" && S.investPage === "pol";
-    var picked = S.view === "invest" && !polPg ? pickedHtml("pop") : "", ph = polPg ? "Politician: Pelosi, Tuberville, Texas, senator…" : S.view === "deals" ? "Ticker or company: NVDA, Microsoft…" : S.view === "portfolio" ? "Add a holding: VOO, NVDA, Bitcoin…" : "Stock or coin: TSLA, Chainlink…";
+    var picked = S.view === "invest" && !polPg ? pickedHtml("pop") : "", ph = polPg ? "Politician: Pelosi, Tuberville, Texas, senator…" : S.view === "deals" ? "Ticker or company: NVDA, Microsoft…" : S.view === "portfolio" ? "Add a holding: VOO, NVDA, Bitcoin…" : "Stock, coin or institution: TSLA, Bitcoin, Berkshire…";
     return '<div class="fpop" role="dialog" aria-label="Quick search"><div class="fpop-h"><label class="sbox">' + ICONS.search +
       '<input id="fsearch" type="search" autocomplete="off" spellcheck="false" placeholder="' + ph + '" value="' + esc(S.fq || "") +
       '" aria-label="Quick search"></label><button type="button" class="fpop-x" data-fclose="1" aria-label="Close quick search">✕</button></div>' +
@@ -1302,9 +1369,40 @@
     showResults();
   });
 
+  // ---------- who holds a coin: public companies (treasuries) and institutions through spot ETFs (pulse/coinholders.py)
+  var CH = { d: null, loading: false };
+  function loadCoinHold() {
+    if (CH.d || CH.loading) return; CH.loading = true;
+    fetch("data/coinhold.json?t=" + Math.floor(Date.now() / 3600000), { cache: "no-store" }).then(function (x) { return x.json(); })
+      .then(function (j) { CH.d = j.coins || {}; }).catch(function () { CH.d = {}; }).then(function () { CH.loading = false; if (S.choh) render(); });
+  }
+  function coinHoldHtml(r) {
+    var open = S.choh === r.t;
+    var btn = '<button type="button" class="deep-btn lead-btn" data-choh="' + esc(r.t) + '">' + (open ? "Hide who holds it" : "Who holds it · companies & institutions ›") + "</button>";
+    if (!open) return '<div class="owners lead">' + btn + "</div>";
+    if (!CH.d) { loadCoinHold(); return '<div class="owners lead">' + btn + '<p class="note">Loading…</p></div>'; }
+    var c = CH.d[r.t], out = '<div class="owners lead">' + btn;
+    if (!c) return out + '<p class="note">No public-company or spot-ETF holdings on record for ' + esc(r.name) + ". Most coins are held by individuals and exchanges, which don’t report.</p></div>";
+    var nf = function (v) { return v == null ? "–" : v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + "M" : v >= 1e3 ? (v / 1e3).toFixed(v >= 1e4 ? 0 : 1) + "K" : String(Math.round(v)); };
+    if (c.tr) {
+      out += "<h4>Public companies holding " + esc(r.tk) + " · " + nf(c.tr.total) + " " + esc(r.tk) + " (" + money(c.tr.value) + ")</h4><ol class=\"ptrs\">" + c.tr.cos.slice(0, 15).map(function (x, i) {
+        var tk = x[1] && stockRow(x[1]) ? '<button type="button" class="ptk" data-pick="s:' + esc(x[1]) + '">' + esc(x[1]) + "</button>" : x[1] ? '<span class="ptk nt">' + esc(x[1]) + "</span>" : "";
+        return '<li class="ptr"><div class="pt1"><span class="prk">' + (i + 1) + "</span>" + tk + "<b>" + esc(x[0]) + "</b>" + (x[2] ? '<span class="pch">' + esc(x[2]) + "</span>" : "") + "</div>" +
+          '<div class="pt2"><span class="pamt">' + nf(x[3]) + " " + esc(r.tk) + "</span><span>" + money(x[4]) + "</span>" + (x[5] != null ? "<span>" + (+x[5]).toFixed(x[5] < 0.1 ? 3 : 2) + "% of supply</span>" : "") + "</div></li>"; }).join("") + "</ol>";
+    }
+    if (c.etf && c.etf.inst && c.etf.inst.length) {
+      out += "<h4>Institutions holding it through spot ETFs · " + esc(c.etf.q || "") + "</h4><ol class=\"ptrs\">" + c.etf.inst.slice(0, 15).map(function (x, i) {
+        return '<li class="ptr"><div class="pt1"><span class="prk">' + (i + 1) + '</span><button type="button" class="iname" data-instname="' + esc(x[0]) + '">' + esc(x[0]) + ' <span class="ichev">›</span></button></div>' +
+          '<div class="pt2"><span class="pamt">' + money(x[1]) + "</span><span>via " + x[2].map(esc).join(", ") + "</span></div></li>"; }).join("") + "</ol>";
+    }
+    return out + '<p class="note">Companies: CoinGecko’s public-treasury list (what each company reports holding). Institutions: 13F filings of the spot ETFs ' +
+      (c.etf ? esc(c.etf.etfs.join(", ")) : "") + ", added up by holder; tap one for everything it owns. Exchanges and individuals don’t report, so this is only the disclosed part.</p></div>";
+  }
   function cryptoLi(r, i) {
     var stats = [
-      ["Price", r.price != null ? "$" + price(r.price) : "–", r.rank ? "#" + r.rank + " by market cap" : ""],
+      (function () { var lc = livePx(r.tk || r.sym || "", "c");
+        return lc ? ["Price", "$" + price(lc[2]), (r.rank ? "#" + r.rank + " by market cap \u00B7 " : "") + "as of " + pxWhen()]
+          : ["Price", r.price != null ? "$" + price(r.price) : "–", r.rank ? "#" + r.rank + " by market cap" : ""]; })(),
       ["24 hours", colored(r.r1, sgn(r.r1, 1)), ""],
       ["7 days", colored(r.r7, sgn(r.r7, 1)), ""],
       ["30 days", colored(r.r30, sgn(r.r30, 1)), ""],
@@ -1320,7 +1418,7 @@
     return '<li class="idea"><div class="idea-h"><span class="rank">' + (i + 1) + '</span><div class="idea-t"><b class="sym">' + esc(r.tk) +
       "</b> " + esc(r.name) + '<div class="meta">' + (r.gaming ? secTag("crypto_gaming") : '<span class="sec-tag"><span class="dot" style="--sec:var(--sec-crypto)"></span>Crypto</span>') +
       "</div></div>" + '<span class="score ' + r.tier + '" title="Signal score out of 100">' + Math.round(r.score) + "</span></div>" +
-      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">Momentum and news based: crypto has no analysts.</span></div>' + aboutHtml("c:" + r.t, r.name) +
+      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">Momentum and news based: crypto has no analysts.</span></div>' + aboutHtml("c:" + r.t, r.name) + coinHoldHtml(r) +
       '<dl class="stats">' + stats.map(function (s) {
         return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
       (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") +
@@ -1614,7 +1712,7 @@
     PX.loading = true;
     fetch("data/prices.json", { cache: "no-cache" }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status); return r.json();
-    }).then(function (j) { PX.rows = j.rows; PX.gen = j.generated; PX.error = null; })
+    }).then(function (j) { PX.rows = j.rows; PX.gen = j.generated; PX.map = null; PX.error = null; })
       .catch(function (e) { PX.error = e.message || "network error"; })
       .then(function () { PX.loading = false; showPrices(); });
   }
@@ -1657,7 +1755,21 @@
     }).join("") + '</tbody></table><p class="note">Prices as of ' + (PX.gen ? esc(clock(PX.gen)) + " " + esc(ago(PX.gen)) : "the last update") +
       ". Change is on the day (coins: last 24 hours).</p>";
   }
+  // the newest price the app has for a ticker (prices.json: refreshed by the cloud every 15 minutes) -> [sym, name, price, day %, kind]
+  function livePx(t, kind) {
+    if (!t) return null;
+    if (!PX.rows) { loadPrices(); return null; }
+    if (!PX.map) { PX.map = {}; PX.rows.forEach(function (x) { if (x[4] === "s" || x[4] === "c") PX.map[x[4] + ":" + x[0]] = x; }); }
+    return PX.map[(kind || "s") + ":" + t] || null;
+  }
+  function pxWhen() {
+    if (!PX.gen) return "";
+    var d = new Date(PX.gen); if (isNaN(d)) return "";
+    var same = d.toDateString() === new Date().toDateString();
+    return (same ? "today " : MON[d.getMonth()] + " " + d.getDate() + ", ") + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  }
   function showPrices() {
+    if ((S.view === "invest" || S.view === "portfolio") && PX.rows && !PX.drawn) { PX.drawn = 1; render(); }
     var el = S.view === "markets" && document.getElementById("presults"); if (el) el.innerHTML = pricesHtml();
     if (S.view === "portfolio") { trackDaily(); var tk = document.getElementById("ftrack"); if (tk) tk.outerHTML = trackHtml(); refreshFavBadges(); }
   }
@@ -1669,6 +1781,58 @@
 
   // ---------- Taxes: the Trading Tax Calculator (copied into app/taxes with the Market Pulse skin by packaging/build_taxes.py).
   // Same site, so the frame grows to the calculator's full height and the page scrolls as one.
+  // ---------- Hearings (Congress & Macro): economic calendar, hearings, live + recent video played in the app, news (pulse/hearings.py)
+  var HR = { d: null, loading: false, err: false };
+  function loadHearings(force) {
+    if ((HR.d && !force) || HR.loading) return; HR.loading = true;
+    fetch("data/hearings.json?t=" + Math.floor(Date.now() / 300000), { cache: "no-store" }).then(function (x) { return x.json(); })
+      .then(function (j) { HR.d = j; HR.err = false; }).catch(function () { HR.err = true; }).then(function () { HR.loading = false; if (S.view === "hearings" || S.view === "sections") render(); });
+  }
+  setInterval(function () { if (!document.hidden && S.view === "hearings") loadHearings(true); }, 5 * 60 * 1000);
+  var HKIND = { cpi: "CPI", ppi: "PPI", jobs: "Jobs", gdp: "GDP", pce: "PCE", retail: "Retail", fomc: "Fed", hearing: "Hearing" };
+  function hDate(d) { var x = new Date(d + "T12:00:00"); return isNaN(x) ? d : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][x.getDay()] + " " + MON[x.getMonth()] + " " + x.getDate(); }
+  function hTime(t) { if (!t) return ""; var p = t.split(":"), h = +p[0]; return (h % 12 || 12) + ":" + p[1] + (h < 12 ? " am" : " pm") + " ET"; }
+  function ytEmbed(id, title) {
+    return '<div class="ytbox"><iframe class="yt" src="https://www.youtube-nocookie.com/embed/' + esc(id) + '?rel=0&modestbranding=1&playsinline=1" title="' + esc(title || "Video") +
+      '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
+  }
+  function viewHearings() {
+    var d = HR.d;
+    if (!d) { loadHearings(); return '<div><h2 class="v">Hearings</h2></div><p class="empty">' + (HR.err ? "Couldn’t load the calendar. Try again in a moment." : "Loading the calendar…") + "</p>"; }
+    var tab = S.htab2 || "watch", today = new Date().toISOString().slice(0, 10);
+    var out = '<div><h2 class="v">Hearings</h2><p class="lede">Congress &amp; Macro: what moves markets next. Fed decisions, inflation and jobs data, and congressional hearings, with the video right here.</p></div>';
+    var nxt = d.events.filter(function (e) { return e.kind !== "hearing"; })[0], nh = d.events.filter(function (e) { return e.kind === "hearing"; }).length;
+    out += '<div class="dstats">' + [[d.live.length ? '<span class="down">● ' + d.live.length + "</span>" : "0", "live now"],
+      [nxt ? esc(HKIND[nxt.kind] || "") + " · " + esc(hDate(nxt.date)) : "–", "next big release"], [String(nh), "hearings scheduled"]]
+      .map(function (x) { return "<div><b>" + x[0] + "</b><small>" + x[1] + "</small></div>"; }).join("") + "</div>";
+    out += '<div class="chips" role="group" aria-label="Hearings view">' + [["watch", "Watch"], ["calendar", "Calendar"], ["news", "News"]].map(function (t) { return chip("htab2", t[1], tab === t[0], t[0]); }).join("") + "</div>";
+    if (tab === "watch") {
+      var cur = S.hvid || (d.live[0] && d.live[0].id) || (d.videos[0] && d.videos[0].id), curV = d.live.concat(d.videos).filter(function (v) { return v.id === cur; })[0];
+      if (cur) out += ytEmbed(cur, curV && curV.title) + (curV ? '<p class="note ytcap"><b>' + esc(curV.title) + "</b> · " + esc(curV.ch) + (d.live.some(function (v) { return v.id === cur; }) ? ' · <span class="down">● LIVE</span>' : "") + "</p>" : "");
+      if (d.live.length) out += "<h4>Live now</h4>" + vidList(d.live, cur, true);
+      else out += '<p class="note">Nothing is streaming live right now. Live hearings and Fed events show up here automatically (checked every 15 minutes) — meanwhile, the latest from official channels:</p>';
+      out += "<h4>Latest from the Fed, C-SPAN and committees</h4>" + vidList(d.videos.slice(0, 24), cur, false);
+    } else if (tab === "calendar") {
+      var by = {}; d.events.forEach(function (e) { (by[e.date] = by[e.date] || []).push(e); });
+      out += Object.keys(by).sort().map(function (day) {
+        return '<h4 class="hday">' + (day === today ? "Today · " : "") + esc(hDate(day)) + '</h4><ol class="hcal">' + by[day].map(function (e) {
+          var macro = e.kind !== "hearing";
+          return '<li class="' + (macro ? "macro" : "") + '"><span class="htime">' + esc(hTime(e.time)) + '</span><div><span class="hk ' + esc(e.kind) + '">' + esc(macro ? HKIND[e.kind] : e.chamber) + "</span>" +
+            (e.committee ? "<b>" + esc(e.committee) + "</b>" : "<b>" + esc(e.title) + "</b>") + (e.committee ? "<p>" + esc(e.title) + "</p>" : "") +
+            (e.room ? '<small>' + esc(e.room) + "</small>" : "") + '<div class="hlinks">' + (e.yt && /youtu/.test(e.yt) ? '<button type="button" class="deep-btn" data-hvid="' + esc((e.yt.match(/(?:v=|youtu\.be\/|live\/)([\w-]{11})/) || [])[1] || "") + '">Watch here ›</button>' : "") +
+            (e.url ? '<a href="' + esc(e.url) + '" target="_blank" rel="noopener">' + (macro ? "release calendar" : "hearing page / video") + " ›</a>" : "") + "</div></div></li>"; }).join("") + "</ol>";
+      }).join("") || '<p class="empty">Nothing scheduled in the next few weeks.</p>';
+    } else {
+      out += '<ol class="list hnews">' + d.news.map(function (n) {
+        return '<li><a href="' + esc(n.u) + '" target="_blank" rel="noopener"><b>' + esc(n.t) + "</b></a><small>" + esc(n.s || "") + (n.at ? " · " + esc(ago(n.at)) : "") + "</small></li>"; }).join("") + "</ol>";
+    }
+    return out + '<p class="note">Sources: FRED release calendar (St. Louis Fed), senate.gov and docs.house.gov committee schedules, official YouTube channels, Google News. Updated ' + esc(ago(d.generated)) + ".</p>";
+  }
+  function vidList(L, cur, live) {
+    return '<ol class="vids">' + L.map(function (v) {
+      return '<li class="' + (v.id === cur ? "on" : "") + '"><button type="button" data-hvid="' + esc(v.id) + '"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/' + esc(v.id) + '/mqdefault.jpg">' +
+        "<span><b>" + esc(v.title) + "</b><small>" + (live ? '<span class="down">● LIVE</span> · ' : "") + esc(v.ch) + (v.at ? " · " + esc(ago(v.at)) : "") + "</small></span></button></li>"; }).join("") + "</ol>";
+  }
   function viewTaxes() {
     return '<div><h2 class="v">Taxes</h2><p class="lede">Federal + California tax estimate for prop-firm payouts, futures and day trading. ' +
       "Type your numbers in the boxes; results update as you go. Your numbers stay on this device.</p></div>" +
@@ -2188,16 +2352,58 @@
     if (!S.wkWarm && navigator.onLine !== false) {     // warm Wickline in the background so Play opens at once
       S.wkWarm = 1; setTimeout(function () { fetch("wickline/", { credentials: "same-origin" }).catch(function () {}); }, 1200);
     }
-    var hs = [38, 62, 46, 80, 58, 96, 74, 112], cand = hs.map(function (h, i) {
-      return '<i class="wkc ' + (i === 2 || i === 4 || i === 6 ? "d" : "u") + '" style="--h:' + h + "px;--b:" + Math.round(h * (0.35 + (i % 3) * 0.12)) + "px;--k:" + i + '"></i>'; }).join("");
+    setTimeout(wkBgStart, 0);                         // the live chart behind the hero (same as Moneyline's home screen)
+    var rots = [-7, 5, -4, 6, -5, 4, -6, 5, -3];
     var modes = [["Sprint", "two-minute long-only race"], ["Pro Desk", "long and short with leverage"], ["Options Desk", "buy calls and puts: day, swing, LEAP"],
                  ["Swing Desk", "futures swings on the daily chart"], ["Personal Account", "your own $10,000 account"], ["Lessons", "ICT, options and more, with drills"]];
-    return '<section class="wkhero"><div class="wk-c" aria-hidden="true">' + cand + '</div>' +
-      '<h2 class="wk-name">' + "MONEYLINE".split("").map(function (ch, i) { return '<span style="--k:' + i + '">' + ch + "</span>"; }).join("") + "</h2>" +
+    return '<section class="wkhero"><canvas class="wk-bg" aria-hidden="true"></canvas>' +
+      '<h2 class="wk-name" aria-label="Moneyline">' + "Moneyline".split("").map(function (ch, i) { return '<span style="--k:' + i + ";--rot:" + rots[i] + 'deg"><i style="--k:' + i + '">' + ch + "</i></span>"; }).join("") + "</h2>" +
       '<div class="wk-line" aria-hidden="true"></div><p class="wk-tag">Practice trading on real market data. No money at risk.</p>' +
       '<a class="wk-play" href="wickline/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>Play</a>' +
       '<ul class="wk-modes">' + modes.map(function (m) { return "<li><b>" + m[0] + "</b><span>" + m[1] + "</span></li>"; }).join("") + "</ul></section>";
   }
+  // ---------- Practice hero background: candles form tick by tick like a real chart (random walk with momentum), looping
+  var WKB = { bars: [], cur: null, tick: 0, px: 100, drift: 0, vol: 0.55, raf: 0, last: 0 };
+  function wkStep() {
+    var u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random();
+    var n = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    if (Math.random() < 0.035) WKB.drift = (Math.random() - 0.5) * 0.7;
+    WKB.drift *= 0.985; WKB.vol = Math.max(0.25, Math.min(1.4, WKB.vol * (0.97 + Math.random() * 0.06) + (Math.random() < 0.02 ? 0.5 : 0)));
+    WKB.px += WKB.drift + n * WKB.vol + (100 - WKB.px) * 0.004; return WKB.px;
+  }
+  function wkNewBar(max) { var o = WKB.cur ? WKB.cur.c : WKB.px; WKB.cur = { o: o, h: o, l: o, c: o }; WKB.bars.push(WKB.cur); if (WKB.bars.length > max) WKB.bars.splice(0, WKB.bars.length - max); WKB.tick = 0; }
+  function wkBgDraw(cv) {
+    var b = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1), W = b.width, H = b.height, CW = 12;
+    if (!W || !H) return;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    var x2 = cv.getContext("2d"); x2.setTransform(dpr, 0, 0, dpr, 0, 0); x2.clearRect(0, 0, W, H);
+    var max = Math.ceil(W / CW) + 2;
+    if (!WKB.bars.length) for (var i = 0; i < max - 4; i++) { wkNewBar(max); for (var k = 0; k < 9; k++) { var p = wkStep(); WKB.cur.c = p; WKB.cur.h = Math.max(WKB.cur.h, p); WKB.cur.l = Math.min(WKB.cur.l, p); } }
+    var hi = -Infinity, lo = Infinity; WKB.bars.forEach(function (q) { hi = Math.max(hi, q.h); lo = Math.min(lo, q.l); });
+    var pad = (hi - lo) * 0.18 + 1; hi += pad; lo -= pad;
+    var Y = function (v) { return H * 0.08 + (hi - v) / (hi - lo) * H * 0.84; }, x0 = W - WKB.bars.length * CW - CW * 2;
+    WKB.bars.forEach(function (q, i) {
+      var x = Math.round(x0 + i * CW + CW / 2), col = q.c >= q.o ? "#34e0a2" : "#ff5d7c", y0 = Y(Math.max(q.o, q.c)), y1 = Y(Math.min(q.o, q.c));
+      x2.fillStyle = col; x2.fillRect(x - 0.5, Y(q.h), 1, Math.max(1, Y(q.l) - Y(q.h))); x2.fillRect(x - 3.5, y0, 7, Math.max(1.5, y1 - y0));
+    });
+  }
+  function wkBgStart() {
+    if (WKB.raf) return;
+    var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    (function frame(t) {
+      WKB.raf = 0;
+      var cv = S.view === "practice" && document.querySelector(".wk-bg"); if (!cv || document.hidden) return;
+      if (!still && t - WKB.last >= 95) {
+        WKB.last = t;
+        var max = Math.ceil(cv.getBoundingClientRect().width / 12) + 2;
+        if (!WKB.cur || WKB.tick >= 9) wkNewBar(max);
+        var p = wkStep(); WKB.cur.c = p; WKB.cur.h = Math.max(WKB.cur.h, p); WKB.cur.l = Math.min(WKB.cur.l, p); WKB.tick++;
+      }
+      wkBgDraw(cv);
+      if (!still) WKB.raf = requestAnimationFrame(frame);
+    })(0);
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && S.view === "practice") wkBgStart(); });
   // ---------- asset sheet: tap a stock or coin anywhere in Markets or the Crypto table for its value and liquidity stats
   function assetKey(sym, kind, name) {                  // symbol -> the app's s:/c: key (null for futures and indexes)
     if (!SX.idx || !sym) return null;
@@ -2283,9 +2489,9 @@
       row("Sector", r.sector ? esc(r.sector) : null, r.industry ? esc(r.industry) : "");
     }
     var body = r === undefined || (!SX.idx && !SX.error) ? '<p class="note">Loading the numbers…</p>'
-      : !r ? '<p class="note">' + (/=F$|^\^/.test(sh.sym || "") ? "A futures contract or index: there's no company or coin behind it, so the price and news are shown."
+      : !r ? chartBlock(tvSym(null, sh.sym, null)) + '<p class="note">' + (/=F$|^\^/.test(sh.sym || "") ? "A futures contract or index: there's no company or coin behind it, so the price and news are shown."
                                   : "No detailed numbers for this one yet.") + "</p>" + '<div class="pnews" id="snews">' + newsHtml(qKey(sh), qRec(sh)) + "</div>"
-      : '<dl class="stats sheet-stats">' + rows.join("") + "</dl>" + histBlock(key) +
+      : chartBlock(tvSym(key, sh.sym, r)) + '<dl class="stats sheet-stats">' + rows.join("") + "</dl>" + histBlock(key) +
         '<div class="pnews" id="snews">' + newsHtml(key, r) + "</div>";
     var nk = r ? key : r === null && (SX.idx || SX.error) ? qKey(sh) : null, nr = r ? r : nk ? qRec(sh) : null;
     if (nk) fetchNews(nk, nr, function (k, rr) { var el = document.getElementById("snews"); if (el && S.sheet && (S.sheet.key === k || qKey(S.sheet) === k)) el.innerHTML = newsHtml(k, rr); });
@@ -2363,6 +2569,7 @@
     invest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.2c-.5-.9-1.6-1.4-2.8-1.4-1.6 0-2.8.8-2.8 2s1.2 1.7 2.8 2 2.8.8 2.8 2.1-1.2 2.1-2.8 2.1c-1.3 0-2.4-.6-2.9-1.5M12 6.3v1.5M12 16v1.6"/></svg>',
     markets: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>',
     practice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M7.5 10.5v4M5.5 12.5h4"/><circle cx="15.5" cy="11.5" r=".6" fill="currentColor"/><circle cx="17.5" cy="13.8" r=".6" fill="currentColor"/></svg>',
+    hearings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M5 20v-8M9.5 20v-8M14.5 20v-8M19 20v-8M3.5 12h17L12 5z"/></svg>',
     taxes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8.5 7h7M8.5 11h1M12 11h1M15.5 11h0M8.5 14.5h1M12 14.5h1M8.5 18h1M12 18h1M15.5 14.5v3.5"/></svg>',
     portfolio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 2.6A9 9 0 0 1 21.4 9H15z"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
@@ -2489,7 +2696,7 @@
       tapeNewsHtml() + "</div></header>";
   }
   // bottom tab bar: outside #app, so redraws never rebuild (or jiggle) it; only the highlighted tab changes
-  var TABS = ["live", "sections", "deals", "invest", "markets", "practice", "taxes", "portfolio"];
+  var TABS = ["live", "sections", "deals", "invest", "markets", "hearings", "practice", "taxes", "portfolio"];
   function tabBar(tab) {
     var nav = document.getElementById("tabbar");
     if (!nav) {
@@ -2498,6 +2705,24 @@
       nav.innerHTML = '<div class="tabs-in">' + TABS.map(function (t) {
         return '<button type="button" class="tab" data-go="#' + t + '">' + ICONS[t] + t.charAt(0).toUpperCase() + t.slice(1) + "</button>"; }).join("") + "</div>";
       document.body.appendChild(nav);
+      // foldables (Galaxy Fold / Flip, Pixel Fold, Surface Duo) and any zoomed page: a fixed bar follows the layout viewport,
+      // which stops matching the visible screen when the page is zoomed (unfolding can leave it zoomed) or while the
+      // browser's address bar slides away - the bar then floats mid-screen. Pin it to the visible bottom instead, and tuck
+      // it away while the on-screen keyboard is open.
+      var vv = window.visualViewport, pinQ = 0;
+      var pin = function () {
+        pinQ = 0; if (!vv) return;
+        var zoomed = vv.scale > 1.01, gap = window.innerHeight - (vv.height + vv.offsetTop);
+        if (!zoomed && gap > 120) { nav.style.transform = "translateY(115%)"; nav.style.transformOrigin = ""; return; }   // keyboard open
+        if (zoomed || Math.abs(gap) > 1) {
+          nav.style.transformOrigin = "0 100%";
+          nav.style.transform = "translate(" + vv.offsetLeft + "px," + (-gap) + "px) scale(" + (1 / vv.scale) + ")";
+        } else { nav.style.transform = ""; nav.style.transformOrigin = ""; }
+      };
+      var pinSoon = function () { if (!pinQ) pinQ = requestAnimationFrame(pin); };
+      if (vv) { vv.addEventListener("resize", pinSoon); vv.addEventListener("scroll", pinSoon); }
+      window.addEventListener("resize", pinSoon); window.addEventListener("orientationchange", function () { setTimeout(pin, 250); });
+      pin();
       nav.addEventListener("click", function (e) {
         var b = e.target.closest("[data-go]"); if (!b) return;
         if (location.hash === b.dataset.go || (b.dataset.go === "#live" && !location.hash)) route(); else location.hash = b.dataset.go;
@@ -2516,7 +2741,7 @@
       body = S.error ? '<p class="banner">Couldn\'t load the news: ' + esc(S.error) + ". Check your connection and tap refresh.</p>" : '<p class="empty">Loading the latest news…</p>';
     } else {
       body = (S.error ? '<p class="banner">Showing the last copy; the newest update couldn\'t load (' + esc(S.error) + ").</p>" : "") +
-        ({ live: viewLive, sections: viewSections, section: viewSection, deals: viewDeals, invest: viewInvest, practice: viewPractice, taxes: viewTaxes, portfolio: viewPortfolio, markets: viewMarkets }[S.view] || viewLive)();
+        ({ live: viewLive, sections: viewSections, section: viewSection, deals: viewDeals, invest: viewInvest, practice: viewPractice, hearings: viewHearings, taxes: viewTaxes, portfolio: viewPortfolio, markets: viewMarkets }[S.view] || viewLive)();
     }
     var tab = S.view === "section" ? "sections" : S.view;
     var viewKey = S.view + "|" + (S.sec || "") + "|" + (S.investPage || "") + "|" + (S.investList || "") + "|" + (S.investSec || "") + "|" + (S.cryptoList || "") + "|" + (f ? 1 : 0);
@@ -2571,7 +2796,7 @@
       if (S.sec !== parts[0]) { S.sec = parts[0]; S.period = null; }
       S.subTab[S.sec] = parts[1] === "money" || parts[1] === "coins" || parts[1] === "bis" ? parts[1] : "news";
     }
-    else S.view = ["live", "sections", "deals", "invest", "markets", "practice", "taxes", "portfolio"].indexOf(h) >= 0 ? h : "live";
+    else S.view = ["live", "sections", "deals", "invest", "markets", "hearings", "practice", "taxes", "portfolio"].indexOf(h) >= 0 ? h : "live";
     S.fpop = false; S.sheet = null;                    // the quick-search bubble and asset sheet close when you change screens
     if (S.pickIn === "pop") S.pick = null;
     render();
@@ -2709,7 +2934,12 @@
     if (d.instback) { instGoBack(); return; }
     if (d.instname) { openInstByName(d.instname); return; }
     if (d.isort) { S.isort = d.isort; render(); return; }
-    if (d.itab) { S.itab = d.itab; S.iShown = 50; render(); return; }
+    if (d.hvid) { S.hvid = d.hvid; S.htab2 = "watch"; render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (d.htab2) { S.htab2 = d.htab2; render(); return; }
+    if (d.crng) { S.chartRng = d.crng; render(); return; }
+    if (d.choh) { S.choh = S.choh === d.choh ? null : d.choh; loadCoinHold(); render(); return; }
+    if (d.iopen) { S.iopen = S.iopen === d.iopen ? null : d.iopen; render(); return; }
+    if (d.itab) { S.itab = d.itab; S.iShown = 50; S.iopen = null; render(); return; }
     if (d.imore) { S.iShown = (S.iShown || 50) + 50; render(); return; }
     if (d.pick) { S.pickIn = el.closest(".fpop") ? "pop" : "main"; openPick(d.pick); return; }
     if (d.unpick) { S.pick = null; render(); }

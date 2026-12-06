@@ -1,8 +1,9 @@
 """SQLite archive: every story, SEC filing, outlook snapshot and tracked company plan, kept forever."""
 import json
+import os
 import sqlite3
 
-from . import DATA
+from . import DATA, DBDIR
 from .util import iso, utcnow
 
 SCHEMA = """
@@ -23,11 +24,49 @@ CREATE TABLE IF NOT EXISTS state(k TEXT PRIMARY KEY, v TEXT);
 
 
 def connect() -> sqlite3.Connection:
-    DATA.mkdir(exist_ok=True)
-    con = sqlite3.connect(DATA / "pulse.db", timeout=60)
+    DBDIR.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(DBDIR / "pulse.db", timeout=60)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
     return con
+
+
+def backup_daily(con, force: bool = False) -> bool:
+    """Once a day: a consistent snapshot of the databases into data/db-backup/ (the Google Drive folder). Written with
+    SQLite's backup API to a temp file, checked, then swapped in, so Drive only ever sees a finished copy."""
+    import time
+    last = get_state(con, "db_backup_at") or 0
+    if not force and time.time() - last < 20 * 3600:
+        return False
+    if DBDIR == DATA:                                  # the cloud: nothing to back up into Drive
+        return False
+    out = DATA / "db-backup"
+    out.mkdir(parents=True, exist_ok=True)
+    ok = True
+    for name, src in (("pulse.db", con), ("history.db", None)):
+        tmp = out / (name + ".tmp")
+        try:
+            tmp.unlink(missing_ok=True)
+            s = src or (sqlite3.connect(DBDIR / name, timeout=60) if (DBDIR / name).exists() else None)
+            if s is None:
+                continue
+            d = sqlite3.connect(tmp)
+            s.backup(d)
+            good = d.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+            d.close()
+            if src is None:
+                s.close()
+            if good:
+                os.replace(tmp, out / name)
+            else:
+                ok = False; tmp.unlink(missing_ok=True)
+        except Exception as e:  # noqa: BLE001
+            ok = False
+            from .util import log
+            log(f"db backup: {name} failed: {e}")
+    if ok:
+        set_state(con, "db_backup_at", time.time())
+    return ok
 
 
 def get_state(con, k, default=None):

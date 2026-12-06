@@ -82,3 +82,14 @@ def fmt_big(v) -> str:
         if abs(v) >= div:
             return f"{v / div:,.2f}{suf}"
     return f"{v:,.0f}"
+
+
+def curl_get(url: str, timeout: int = 40, ua: str = UA_BROWSER) -> bytes:
+    """For sites that stall on Python's own HTTP client but serve curl (FRED, Nasdaq): curl ships with Windows 10+ and Linux."""
+    import shutil
+    import subprocess
+    curl = shutil.which("curl") or r"C:\Windows\System32\curl.exe"
+    r = subprocess.run([curl, "-s", "-L", "--fail", "--max-time", str(timeout), "-A", ua, url], capture_output=True, timeout=timeout + 10)
+    if r.returncode != 0 or not r.stdout:
+        raise RuntimeError(f"curl failed ({r.returncode}) for {url[:80]}")
+    return r.stdout

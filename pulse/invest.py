@@ -288,7 +288,9 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
         fwd = (y1r / y0r - 1) if (y0r and y1r and y0r > 0) else None
         if fwd is None and (b.get("epsCurrentYear") or 0) > 0 and b.get("epsForward"):
             fwd = b["epsForward"] / b["epsCurrentYear"] - 1          # light data: EPS growth stands in for revenue growth
-        price = o.get("price") or b.get("regularMarketPrice")
+        price = b.get("regularMarketPrice") or o.get("price")        # current price first (bulk quote, <= 3 h old)
+        if o.get("currency") and o.get("currency") not in ("USD", None) and o.get("price"):
+            price = o.get("price")                     # a foreign home listing: keep its own currency (targets are in it)
         tgt = o.get("target_mean") or b.get("targetPriceMean")
         n = o.get("analysts") or (3 if (light and rating) else 0)
         upside = (tgt / price - 1) if (tgt and price and n >= 3) else None
@@ -337,6 +339,8 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
     # deep holder data (13F history, insider trades): ETFs and tracked companies first, then the largest stocks
     from . import holders2
     pri = [(e["t"], True) for e in etfs]
+    from . import coinholders
+    pri += [(t, True) for t in coinholders.etf_tickers()]       # spot crypto ETFs: their holders are a coin's institutions
     pri += [(r["t"], False) for r in sorted((r for r in raw.values() if r["secs"]), key=lambda r: -(r["mcap"] or 0))]
     pri += [(r["t"], False) for r in sorted(raw.values(), key=lambda r: -(r["mcap"] or 0))[:600]]
     pri += [(r["t"], False, 14) for r in sorted(raw.values(), key=lambda r: -(r["mcap"] or 0))]   # then every other stock, refreshed every 2 weeks
@@ -346,6 +350,10 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
         holders2.build_all(pri, max_new=int(cfg.get("deep_holders_per_run", 100)), cfg=cfg)
     except Exception as e:  # noqa: BLE001
         log(f"invest: deep holders failed: {e}")
+    try:                                         # who holds each coin: treasury companies + institutions via spot ETFs
+        coinholders.run(budget_s=int(cfg.get("coinholders_budget_s", 60)))
+    except Exception as e:  # noqa: BLE001
+        log(f"invest: coin holders failed: {e}")
     # politician trades: new House/Senate disclosures since the last run (pulse/congress.py)
     try:
         from . import congress
