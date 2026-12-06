@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-85";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-86";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -1789,14 +1789,87 @@
       .then(function (j) { HR.d = j; HR.err = false; }).catch(function () { HR.err = true; }).then(function () { HR.loading = false; if (S.view === "hearings" || S.view === "sections") render(); });
   }
   setInterval(function () { if (!document.hidden && S.view === "hearings") loadHearings(true); }, 5 * 60 * 1000);
-  var HKIND = { cpi: "CPI", ppi: "PPI", jobs: "Jobs", gdp: "GDP", pce: "PCE", retail: "Retail", fomc: "Fed", hearing: "Hearing" };
+  var HKIND = { jolts: "JOLTS", cpi: "CPI", ppi: "PPI", jobs: "Jobs", gdp: "GDP", pce: "PCE", retail: "Retail", fomc: "Fed", hearing: "Hearing" };
   function hDate(d) { var x = new Date(d + "T12:00:00"); return isNaN(x) ? d : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][x.getDay()] + " " + MON[x.getMonth()] + " " + x.getDate(); }
   function hTime(t) { if (!t) return ""; var p = t.split(":"), h = +p[0]; return (h % 12 || 12) + ":" + p[1] + (h < 12 ? " am" : " pm") + " ET"; }
   function ytEmbed(id, title) {
     return '<div class="ytbox"><iframe class="yt" src="https://www.youtube-nocookie.com/embed/' + esc(id) + '?rel=0&modestbranding=1&playsinline=1" title="' + esc(title || "Video") +
       '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
   }
+  // ---------- Hearings > Calendar (swipe left): the trading calendar - every high-volatility news day for this year and next
+  // dots in each day's corner: two = extreme (Fed decision, CPI, jobs, quad witching), one = moderate (PCE, PPI, GDP, retail
+  // sales, monthly options expiration, Fed testimony), hollow = lighter (JOLTS, hearings, half-days)
+  function hearPager() {
+    var cal = S.hpage === "cal";
+    return '<div class="ipager" role="tablist" aria-label="Hearings pages"><button type="button" role="tab" data-hpage="main" aria-selected="' + !cal + '">Hearings</button>' +
+      '<button type="button" role="tab" data-hpage="cal" aria-selected="' + cal + '">Calendar</button><span class="ihint">' + (cal ? "swipe → back" : "swipe ← calendar") + "</span></div>";
+  }
+  function setHearPage(pg, dir) {
+    if ((S.hpage || "main") === pg) return;
+    S.hpage = pg === "cal" ? "cal" : null; S.ipAnim = dir || (pg === "cal" ? "l" : "r"); render(); window.scrollTo(0, 0);
+  }
+  var HSW = null;
+  document.addEventListener("touchstart", function (e) {
+    HSW = null;
+    if (S.view !== "hearings" || S.sheet || e.touches.length !== 1) return;
+    var t = e.target; if (t.closest && t.closest(".chips, input, .seg, .ytbox, .vids, [data-noswipe]")) return;
+    HSW = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+  }, { passive: true });
+  document.addEventListener("touchend", function (e) {
+    var s0 = HSW; HSW = null; if (!s0 || S.view !== "hearings") return;
+    var c = e.changedTouches[0], dx = c.clientX - s0.x, dy = c.clientY - s0.y;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.55 || Date.now() - s0.t > 900) return;
+    if (S.hpage === "cal" && e.target.closest && e.target.closest(".tcal")) {            // on the grid itself: swipe = change month
+      calStep(dx < 0 ? 1 : -1); return;
+    }
+    if (dx < 0 && S.hpage !== "cal") setHearPage("cal", "l"); else if (dx > 0 && S.hpage === "cal") setHearPage("main", "r");
+  }, { passive: true });
+  function calStep(k) {
+    var cal = HR.d && HR.d.cal; if (!cal) return;
+    var m = S.calM || new Date().toISOString().slice(0, 7), y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1 + k;
+    y += Math.floor(mo / 12); mo = ((mo % 12) + 12) % 12;
+    var nm = y + "-" + String(mo + 1).padStart(2, "0");
+    if (nm < cal.from.slice(0, 7) || nm > cal.to.slice(0, 7)) return;
+    S.calM = nm; S.calD = null; render();
+  }
+  function calDots(lv) {
+    return lv === 2 ? '<i class="dot2"></i><i class="dot2"></i>' : lv === 1 ? '<i class="dot2"></i>' : lv === 0 ? '<i class="doto"></i>' : "";
+  }
+  function viewTradeCal() {
+    var d = HR.d;
+    if (!d || !d.cal) { loadHearings(); return '<div><h2 class="v">Trading calendar</h2></div><p class="empty">Loading the calendar…</p>'; }
+    var cal = d.cal, days = cal.days, today = new Date().toISOString().slice(0, 10);
+    var m = S.calM || today.slice(0, 7), y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1;
+    var first = new Date(y, mo, 1), nd = new Date(y, mo + 1, 0).getDate(), lead = first.getDay();
+    var out = '<div><h2 class="v">Trading calendar</h2><p class="lede">Every day the market is likely to move hard, this year and next — filled in as the Fed and the data agencies publish their dates.</p></div>' +
+      '<div class="tclegend"><span><i class="dot2"></i><i class="dot2"></i> extreme</span><span><i class="dot2"></i> moderate</span><span><i class="doto"></i> lighter</span><span><b class="tcx">×</b> market closed</span></div>' +
+      '<div class="tchead"><button type="button" class="ibtn" data-calstep="-1" aria-label="Previous month"' + (m <= cal.from.slice(0, 7) ? " disabled" : "") + '>‹</button><b>' + ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][mo] + " " + y +
+      '</b><button type="button" class="ibtn" data-calstep="1" aria-label="Next month"' + (m >= cal.to.slice(0, 7) ? " disabled" : "") + ">›</button></div>";
+    var cells = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(function (w) { return '<div class="tcw">' + w + "</div>"; }).join("");
+    for (var i = 0; i < lead; i++) cells += '<div class="tcd empty"></div>';
+    for (var dd = 1; dd <= nd; dd++) {
+      var iso = y + "-" + String(mo + 1).padStart(2, "0") + "-" + String(dd).padStart(2, "0"), e = days[iso], wk = new Date(y, mo, dd).getDay() % 6 === 0;
+      var cls = "tcd" + (wk ? " wkend" : "") + (iso === today ? " today" : "") + (S.calD === iso ? " sel" : "") + (e && e.closed ? " closed" : "") + (e && e.lv === 2 ? " ext" : "");
+      cells += '<button type="button" class="' + cls + '" data-cald="' + iso + '"><span class="n">' + dd + '</span><span class="dots">' + (e ? calDots(e.lv) : "") + "</span>" + (e && e.closed ? '<span class="tcx">×</span>' : "") + "</button>";
+    }
+    out += '<div class="tcal" data-noswipe-x="1">' + cells + "</div>";
+    var sel = S.calD, list = [];
+    if (sel) list = [sel];
+    else Object.keys(days).forEach(function (k) { if (k.slice(0, 7) === m && (days[k].lv >= 1 || days[k].closed)) list.push(k); });
+    out += "<h4>" + (sel ? esc(hDate(sel)) : "This month’s big days") + "</h4>";
+    out += list.length ? '<ol class="tclist">' + list.map(function (k) {
+      var e = days[k] || { x: [] };
+      return '<li><div class="tcl-h"><b>' + esc(hDate(k)) + '</b><span class="dots">' + calDots(e.lv) + "</span></div>" + (e.closed ? '<p class="down">Market closed: ' + esc(e.closed) + "</p>" : "") +
+        (e.x || []).slice(0, sel ? 40 : 4).map(function (x) { return '<p><span class="dots">' + calDots(x[1]) + "</span>" + esc(x[0]) + "</p>"; }).join("") +
+        (!sel && (e.x || []).length > 4 ? '<p class="note">+' + (e.x.length - 4) + " more — tap the day</p>" : "") + (!e.x.length && !e.closed ? '<p class="note">Nothing scheduled.</p>' : "") + "</li>"; }).join("") + "</ol>"
+      : '<p class="empty">No big scheduled days this month (yet). Dates are added as they’re published.</p>';
+    return out + '<p class="note">Fed decisions from the Federal Reserve’s calendar; CPI, jobs, PCE, PPI, GDP, retail sales and JOLTS from the St. Louis Fed (FRED) release calendar; options expirations and market holidays from the exchange rules; hearings from senate.gov and docs.house.gov. Swipe the grid to change months. Times are Eastern.</p>';
+  }
   function viewHearings() {
+    var anim = S.ipAnim; S.ipAnim = null;
+    return hearPager() + '<div class="ipage' + (anim ? " from-" + anim : "") + '">' + (S.hpage === "cal" ? viewTradeCal() : viewHearingsMain()) + "</div>";
+  }
+  function viewHearingsMain() {
     var d = HR.d;
     if (!d) { loadHearings(); return '<div><h2 class="v">Hearings</h2></div><p class="empty">' + (HR.err ? "Couldn’t load the calendar. Try again in a moment." : "Loading the calendar…") + "</p>"; }
     var tab = S.htab2 || "watch", today = new Date().toISOString().slice(0, 10);
@@ -2934,6 +3007,9 @@
     if (d.instback) { instGoBack(); return; }
     if (d.instname) { openInstByName(d.instname); return; }
     if (d.isort) { S.isort = d.isort; render(); return; }
+    if (d.hpage) { setHearPage(d.hpage); return; }
+    if (d.calstep) { calStep(+d.calstep); return; }
+    if (d.cald) { S.calD = S.calD === d.cald ? null : d.cald; render(); return; }
     if (d.hvid) { S.hvid = d.hvid; S.htab2 = "watch"; render(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
     if (d.htab2) { S.htab2 = d.htab2; render(); return; }
     if (d.crng) { S.chartRng = d.crng; render(); return; }

@@ -25,7 +25,7 @@ OUT = ROOT / "app" / "data" / "hearings.json"
 CACHE = DATA / "hearings_cache.json"
 UA = "MarketPulse/2.0 (personal research)"
 RELEASES = [(10, "CPI inflation report", "cpi"), (46, "PPI (producer prices)", "ppi"), (50, "Jobs report (Employment Situation)", "jobs"),
-            (192, "JOLTS job openings", "jobs"), (53, "GDP", "gdp"), (54, "PCE inflation (Personal Income & Outlays)", "pce"),
+            (192, "JOLTS job openings", "jolts"), (53, "GDP", "gdp"), (54, "PCE inflation (Personal Income & Outlays)", "pce"),
             (9, "Retail sales", "retail"), (101, "FOMC rate decision", "fomc")]
 CHANNELS = [("UCAzhpt9DmG6PnHXjmJTvRGQ", "Federal Reserve"), ("UCb--64Gl51jIEVE-GLDAVTg", "C-SPAN"),
             ("UCi6sKh3oge9egY2YjOQjpMg", "Senate Banking Committee"), ("UCwdt34DXqAsa1ImIHSiJwbw", "Senate Finance Committee"),
@@ -73,12 +73,14 @@ def _fetch(url: str, timeout: int = 40) -> str:
         return _text(r.stdout)
 
 
-def releases(days: int = 75) -> list[dict]:
+def releases(vs: dt.date | None = None, ve: dt.date | None = None) -> list[dict]:
     today = dt.date.today()
+    vs = vs or today
+    ve = ve or today + dt.timedelta(days=75)
     out = []
     for rid, name, kind in RELEASES:
         try:
-            s = _fetch(f"https://fred.stlouisfed.org/releases/calendar?rid={rid}&vs={today}&ve={today + dt.timedelta(days=days)}")
+            s = _fetch(f"https://fred.stlouisfed.org/releases/calendar?rid={rid}&vs={vs}&ve={ve}")
         except Exception as e:  # noqa: BLE001
             log(f"hearings: FRED {rid} failed ({str(e)[:60]})"); continue
         s = re.sub(r"<script.*?</script>|<style.*?</style>", "", s, flags=re.S)
@@ -88,7 +90,7 @@ def releases(days: int = 75) -> list[dict]:
             cells = [c for c in cells if c]
             if len(cells) == 1:
                 try:
-                    day = dt.datetime.strptime(re.sub(r"\s+", " ", cells[0]), "%A %B %d, %Y").date()
+                    day = dt.datetime.strptime(re.sub(r"\s+", " ", re.sub(r"\s*(Updated|Revised|New)\s*$", "", cells[0])), "%A %B %d, %Y").date()
                 except ValueError:
                     pass
             elif len(cells) >= 2 and day and re.match(r"\d{1,2}:\d\d [ap]m", cells[0]):
@@ -244,6 +246,89 @@ def news() -> list[dict]:
     return out[:60]
 
 
+# ------------------------------------------------------------ the trading calendar (Hearings > Calendar)
+# volatility level per event: 2 = extreme (two dots), 1 = moderate (one dot), 0 = lighter (a hollow dot)
+LEVEL = {"fomc": 2, "cpi": 2, "jobs": 2, "quad": 2, "pce": 1, "ppi": 1, "gdp": 1, "retail": 1, "opex": 1, "fedtest": 1, "jolts": 0, "hearing": 0, "half": 0}
+
+
+def _nth(y: int, m: int, wd: int, n: int) -> dt.date:
+    """n-th weekday wd (Mon=0) of a month; n = -1 for the last one."""
+    if n > 0:
+        d = dt.date(y, m, 1)
+        return d + dt.timedelta(days=(wd - d.weekday()) % 7 + 7 * (n - 1))
+    d = (dt.date(y, m + 1, 1) if m < 12 else dt.date(y + 1, 1, 1)) - dt.timedelta(days=1)
+    return d - dt.timedelta(days=(d.weekday() - wd) % 7)
+
+
+def _easter(y: int) -> dt.date:
+    a, b, c = y % 19, y // 100, y % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    mo = (h + l - 7 * m + 114) // 31
+    return dt.date(y, mo, (h + l - 7 * m + 114) % 31 + 1)
+
+
+def market_days(y: int) -> tuple[dict, dict]:
+    """NYSE holidays {date: name} and early closes {date: name} for a year (the exchange's standard rules)."""
+    def obs(d):                                       # Saturday -> Friday before, Sunday -> Monday after
+        return d - dt.timedelta(days=1) if d.weekday() == 5 else d + dt.timedelta(days=1) if d.weekday() == 6 else d
+    hol = {obs(dt.date(y, 1, 1)): "New Year's Day", _nth(y, 1, 0, 3): "Martin Luther King Jr. Day", _nth(y, 2, 0, 3): "Presidents' Day",
+           _easter(y) - dt.timedelta(days=2): "Good Friday", _nth(y, 5, 0, -1): "Memorial Day", obs(dt.date(y, 6, 19)): "Juneteenth",
+           obs(dt.date(y, 7, 4)): "Independence Day", _nth(y, 9, 0, 1): "Labor Day", _nth(y, 11, 3, 4): "Thanksgiving", obs(dt.date(y, 12, 25)): "Christmas"}
+    hol = {d: n for d, n in hol.items() if d.year == y}
+    half = {}
+    for d, n in ((dt.date(y, 7, 3), "Early close (1 pm ET) before Independence Day"), (_nth(y, 11, 3, 4) + dt.timedelta(days=1), "Early close (1 pm ET) after Thanksgiving"),
+                 (dt.date(y, 12, 24), "Early close (1 pm ET) on Christmas Eve")):
+        if d.weekday() < 5 and d not in hol:
+            half[d] = n
+    return hol, half
+
+
+def yearcal(rel: list[dict], hear: list[dict]) -> dict:
+    """{"from", "to", "days": {date: {"lv": 0-2, "x": [[title, level, kind]], "closed": name}}} for this year and next."""
+    y = dt.date.today().year
+    days: dict = {}
+
+    def add(d, title, kind, lv=None):
+        e = days.setdefault(d, {"lv": -1, "x": []})
+        lv = LEVEL.get(kind, 0) if lv is None else lv
+        if not any(x[0] == title for x in e["x"]):
+            e["x"].append([title, lv, kind])
+        e["lv"] = max(e["lv"], lv)
+    for e in rel:
+        add(e["date"], e["title"] + (" · " + _ampm(e.get("time")) if e.get("time") else ""), e["kind"])
+    for yy in (y, y + 1):
+        hol, half = market_days(yy)
+        for d, n in hol.items():
+            days.setdefault(d.isoformat(), {"lv": -1, "x": []})["closed"] = n
+        for d, n in half.items():
+            add(d.isoformat(), n, "half")
+        for m in range(1, 13):                        # monthly options expiration: the third Friday (Thursday if that Friday is a holiday)
+            d = _nth(yy, m, 4, 3)
+            if d in hol:
+                d -= dt.timedelta(days=1)
+            quad = m in (3, 6, 9, 12)
+            add(d.isoformat(), "Quad witching: stock, index and futures options and futures expire" if quad else "Monthly options expiration", "quad" if quad else "opex")
+    for h in hear:
+        fed = re.search(r"Federal Reserve|monetary policy|Powell|Fed Chair", (h.get("title") or "") + " " + (h.get("committee") or ""), re.I)
+        add(h["date"], (h.get("chamber") or "") + " · " + (h.get("committee") or "") + ": " + (h.get("title") or "")[:140], "fedtest" if fed else "hearing")
+    for d in days.values():
+        d["x"].sort(key=lambda x: -x[1])
+    return {"from": f"{y}-01-01", "to": f"{y + 1}-12-31", "days": dict(sorted(days.items()))}
+
+
+def _ampm(t: str) -> str:
+    try:
+        return dt.datetime.strptime(t, "%H:%M").strftime("%I:%M %p").lstrip("0") + " ET"
+    except ValueError:
+        return ""
+
+
 def run() -> int:
     cache = {}
     if CACHE.exists():
@@ -253,17 +338,19 @@ def run() -> int:
             cache = {}
     today = dt.date.today().isoformat()
     rel = cache.get("rel") or {}
-    if not rel.get("at") or (dt.datetime.now() - dt.datetime.fromisoformat(rel["at"])).total_seconds() > 6 * 3600:
-        got = [e for e in releases() if e["kind"] != "fomc"] + fomc()
+    if not rel.get("at") or (dt.datetime.now() - dt.datetime.fromisoformat(rel["at"])).total_seconds() > 3 * 86400 or rel.get("v") != 2:
+        y = dt.date.today().year                     # the whole of this year and next: the trading calendar (filled in as dates come out)
+        got = [e for e in releases(dt.date(y, 1, 1), dt.date(y + 1, 12, 31)) if e["kind"] != "fomc"] + fomc()
         if got:
-            rel = cache["rel"] = {"at": dt.datetime.now().isoformat(), "ev": got}
+            rel = cache["rel"] = {"at": dt.datetime.now().isoformat(), "ev": got, "v": 2}
     cal = [e for e in rel.get("ev") or [] if e["date"] >= today]
     hear = [e for e in senate() + house(cache) if e["date"] >= today]
     live, recent = videos()
     nws = news()
     CACHE.write_text(json.dumps(cache), encoding="utf-8")
     events = sorted(cal + hear, key=lambda e: (e["date"], e.get("time") or "99:99"))
-    OUT.write_text(json.dumps({"generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "events": events,
+    yc = yearcal(rel.get("ev") or [], hear)
+    OUT.write_text(json.dumps({"generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "events": events, "cal": yc,
                                "live": live, "videos": recent, "news": nws}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"hearings: {len(cal)} economic releases, {len(hear)} hearings, {len(live)} live streams, {len(recent)} videos, {len(nws)} news")
     return len(events)
