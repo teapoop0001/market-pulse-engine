@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-99";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-100";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -1708,9 +1708,9 @@
 
   // ---------- Markets price search: every asset in the app, price and change only
   var PX = { rows: null, loading: false, error: null, gen: null };
-  setInterval(function () {                             // live: re-read prices every 5 minutes while Portfolio is open
-    if (document.hidden || S.view !== "portfolio" || PX.loading || !FAV.length) return;
-    PX.rows = null; loadPrices();
+  setInterval(function () {                             // live: re-read prices every 5 minutes while Invest or Portfolio is open
+    if (document.hidden || PX.loading || !(S.view === "invest" || (S.view === "portfolio" && FAV.length))) return;
+    PX.rows = null; if (S.view === "invest") PX.drawn = 0; loadPrices();
   }, 5 * 60 * 1000);
   function loadPrices() {
     if (PX.rows || PX.loading) return;
@@ -1764,7 +1764,8 @@
   function livePx(t, kind) {
     if (!t) return null;
     if (!PX.rows) { loadPrices(); return null; }
-    if (!PX.map) { PX.map = {}; PX.rows.forEach(function (x) { if (x[4] === "s" || x[4] === "c") PX.map[x[4] + ":" + x[0]] = x; }); }
+    if (!PX.map) { PX.map = {}; PX.rows.forEach(function (x) { if (x[4] === "s" || x[4] === "c") PX.map[x[4] + ":" + x[0]] = x; });
+      PX.rows.forEach(function (x) { if (x[4] === "m" && !/^\^|=F$|=X$|^DX-|-USD$/.test(x[0]) && !PX.map["s:" + x[0]]) PX.map["s:" + x[0]] = x; }); }   // older data filed section stocks (IONQ...) as markets
     return PX.map[(kind || "s") + ":" + t] || null;
   }
   function pxWhen() {

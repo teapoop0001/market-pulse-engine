@@ -200,10 +200,12 @@ def write_prices(generated: str, stocks: list[dict], coins: list[dict], extra: l
     except Exception:  # noqa: BLE001
         pass
     rows, seen = [], set()
+    mkt = re.compile(r"^\^|=F$|=X$|^DX-|-USD$|^000001\.SS$")       # indexes, futures, FX, coins: kind m; everything else is a stock/ETF
     for q in extra or []:                                    # header strip + each section's key names first
         if q.get("last") is not None and q["symbol"] not in seen:
             seen.add(q["symbol"])
-            rows.append([q["symbol"], q.get("label") or q.get("name") or q["symbol"], q["last"], q.get("chg"), "m"])
+            k = "m" if mkt.search(q["symbol"]) else "s"     # section stocks (IONQ, CRWD...) stay "s" so cards and the cloud refresh find them
+            rows.append([q["symbol"], q.get("label") or q.get("name") or q["symbol"], q["last"], q.get("chg"), k])
     for r in stocks:
         if r["t"] in seen:
             continue
