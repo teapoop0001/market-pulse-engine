@@ -4381,13 +4381,52 @@
     "CL=F": "Oil",
     "GC=F": "Gold",
     "SI=F": "Silver",
-    "NQ=F": "Nasdaq",
+    "NQ=F": "NQ",
     "ES=F": "ES",
     "YM=F": "Dow",
     "BTC-USD": "BTC",
     "ETH-USD": "ETH",
     "LINK-USD": "LINK"
   },
+  "_tape_news_queries_note": "Breaking news for the header tickers: each [theme, Google News search] runs every collect (~15 min) over the last 2 hours, so fresh posts reach the ticker drop-downs fast.",
+  "tape_news_queries": [
+    [
+      "commodities",
+      "\"oil prices\" OR \"crude oil\" OR \"oil futures\" OR OPEC"
+    ],
+    [
+      "commodities",
+      "\"gold prices\" OR \"gold futures\" OR \"gold price\""
+    ],
+    [
+      "commodities",
+      "\"silver prices\" OR \"silver futures\" OR \"silver price\""
+    ],
+    [
+      "global",
+      "\"Nasdaq futures\" OR \"Nasdaq 100\" OR \"tech stocks\""
+    ],
+    [
+      "global",
+      "\"S&P 500 futures\" OR \"stock futures\" OR \"S&P 500\""
+    ],
+    [
+      "global",
+      "\"Dow futures\" OR \"Dow Jones\""
+    ],
+    [
+      "crypto_market",
+      "bitcoin OR BTC price"
+    ],
+    [
+      "crypto_market",
+      "ethereum OR ether price"
+    ],
+    [
+      "crypto_market",
+      "chainlink OR \"LINK token\""
+    ]
+  ],
   "_app_markets_note": "Markets search: full names for these symbols (header labels are short), and any not already in the app get their own row.",
   "app_markets": {
     "NQ=F": "Nasdaq 100 E-mini futures (NQ)",

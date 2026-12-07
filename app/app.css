@@ -78,6 +78,11 @@ button { font: inherit; color: inherit; }
 .tape .tq.flu .px { color: var(--up); transition: none; }
 .tape .tq.fld .px { color: var(--down); transition: none; }
 .tq-dot { position: absolute; top: 2px; right: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.tq-dot.hot { background: var(--down); animation: tqHot 1.6s ease-out infinite; }
+@keyframes tqHot { 0% { box-shadow: 0 0 0 0 rgba(255, 107, 107, .7); } 100% { box-shadow: 0 0 0 6px rgba(255, 107, 107, 0); } }
+.tape-news h4.fresh-h { color: var(--down); }
+.tn-meta .chip.new { color: #fff; background: var(--down); border-color: var(--down); font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .tq-dot.hot { animation: none; } }
 .tape-news { margin: 2px 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
   max-height: 58vh; overflow-y: auto; box-shadow: 0 12px 30px var(--shadow); animation: rise .25s ease both; }
 .tn-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font: 13px var(--mono); }

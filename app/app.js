@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-100";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-101";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -2741,36 +2741,41 @@
     var tape = S.feed && S.feed.tape && S.feed.tape.map(tapeQ);
     if (tape && tape.some(function (q) { return q.last != null; }))
       return tape.filter(function (q) { return q.last != null; }).map(function (q) {
-        var tn = S.feed.tape_news && S.feed.tape_news[q.symbol], n = tn ? tn.news.length + tn.rumors.length : 0, fl = LT.flash[q.symbol];
+        var tn = S.feed.tape_news && S.feed.tape_news[q.symbol], n = tn ? tn.news.length + tn.rumors.length + (tn.fresh || []).length : 0, fl = LT.flash[q.symbol],
+          hot = tn && (tn.fresh || []).some(function (st) { return st.p && Date.now() - new Date(st.p).getTime() < 3600000; });   // news in the last hour
         return '<button type="button" class="tq' + (S.tq === q.symbol ? " on" : "") + (fl ? " " + fl : "") + '" data-tq="' + esc(q.symbol) + '" aria-expanded="' + (S.tq === q.symbol) +
           '" aria-label="' + esc(q.label) + ' news"><b>' + esc(q.label) + '</b><span class="px">' + price(q.last) + "</span> " + pct(q.chg) +
-          (n ? '<i class="tq-dot" aria-hidden="true"></i>' : "") + "</button>"; }).join("");
+          (n ? '<i class="tq-dot' + (hot ? " hot" : "") + '" aria-hidden="true"></i>' : "") + "</button>"; }).join("");
     var s = (S.view === "section" && secById(S.sec)) || (S.feed && S.feed.sections[0]);
     if (!s) return "";
     return s.quotes.filter(function (q) { return q.last != null; }).map(function (q) {
       return "<span><b>" + esc(q.symbol) + "</b>" + price(q.last) + " " + pct(q.chg) + "</span>"; }).join("");
   }
-  // tap a header price: its most important news of the last 3 days, plus rumours that carry real weight
+  // tap a header price: breaking posts of the last 3 hours (newest first), its most important news of the last 3 days,
+  // plus rumours that carry real weight
   function tapeNewsHtml() {
     if (!S.tq || !S.feed || !S.feed.tape) return "";
     var q = S.feed.tape.filter(function (x) { return x.symbol === S.tq; })[0];
     if (!q) return "";
     q = tapeQ(q);
-    var tn = (S.feed.tape_news || {})[q.symbol] || { news: [], rumors: [] };
+    var tn = (S.feed.tape_news || {})[q.symbol] || { news: [], rumors: [] }, fresh = tn.fresh || [];
     function item(st, rumor) {
       var chips = [];
       if (st.n > 1) chips.push('<span class="chip">' + st.n + " outlets</span>");
       if (st.niche) chips.push('<span class="chip">specialist</span>');
-      if (rumor) chips.push('<span class="chip rumor">unconfirmed</span>');
+      if (rumor || (rumor == null && st.rumor)) chips.push('<span class="chip rumor">unconfirmed</span>');
+      if (st.p && Date.now() - new Date(st.p).getTime() < 3600000) chips.unshift('<span class="chip new">NEW</span>');
       return '<li><a href="' + esc(st.u) + '" target="_blank" rel="noopener">' + esc(st.t) + "</a>" +
         '<div class="tn-meta">' + esc(st.s) + (st.p ? " \u00B7 " + ago(st.p) : "") + " " + chips.join("") + "</div></li>";
     }
     var body = "";
+    if (fresh.length) body += '<h4 class="fresh-h">Breaking \u00B7 last 3 hours</h4><ol class="tn-list">' + fresh.map(function (st) { return item(st, null); }).join("") + "</ol>";
     if (tn.news.length) body += '<h4>Important news</h4><ol class="tn-list">' + tn.news.map(function (st) { return item(st, false); }).join("") + "</ol>";
     if (tn.rumors.length) body += '<h4 class="rumor-h">Rumors with weight</h4><ol class="tn-list">' + tn.rumors.map(function (st) { return item(st, true); }).join("") + "</ol>";
     if (!body) body = '<p class="note">Nothing important about ' + esc(q.label) + " in the last 3 days.</p>";
+    else if (!fresh.length) body = '<p class="note">No new posts in the last 3 hours.</p>' + body;
     return '<section class="tape-news" aria-label="' + esc(q.label) + ' news"><div class="tn-head"><b>' + esc(q.label) + '</b> <span class="tn-px">' + price(q.last) + " " + pct(q.chg) + "</span>" +
-      '<span class="tn-sub">last 3 days \u00B7 ranked by weight</span><button type="button" class="tn-x" data-tqclose="1" aria-label="Close">\u00D7</button></div>' + body + "</section>";
+      '<span class="tn-sub">breaking first \u00B7 then last 3 days by weight \u00B7 updates every 15 min</span><button type="button" class="tn-x" data-tqclose="1" aria-label="Close">\u00D7</button></div>' + body + "</section>";
   }
   // heartbeat trace across the header: flat line with an ECG beat every 200 units; a bright blip travels along it
   var PULSE_PATH = (function () {

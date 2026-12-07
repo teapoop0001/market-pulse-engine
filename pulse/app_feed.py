@@ -290,6 +290,7 @@ def tape_news(con, cfg: dict, tape: list[dict], sec_of: dict, days: float = 3.0)
     items = [dict(a) for a in db.articles_since(con, iso(utcnow() - dt.timedelta(days=days)))]
     tiers = set(cfg["source_tiers"]["1"]) | set(cfg["source_tiers"]["2"]) | {f["name"] for f in cfg.get("feeds", [])}
     loose = {**cfg, "rumor_share": 1.0}                          # keep every rumour here; they are shown separately
+    fresh_cut = utcnow() - dt.timedelta(hours=3)
     out = {}
     for q in tape:
         sym = q["symbol"]
@@ -301,14 +302,19 @@ def tape_news(con, cfg: dict, tape: list[dict], sec_of: dict, days: float = 3.0)
         hits = [a for a in items if (rx.search(a.get("title") or "")
                 or base in str(a.get("tickers") or "").upper().split(",")) and not TAPE_NOISE.search(a.get("title") or "")]
         if not hits:
-            out[sym] = {"news": [], "rumors": []}
+            out[sym] = {"news": [], "rumors": [], "fresh": []}
             continue
         ranked = rank_stories(hits, loose, days)
         news = [s for s in ranked if not s.get("rumor") and s["score"] > 0][:8]
         rumors = [s for s in ranked if s.get("rumor") and rx.search(s.get("title") or "")
                   and s["score"] >= 4 and (s.get("coverage", 1) >= 2 or s.get("source") in tiers)][:4]
+        # breaking: anything about this ticker in the last 3 hours, newest first, even from one outlet (spontaneous
+        # posts), as long as the headline itself names it; unconfirmed ones keep their label
+        fresh = sorted([s for s in ranked if s.get("published") and s["published"] >= fresh_cut and rx.search(s.get("title") or "")],
+                       key=lambda s: s["published"], reverse=True)[:6]
         out[sym] = {"news": [{**_story(s, sec_of), "w": round(s["score"], 1)} for s in news],
-                    "rumors": [{**_story(s, sec_of), "w": round(s["score"], 1)} for s in rumors]}
+                    "rumors": [{**_story(s, sec_of), "w": round(s["score"], 1)} for s in rumors],
+                    "fresh": [{**_story(s, sec_of), "w": round(s["score"], 1)} for s in fresh]}
     return out
 
 

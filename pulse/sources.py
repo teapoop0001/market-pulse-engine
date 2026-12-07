@@ -182,8 +182,21 @@ def fetch_niche(cfg: dict, matcher: Matcher, max_age_days: float = 3) -> list[di
     return out
 
 
-def fetch_gnews(cfg: dict, matcher: Matcher, window: str, themes: list[str] | None = None) -> list[dict]:
-    jobs = [(th["id"], q) for th in cfg["themes"] if not themes or th["id"] in themes for q in th["news_queries"]]
+def fetch_gnews_queries(queries: list, matcher: Matcher, window: str) -> list[dict]:
+    """[[theme, query], ...] -> Google News stories (the header tickers' breaking-news searches). One at a time with a
+    short pause, so these extra searches every run don't trip Google's rate limit."""
+    import time as _t
+    out = []
+    for i, (t, q) in enumerate(queries):
+        if i:
+            _t.sleep(2.5)
+        out.extend(fetch_gnews({}, matcher, window, jobs=[(t, q)]))
+    return out
+
+
+def fetch_gnews(cfg: dict, matcher: Matcher, window: str, themes: list[str] | None = None, jobs: list | None = None) -> list[dict]:
+    if jobs is None:
+        jobs = [(th["id"], q) for th in cfg["themes"] if not themes or th["id"] in themes for q in th["news_queries"]]
 
     def one(job):
         theme, q = job

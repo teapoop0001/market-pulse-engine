@@ -83,6 +83,15 @@ def collect(cfg: dict, con, force_all: bool = False, refresh_docs: bool = True) 
             if fast:
                 n_g = db.add_articles(con, fetch_gnews(cfg, matcher, "1d", themes=fast))
                 db.set_state(con, "last_gnews_fast", now.isoformat())
+    last_t = db.get_state(con, "last_gnews_tape")      # header tickers: a 2-hour Google News search each every run (~15 min)
+    if cfg.get("tape_news_queries") and (force_all or not last_t or (now - dt.datetime.fromisoformat(last_t)).total_seconds() > 10 * 60):
+        try:
+            from pulse.sources import fetch_gnews_queries
+            n_t = db.add_articles(con, fetch_gnews_queries(cfg["tape_news_queries"], matcher, "2h"))
+            n_g += n_t
+            db.set_state(con, "last_gnews_tape", now.isoformat())
+        except Exception as e:  # noqa: BLE001
+            log(f"header news searches failed: {e}")
     last_s = db.get_state(con, "last_sec")
     if force_all or not last_s or (now - dt.datetime.fromisoformat(last_s)).total_seconds() > 50 * 60:
         n_f = db.add_filings(con, fetch_filings(cfg))
