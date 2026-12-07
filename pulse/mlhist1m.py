@@ -16,6 +16,7 @@ import lzma
 import struct
 import sys
 import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -63,10 +64,12 @@ def _binance(sym: str, start: dt.date, end: dt.date) -> dict:
 def _dukas(sym: str, start: dt.date, end: dt.date) -> dict:
     """{ts: [o,h,l,c,v]} from Dukascopy's daily 1-minute bid candle files (raw integer prices; scaled later)."""
     out, d, misses = {}, start, 0
+    probe = end - dt.timedelta(days=(end.weekday() - 2) % 7 + 7)                     # a recent Wednesday: does the symbol exist?
+    if _dukas_get(sym, probe) is None: log(f"mlhist1m: {sym} not on Dukascopy"); return {}
     while d <= end:
-        url = f"https://datafeed.dukascopy.com/datafeed/{sym}/{d.year}/{d.month - 1:02d}/{d.day:02d}/BID_candles_min_1.bi5"
+        if d.weekday() == 5: d += dt.timedelta(days=1); continue                       # Saturday: everything here is closed
         try:
-            raw = _get(url, 40)
+            raw = _dukas_get(sym, d)
             if raw:
                 b = lzma.decompress(raw); day0 = int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.timezone.utc).timestamp())
                 for i in range(0, len(b) - 23, 24):
@@ -77,9 +80,24 @@ def _dukas(sym: str, start: dt.date, end: dt.date) -> dict:
         except Exception:  # noqa: BLE001
             misses += 1
             if misses > 12 and not out: return {}                                      # this instrument doesn't exist there
-        time.sleep(0.12)
+        time.sleep(0.6)                                                                 # polite: Dukascopy rate-limits bursts (HTTP 429)
         d += dt.timedelta(days=1)
     return out
+
+
+def _dukas_get(sym: str, d: dt.date):
+    """One day's file. Waits and retries when told to slow down (429). None = no such file / symbol."""
+    url = f"https://datafeed.dukascopy.com/datafeed/{sym}/{d.year}/{d.month - 1:02d}/{d.day:02d}/BID_candles_min_1.bi5"
+    for wait in (30, 120, 300, 600, 900):
+        try:
+            return _get(url, 30)
+        except urllib.error.HTTPError as e:
+            if e.code == 404: return None
+            if e.code not in (429, 503): raise                                         # 503 = a temporary block after too many requests
+            log(f"mlhist1m: Dukascopy says slow down; waiting {wait}s"); time.sleep(wait)
+        except (TimeoutError, OSError):
+            time.sleep(wait / 4)
+    raise RuntimeError("Dukascopy kept refusing")
 
 
 def _splice(have: dict, old: dict) -> int:
@@ -109,6 +127,25 @@ def run(days: int = 183) -> None:
     mlcharts.STORE.mkdir(parents=True, exist_ok=True)
     end = dt.date.today() - dt.timedelta(days=1); start = end - dt.timedelta(days=days)
     for sym, _ in mlcharts._assets():
+        if sym in DUKAS:                               # Dukascopy: 30 days at a time, newest first, saved after each block
+            f = mlcharts.STORE / f"{sym.replace('=', '_')}_1m.json"
+            have = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+            first = min(map(int, have)) if have else None
+            stop = dt.datetime.fromtimestamp(first, dt.timezone.utc).date() if first else end
+            added = 0
+            while stop > start:
+                b0 = max(start, stop - dt.timedelta(days=30))
+                try:
+                    old = _dukas(DUKAS[sym], b0, stop)
+                except Exception as e:  # noqa: BLE001
+                    log(f"mlhist1m: {sym} stopped at {stop} ({str(e)[:60]})"); break
+                if not old: break
+                n = _splice(have, old); added += n
+                f.write_text(json.dumps(have, separators=(",", ":")), encoding="utf-8")
+                print(f"{sym:9} {b0} -> {stop}: +{n} minutes", flush=True)
+                stop = b0
+            log(f"mlhist1m: {sym} +{added} minutes ({len(have)} total)")
+            continue
         f = mlcharts.STORE / f"{sym.replace('=', '_')}_1m.json"
         have = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
         first = min(map(int, have)) if have else None
