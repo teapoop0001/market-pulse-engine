@@ -1,0 +1,129 @@
+"""Half a year of real 1-minute candles for the Moneyline chart archive (pulse/mlcharts.py keeps them from then on).
+
+Yahoo only serves the last 30 days of 1-minute candles, so the older months come from free public sources:
+  - crypto: Binance's public data dumps (data.binance.vision), the real exchange candles;
+  - index futures, metals, oil and US stocks: Dukascopy's public 1-minute candles (CFD prices that track the futures /
+    shares closely).
+Each older stretch is scaled to meet the Yahoo candles exactly where they join (same idea as the game's gap closing),
+and only fills time BEFORE the Yahoo 1-minute data - wherever Yahoo has candles, Yahoo's stay.
+
+Run: python -m pulse.mlhist1m [days]   (default 183). Safe to re-run: it only adds missing minutes."""
+import csv
+import datetime as dt
+import io
+import json
+import lzma
+import struct
+import sys
+import time
+import urllib.request
+import zipfile
+
+from . import mlcharts
+from .util import log
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+BINANCE = {"BTC-USD": "BTCUSDT", "ETH-USD": "ETHUSDT", "SOL-USD": "SOLUSDT", "XRP-USD": "XRPUSDT", "DOGE-USD": "DOGEUSDT",
+           "ADA-USD": "ADAUSDT", "AVAX-USD": "AVAXUSDT", "LINK-USD": "LINKUSDT", "BNB-USD": "BNBUSDT", "LTC-USD": "LTCUSDT"}
+DUKAS = {"NQ=F": "USATECHIDXUSD", "ES=F": "USA500IDXUSD", "YM=F": "USA30IDXUSD", "GC=F": "XAUUSD", "SI=F": "XAGUSD",
+         "CL=F": "LIGHTCMDUSD", "AAPL": "AAPLUSUSD", "TSLA": "TSLAUSUSD", "NVDA": "NVDAUSUSD", "SPY": "SPYUSUSD", "QQQ": "QQQUSUSD"}
+
+
+def _get(url: str, timeout: int = 60) -> bytes:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=timeout) as r:
+        return r.read()
+
+
+def _binance(sym: str, start: dt.date, end: dt.date) -> dict:
+    """{ts: [o,h,l,c,v]} from Binance monthly dumps (whole months) and daily dumps (the rest)."""
+    out, d = {}, start
+    def eat(raw: bytes):
+        z = zipfile.ZipFile(io.BytesIO(raw))
+        for row in csv.reader(io.TextIOWrapper(z.open(z.namelist()[0]), encoding="utf-8")):
+            if not row or not row[0].isdigit(): continue
+            t = int(row[0]); t = t // 1_000_000 if t > 10**14 else t // 1000          # microseconds since 2025, ms before
+            o, h, l, c, v = (float(x) for x in row[1:6])
+            out[str(t)] = [o, h, l, c, v]
+    base = "https://data.binance.vision/data/spot"
+    while d <= end:
+        first, nxt = d.replace(day=1), (d.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+        if d == first and nxt - dt.timedelta(days=1) <= end:
+            try:
+                eat(_get(f"{base}/monthly/klines/{sym}/1m/{sym}-1m-{d:%Y-%m}.zip")); d = nxt; continue
+            except Exception:  # noqa: BLE001  (month not published yet: fall back to days)
+                pass
+        try:
+            eat(_get(f"{base}/daily/klines/{sym}/1m/{sym}-1m-{d:%Y-%m-%d}.zip"))
+        except Exception:  # noqa: BLE001
+            pass
+        d += dt.timedelta(days=1)
+    return out
+
+
+def _dukas(sym: str, start: dt.date, end: dt.date) -> dict:
+    """{ts: [o,h,l,c,v]} from Dukascopy's daily 1-minute bid candle files (raw integer prices; scaled later)."""
+    out, d, misses = {}, start, 0
+    while d <= end:
+        url = f"https://datafeed.dukascopy.com/datafeed/{sym}/{d.year}/{d.month - 1:02d}/{d.day:02d}/BID_candles_min_1.bi5"
+        try:
+            raw = _get(url, 40)
+            if raw:
+                b = lzma.decompress(raw); day0 = int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.timezone.utc).timestamp())
+                for i in range(0, len(b) - 23, 24):
+                    s, o, c, lo, hi, v = struct.unpack(">5if", b[i:i + 24])
+                    if v <= 0: continue                                                # flat filler minutes (market closed)
+                    out[str(day0 + s)] = [o, hi, lo, c, v]
+            misses = 0
+        except Exception:  # noqa: BLE001
+            misses += 1
+            if misses > 12 and not out: return {}                                      # this instrument doesn't exist there
+        time.sleep(0.12)
+        d += dt.timedelta(days=1)
+    return out
+
+
+def _splice(have: dict, old: dict) -> int:
+    """Scale the older source to meet the Yahoo candles and add only the minutes before them. Returns minutes added."""
+    if not old: return 0
+    yts = sorted(map(int, have)); ots = sorted(map(int, old))
+    if yts:
+        j = yts[0]; common = [t for t in yts[:3000] if str(t) in old][:200]
+        if common:                                                                     # median close ratio over the overlap
+            rs = sorted(have[str(t)][3] / old[str(t)][3] for t in common if old[str(t)][3]); f = rs[len(rs) // 2]
+        else:
+            prev = [t for t in ots if t < j]
+            if not prev: return 0
+            f = have[str(j)][0] / old[str(prev[-1])][3]
+    else:
+        j, f = 10**12, 1.0
+    n = 0
+    for t in ots:
+        if t >= j or str(t) in have: continue
+        o, h, l, c, v = old[str(t)]
+        have[str(t)] = [mlcharts._sig(o * f), mlcharts._sig(max(o, h, c) * f), mlcharts._sig(min(o, l, c) * f), mlcharts._sig(c * f), int(float(f"{(v or 0):.3g}"))]
+        n += 1
+    return n
+
+
+def run(days: int = 183) -> None:
+    mlcharts.STORE.mkdir(parents=True, exist_ok=True)
+    end = dt.date.today() - dt.timedelta(days=1); start = end - dt.timedelta(days=days)
+    for sym, _ in mlcharts._assets():
+        f = mlcharts.STORE / f"{sym.replace('=', '_')}_1m.json"
+        have = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        first = min(map(int, have)) if have else None
+        stop = dt.datetime.fromtimestamp(first, dt.timezone.utc).date() if first else end
+        if stop <= start: log(f"mlhist1m: {sym} already covered"); continue
+        t0 = time.time()
+        try:
+            old = _binance(BINANCE[sym], start, stop) if sym in BINANCE else _dukas(DUKAS[sym], start, stop) if sym in DUKAS else {}
+        except Exception as e:  # noqa: BLE001
+            log(f"mlhist1m: {sym} failed ({str(e)[:60]})"); continue
+        n = _splice(have, old)
+        f.write_text(json.dumps(have, separators=(",", ":")), encoding="utf-8")
+        log(f"mlhist1m: {sym} +{n} minutes ({len(have)} total, {time.time() - t0:.0f}s)")
+        print(f"{sym:9} +{n:>7} minutes  total {len(have):>7}", flush=True)
+
+
+if __name__ == "__main__":
+    run(int(sys.argv[1]) if len(sys.argv) > 1 else 183)
