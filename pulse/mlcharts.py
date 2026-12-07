@@ -94,6 +94,25 @@ def update(min_age_days: float = 5) -> int:
     return added
 
 
+def _compact(ts: list, have: dict) -> dict:
+    """1-minute pieces in a small form (two years of them would be ~600 MB as plain candles):
+    u = the price step (6 significant digits of the first price), p0 = the first open in steps,
+    k = per candle [open - previous close, high - open, low - open, close - open, volume (2 significant digits)] in steps,
+    g = [[index, seconds]] wherever the gap to the candle before isn't 60 s. The game rebuilds the plain candles."""
+    import math
+    p = have[str(ts[0])][0]
+    u = 10 ** (math.floor(math.log10(abs(p) or 1)) - 5)                               # 6 significant digits (NQ: 0.1, finer than its 0.25 tick)
+    q = lambda v: int(round(v / u))
+    k, g, prev = [], [], None
+    for i, t in enumerate(ts):
+        o, h, l, c = (q(x) for x in have[str(t)][:4]); v = have[str(t)][4] if len(have[str(t)]) > 4 else 0
+        k += [o - (prev if prev is not None else o), h - o, l - o, c - o, int(float(f"{(v or 0):.2g}"))]
+        if i and t - ts[i - 1] != 60: g.append([i, t - ts[i - 1]])
+        if prev is None: p0 = o
+        prev = c
+    return {"t0": ts[0], "u": u, "p0": p0, "g": g, "k": k}
+
+
 def write_site(site: Path) -> int:
     """Write the pieces into the game's asset site; unchanged pieces are left alone (no new commit for them)."""
     out = site / "charts"
@@ -109,7 +128,7 @@ def write_site(site: Path) -> int:
         for name, ts in pieces.items():
             if len(ts) < 150:                              # too short to deal a round from
                 continue
-            rec = {"t0": ts[0], "dt": [ts[i] - ts[i - 1] for i in range(1, len(ts))], "c": [have[str(t)] for t in ts]}
+            rec = _compact(ts, have) if tf == "1m" else {"t0": ts[0], "dt": [ts[i] - ts[i - 1] for i in range(1, len(ts))], "c": [have[str(t)] for t in ts]}
             p = out / sym.replace("=", "_") / tf / f"{name}.json"
             body = json.dumps(rec, separators=(",", ":"))
             if not p.exists() or p.read_text(encoding="utf-8") != body:
