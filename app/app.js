@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-95";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-96";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -258,6 +258,8 @@
   }
   app.addEventListener("pointerup", endDrag);
   app.addEventListener("pointercancel", endDrag);
+  app.addEventListener("lostpointercapture", function () { if (W.drag) endDrag(); });   // the wheel re-rendered under the finger
+  window.addEventListener("orientationchange", function () { W.drag = null; });
 
   // ---------- views
   function viewLive() {
@@ -893,7 +895,7 @@
         (r.industry ? "<span>" + esc(r.industry) + "</span>" : r.sector ? "<span>" + esc(r.sector) + "</span>" : "") + "</div></div>" +
       (r.otc ? "" : '<span class="score ' + r.tier + '" title="Signal score out of 100">' + Math.round(r.score) + "</span>") + "</div>" +
       (r.former && r.former.length ? '<p class="note formerly">Formerly ' + r.former.slice(0, 3).map(function (f) { return esc(f[0]) + (f[1] ? " (until " + esc(f[1].slice(0, 4)) + ")" : ""); }).join(", ") + "</p>" : "") +
-      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">' + (r.otc ? "Over-the-counter stock: no analyst coverage or Market Pulse rating. Prices can be stale and trading thin." :
+      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">' + (r.otc ? "Over-the-counter stock: no analyst coverage or Bag Benders HQ rating. Prices can be stale and trading thin." :
         "Analysts: " + esc(r.rating || "no consensus") + (r.light ? "" : " (" + (r.analysts || 0) + ")") + " · Signals " + Math.round(r.score) + "/100" +
       (r.light ? " · full report fills in within a few hours" : "")) + "</span></div>" + aboutHtml("s:" + r.t, r.name) +
       '<dl class="stats">' + stats.map(function (s) {
@@ -910,7 +912,7 @@
     if (!v) return "";
     var label = typeof v === "string" ? v : v.label, strong = typeof v === "string" ? /^Strong Buy/.test(v) : v.strong;
     var cls = strong ? "strong" : /^(Buy|Positive)/.test(label) ? "good" : /^Hold/.test(label) ? "hold" : /^Not rated/.test(label) ? "hold" : "no";
-    return '<span class="verdict ' + cls + '" title="Market Pulse rating: a screen, not advice">' + (strong ? "★ " : "") + esc(label) + "</span>";
+    return '<span class="verdict ' + cls + '" title="Bag Benders HQ rating: a screen, not advice">' + (strong ? "★ " : "") + esc(label) + "</span>";
   }
   function loadSearch() {
     if (SX.idx || SX.loading) return;
@@ -1068,7 +1070,7 @@
       var rows = (d.pos || []).map(function (r, i) { return { r: r, i: i }; });
       if (sort === "rated") rows.sort(function (a, b) { var x = stockRow(a.r[0]), y = stockRow(b.r[0]); return ((y && y[4]) || -1) - ((x && x[4]) || -1) || a.i - b.i; });
       out += '<div class="seg" role="group" aria-label="Order"><button type="button" data-isort="size" aria-pressed="' + (sort === "size") + '">Biggest positions</button>' +
-        '<button type="button" data-isort="rated" aria-pressed="' + (sort === "rated") + '">Best Market Pulse rating</button></div>';
+        '<button type="button" data-isort="rated" aria-pressed="' + (sort === "rated") + '">Best Bag Benders HQ rating</button></div>';
       var mx = d.pos && d.pos.length ? d.pos[0][4] : 1;
       out += '<ol class="ptrs ipos">' + rows.slice(0, shown).map(function (o) {
         var r = o.r, st = r[5], badge = st === "N" ? '<span class="lbadge found">NEW</span>' : st === "A" ? '<span class="up">+' + (r[6] > 999 ? ">999" : r[6]) + "% shares</span>" :
@@ -1095,7 +1097,7 @@
         : '<p class="empty">' + empty + "</p>");
     }
     return out + '<p class="note">From the SEC’s Form 13F data: managers with $100M+ report their US-listed stock and fund positions 45 days after each quarter ends, so this is a snapshot, not today’s portfolio. ' +
-      "Shares only (options not included). Tap a company for its quarter-by-quarter history. Ratings are Market Pulse’s screen, not advice.</p>";
+      "Shares only (options not included). Tap a company for its quarter-by-quarter history. Ratings are Bag Benders HQ’s screen, not advice.</p>";
   }
   // where you came from, so "‹ Back" returns to the exact asset card (stack: asset -> institution -> asset -> institution...)
   function instRemember() {
@@ -1223,7 +1225,7 @@
   function ownHtml(key, r) {
     var own = ownStories(key, r);
     if (!own.length) return "";
-    return '<h3 class="k">From Market Pulse sources · last 7 days</h3><ol class="list">' + own.map(function (x) {
+    return '<h3 class="k">From Bag Benders HQ sources · last 7 days</h3><ol class="list">' + own.map(function (x) {
       var href = x.u || "https://news.google.com/search?q=" + encodeURIComponent('"' + x.t + '"');
       return '<li><a class="story-t" href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(x.t) + '</a><div class="meta">' +
         (x.sec ? secTag(x.sec) : "") + "<span>" + esc(x.s || "") + "</span>" + (x.p ? "<span>" + ago(x.p) + "</span>" : "") +
@@ -1431,7 +1433,7 @@
     var shown = S.investShown || 15;
     var seg = '<div class="seg" role="group" aria-label="Which ranking">' + [["signals", "Top signals"], ["major", "Major coins $1B+"], ["gaming", "Gaming tokens"]].map(function (x) {
       return '<button type="button" data-clist="' + x[0] + '" aria-pressed="' + (which === x[0]) + '">' + x[1] + "</button>"; }).join("") + "</div>";
-    return '<div><h2 class="v">Invest</h2></div>' + searchBar() + '<div><p class="lede">Crypto on its own: ' + all.length + " coins: every coin worth $250M+ plus the majors and gaming tokens Market Pulse tracks. Search covers about 1,000 more.</p></div>" +
+    return '<div><h2 class="v">Invest</h2></div>' + searchBar() + '<div><p class="lede">Crypto on its own: ' + all.length + " coins: every coin worth $250M+ plus the majors and gaming tokens Bag Benders HQ tracks. Search covers about 1,000 more.</p></div>" +
       wheelHtml(counts, "cos.", v.all.length) +
       '<div class="wheel-pick"><p class="wheel-now" aria-live="polite"><span class="dot" style="--sec:var(--sec-crypto)"></span>Crypto <span class="n">' + all.length + " coins</span></p></div>" +
       '<p class="banner">A research screen, not advice. Crypto has no analyst forecasts and no fund filings, so this ranks price momentum ' +
@@ -1443,7 +1445,7 @@
       '<details class="how"><summary>How the crypto score works</summary><ul><li>30-day price change <b>30%</b></li><li>7-day price change <b>15%</b></li>' +
       "<li>200-day price change <b>15%</b></li><li>News mentions with crypto context, 30 days <b>20%</b></li><li>Turnover (24h volume / market cap) <b>20%</b></li></ul>" +
       '<p class="note">Each signal is ranked among the coins (0 to 1), weighted and scaled to 100. Prices, market caps and volume from CoinGecko, ' +
-      "refreshed every 2 hours; news from Market Pulse's sources. Shareholder data doesn't exist for tokens: there are no 13F filings for crypto holdings.</p></details>";
+      "refreshed every 2 hours; news from Bag Benders HQ's sources. Shareholder data doesn't exist for tokens: there are no 13F filings for crypto holdings.</p></details>";
   }
 
   // ---------- Invest > Politicians (swipe left): what Congress is buying and selling, stocks and crypto (pulse/congress.py tracker.json)
@@ -1697,7 +1699,7 @@
         }).join("") + "</tbody></table></section>" : "") +
       '<details class="how"><summary>How the score works</summary><p class="note">Each signal is ranked among the screened companies (0 to 1), ' +
       "weighted, and scaled to 100. Strong = 70+, moderate = 55-69.</p><ul>" + w + "</ul><p class=\"note\">Analyst data from Yahoo Finance consensus; " +
-      "deal activity from Market Pulse's 90-day deals tracker; shareholders from the latest 13F filings via Yahoo Finance (refreshed weekly; for " +
+      "deal activity from Bag Benders HQ's 90-day deals tracker; shareholders from the latest 13F filings via Yahoo Finance (refreshed weekly; for " +
       "foreign companies listed in the US this covers the US-traded shares only). Targets of 4x the price or more are treated as bad data and ignored.</p></details>";
   }
 
@@ -2096,7 +2098,7 @@
     var gain = t.value - t.cost, gp = t.cost ? gain / t.cost : 0, hist = f.track.hist || {}, keys = Object.keys(hist).sort();
     var days = Math.max(0, Math.round((new Date(today()) - new Date(f.track.since)) / 864e5));
     var line = keys.length >= 2 ? sparkHtml(keys.map(function (k) { return hist[k]; })) :
-      '<p class="note">Your daily line fills in as the days go by: one point for every day you open Market Pulse.</p>';
+      '<p class="note">Your daily line fills in as the days go by: one point for every day you open Bag Benders HQ.</p>';
     return '<div id="ftrack" class="track"><div class="tr-head"><span class="lbl">Live tracking · since ' + esc(f.track.since) + (days ? " · day " + (days + 1) : " · day 1") + "</span>" +
       '<span class="live-pill"><i></i>LIVE</span></div>' + (+f.monthly ? '<p class="note" style="margin:2px 0 6px">Adds ' + usd(+f.monthly) + " " + esc(freqOf(f.freq || "month")[2]) + " automatically · prices as of " + esc(String(PX.gen || "").replace("T", " ").slice(0, 16)) + "</p>" : '<p class="note" style="margin:2px 0 6px">Prices as of ' + esc(String(PX.gen || "").replace("T", " ").slice(0, 16)) + " · refreshed every 5 minutes while open</p>") +
       '<div class="tr-main"><div><span class="lbl">Worth now</span><b class="tr-val">' + usd(t.value) + "</b><small>you put in " + usd(t.cost) +
@@ -2214,7 +2216,7 @@
     why.push("Analysts' average target " + sgn((r.t_mean / r.price - 1) * 100) + " (" + (r.analysts || "some") + " analysts; counted at half)");
     why.push((r.y0_eps > 0 && r.y1_eps > 0 ? "Earnings growth next year " : "Revenue growth next year ") + sgn(g * 100));
     if (r.revs) why.push("Analysts' estimates " + (r.revs > 0 ? "rising " : "falling ") + sgn(r.revs, 1) + " in 90 days");
-    why.push("Market Pulse signal " + Math.round(r.score || 0) + "/100 (news, deals, momentum)");
+    why.push("Bag Benders HQ signal " + Math.round(r.score || 0) + "/100 (news, deals, momentum)");
     return { mu1: mu1, sigma: sigma, kind: "stock", fade: 0.6, why: why };
   }
   function muAt(m, year) { return MKT + (m.mu1 - MKT) * Math.pow(m.fade, year); }   // year 0 = the coming year
@@ -2370,7 +2372,7 @@
         '" aria-label="Dollars in ' + esc(h.sym) + '"></label><button type="button" class="pdel" data-pdel="' + i + '" aria-label="Remove ' + esc(h.sym) + '">✕</button></li>';
     }).join("") + "</ol>" : "";
     return '<div><h2 class="v">Portfolio</h2><p class="lede">Build a practice portfolio and see an estimated yearly gain and where it could be in 1 to 10 years, ' +
-      "from analyst targets, growth estimates and Market Pulse's news signals. Nothing is bought; it's saved on this device.</p></div>" +
+      "from analyst targets, growth estimates and Bag Benders HQ's news signals. Nothing is bought; it's saved on this device.</p></div>" +
       favsHtml() + '<section class="pbuild"><div class="search"><label class="sbox">' + ICONS.search +
       '<input id="pfind" type="search" autocomplete="off" spellcheck="false" placeholder="Add a stock, ETF or coin: VOO, NVDA, Bitcoin…" value="' + esc(q) + '" aria-label="Add a holding"></label>' +
       '<div id="pfres">' + portfolioMatchesHtml() + "</div></div>" + holdings +
@@ -2808,7 +2810,7 @@
   window.addEventListener("resize", tapeEnds);
   function headerHtml(t) {                           // the top bar: brand, update time, refresh, heartbeat strip, quotes
     return '<header class="top"><div class="gutter"><div class="top-row">' +
-      '<h1 class="brand"><button type="button" class="pulse-mark" data-go="#live" aria-label="Back to Live" title="Back to Live" style="animation-delay:-' + (t % 1.6).toFixed(2) + 's"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l2.5-7 5 14 2.5-7H22"/></svg></button>Market <span class="word2">Pulse</span></h1>' +
+      '<h1 class="brand"><button type="button" class="pulse-mark" data-go="#live" aria-label="Back to Live" title="Back to Live" style="animation-delay:-' + (t % 1.6).toFixed(2) + 's"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l2.5-7 5 14 2.5-7H22"/></svg></button>Bag Benders <span class="word2">HQ</span></h1>' +
       '<div class="stamp" id="stamp">' + stampHtml() + "</div>" +
       '<button type="button" class="icon-btn' + (S.loading ? " spin" : "") + '" data-refresh="1" aria-label="Refresh now">' + ICONS.refresh + "</button></div>" +
       pulseStrip((t % 3.2).toFixed(2)) +
