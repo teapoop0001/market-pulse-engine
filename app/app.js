@@ -2810,7 +2810,7 @@
   window.addEventListener("resize", tapeEnds);
   function headerHtml(t) {                           // the top bar: brand, update time, refresh, heartbeat strip, quotes
     return '<header class="top"><div class="gutter"><div class="top-row">' +
-      '<h1 class="brand"><button type="button" class="pulse-mark" data-go="#live" aria-label="Back to Live" title="Back to Live" style="animation-delay:-' + (t % 1.6).toFixed(2) + 's"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l2.5-7 5 14 2.5-7H22"/></svg></button>Bag Benders <span class="word2">HQ</span></h1>' +
+      '<h1 class="brand"><button type="button" class="pulse-mark" data-go="#live" aria-label="Back to Live" title="Back to Live" style="animation-delay:-' + (t % 1.6).toFixed(2) + 's"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h5l2.5-7 5 14 2.5-7H22"/></svg></button>Bag Benders <span class="word2">HQ<sup class="tm">™</sup></span></h1>' +
       '<div class="stamp" id="stamp">' + stampHtml() + "</div>" +
       '<button type="button" class="icon-btn' + (S.loading ? " spin" : "") + '" data-refresh="1" aria-label="Refresh now">' + ICONS.refresh + "</button></div>" +
       pulseStrip((t % 3.2).toFixed(2)) +

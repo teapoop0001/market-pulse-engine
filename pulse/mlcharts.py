@@ -18,7 +18,7 @@ from .util import log
 
 STORE = DATA / "moneyline-charts"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"   # Yahoo's chart API needs a browser-style client (same as fetch_data.py)
-FRAMES = [("1m", "7d"), ("5m", "60d"), ("1h", "730d")]          # Yahoo keeps 7 days of 1-minute candles: the weekly run catches each week
+FRAMES = [("1m", "30d"), ("5m", "60d"), ("1h", "730d")]         # Yahoo keeps 30 days of 1-minute candles (fetched in 7-day chunks): the weekly run never misses a week
 
 
 def _assets() -> list[tuple[str, str]]:
@@ -35,7 +35,22 @@ def _sig(v: float) -> float:
 
 
 def _fetch(sym: str, interval: str, rng: str) -> dict:
-    u = f"https://query2.finance.yahoo.com/v8/finance/chart/{sym.replace('=', '%3D')}?range={rng}&interval={interval}"
+    if interval == "1m":                                   # Yahoo keeps 30 days of 1-minute candles, served 7 days per request
+        out, now = {}, int(time.time())
+        for k in range(5):
+            p2 = now - k * 7 * 86400; p1 = max(now - 29 * 86400, p2 - 7 * 86400)
+            if p1 >= p2: break
+            try:
+                out.update(_fetch_url(sym, f"period1={p1}&period2={p2}&interval=1m"))
+            except Exception as e:  # noqa: BLE001
+                log(f"mlcharts: {sym} 1m chunk {k} failed ({str(e)[:50]})")
+            time.sleep(0.6)
+        return out
+    return _fetch_url(sym, f"range={rng}&interval={interval}")
+
+
+def _fetch_url(sym: str, q: str) -> dict:
+    u = f"https://query2.finance.yahoo.com/v8/finance/chart/{sym.replace('=', '%3D')}?{q}"
     j = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": UA}), timeout=60).read())
     r = j["chart"]["result"][0]
     q = r["indicators"]["quote"][0]

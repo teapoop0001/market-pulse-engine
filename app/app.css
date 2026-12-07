@@ -891,3 +891,4 @@ details.tcx2 { margin: 4px 0 6px 26px; font-size: 12.5px; } details.tcx2 summary
 
 /* Bag Benders HQ: the longer name stays on one line on phones */
 .brand { white-space: nowrap; font-size: clamp(17px, 5.6vw, 22px); min-width: 0; }
+.brand .tm { font-size: .42em; vertical-align: super; margin-left: .06em; line-height: 0; }

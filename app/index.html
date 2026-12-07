@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-DMLQCHFTbIeDKwl8JwkZFCKSaS7p4MeiA1ZBaTMtGYY=' 'sha256-ySOK8g/Wda0pYptuiJx2HzZIOKyT+PWheO7aS6OPI8c=' 'sha256-2iNHtEzrWtKTJ6is+74HeOZ9XPRk6AE0DKvjrQCfFTg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src 'self' https://s.tradingview.com https://www.youtube-nocookie.com https://www.youtube.com; worker-src 'self'; manifest-src 'self'; media-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-BUfdlgU7eRB/hYA2p48yi+0/8Kt77y6KIe/DxgTwRsk=' 'sha256-N40UWC62QbIkyhYOJ+wQfkT0YZW4JBn0eVaq85KNOho=' 'sha256-2iNHtEzrWtKTJ6is+74HeOZ9XPRk6AE0DKvjrQCfFTg='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src 'self' https://s.tradingview.com https://www.youtube-nocookie.com https://www.youtube.com; worker-src 'self'; manifest-src 'self'; media-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>html, body { background: #000; margin: 0; }</style>
 <meta name="color-scheme" content="dark">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<title>Bag Benders HQ</title>
+<title>Bag Benders HQ™</title>
 <meta name="description" content="Live market, cybersecurity, quantum and deals news from Bag Benders HQ.">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.webmanifest">
@@ -30,7 +30,7 @@
 <link rel="apple-touch-startup-image" href="splash/launch-640x1136.png" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
 <!-- /ios-launch -->
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Bag Benders HQ">
+<meta name="apple-mobile-web-app-title" content="Bag Benders HQ™">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -53,6 +53,9 @@
 #splash .sp-word i { display: inline-block; font-style: normal; opacity: 0; transform: translateY(18px) scale(.9); filter: blur(5px);
   animation: sp-letter .7s cubic-bezier(.2, .9, .3, 1.25) forwards; animation-delay: calc(1s + var(--i) * .09s); }
 #splash .sp-word i.sp { width: .32em; }
+#splash .sp-word .tm { display: inline-block; font-size: .34em; vertical-align: super; margin-left: .08em; color: #8f7bff; opacity: 0; font-weight: 700; }
+#splash .sp-word.ready .tm { animation: sp-tm .5s ease-out forwards; animation-delay: calc(1s + var(--i, 14) * .09s + .5s); }
+@keyframes sp-tm { from { opacity: 0; transform: translateY(-4px); } to { opacity: .9; transform: none; } }
 #splash .sp-word i.g { color: var(--c); animation: sp-letter .7s cubic-bezier(.2, .9, .3, 1.25) forwards, sp-shine 2.6s ease-in-out infinite;
   animation-delay: calc(1s + var(--i) * .09s), calc(2.3s + var(--i) * .1s); }
 /* extras: candles rising behind the line, a breathing glow, a shimmer on "Pulse", a tagline and a loading sweep */
@@ -96,7 +99,7 @@
     <path class="sp-draw" d="M0 60 H122 l14 -10 l14 10 h11 l8 12 l17 -50 l17 62 l11 -24 h14 l17 -14 l17 14 h14 l8 10 l20 -58 l20 70 l11 -22 h14 l14 -12 l14 12 h11 l8 8 l14 -36 l14 44 l8 -16 h17 l14 -8 l14 8 H600" pathLength="1000"/>
     <path class="sp-blip" d="M0 60 H122 l14 -10 l14 10 h11 l8 12 l17 -50 l17 62 l11 -24 h14 l17 -14 l17 14 h14 l8 10 l20 -58 l20 70 l11 -22 h14 l14 -12 l14 12 h11 l8 8 l14 -36 l14 44 l8 -16 h17 l14 -8 l14 8 H600" pathLength="1000"/>
   </svg>
-  <div class="sp-word" id="spw" aria-label="Bag Benders HQ">Bag Benders <span>HQ</span></div>
+  <div class="sp-word" id="spw" aria-label="Bag Benders HQ trademark">Bag Benders <span>HQ</span><sup class="tm">™</sup></div>
   <div class="sp-tag">Markets <b>·</b> News <b>·</b> Deals</div>
   <div class="sp-bar"><i></i></div>
 </div>
@@ -125,7 +128,7 @@
       out += '<i class="g" style="--i:' + j + ";--c:rgb(" + c.join(",") + ')">' + ch + "</i>";
     } else out += '<i style="--i:' + j + '">' + ch + "</i>";
   }
-  w.innerHTML = out;
+  w.innerHTML = out + '<sup class="tm" style="--i:' + word.length + '">™</sup>';
   w.className += " ready";
   var sp = document.getElementById("splash"), go = function () { sp.classList.remove("fw"); };
   if (document.fonts && document.fonts.load) {
