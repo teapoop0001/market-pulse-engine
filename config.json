@@ -4388,6 +4388,18 @@
     "ETH-USD": "ETH",
     "LINK-USD": "LINK"
   },
+  "_app_markets_note": "Markets search: full names for these symbols (header labels are short), and any not already in the app get their own row.",
+  "app_markets": {
+    "NQ=F": "Nasdaq 100 E-mini futures (NQ)",
+    "ES=F": "S&P 500 E-mini futures (ES)",
+    "YM=F": "Dow E-mini futures (YM)",
+    "^NDX": "Nasdaq 100",
+    "^IXIC": "Nasdaq Composite",
+    "^DJI": "Dow Jones Industrial Average",
+    "CL=F": "Oil (WTI crude futures)",
+    "GC=F": "Gold futures",
+    "SI=F": "Silver futures"
+  },
   "app_site": {
     "enabled": false,
     "repo": "teapoop0001/market-pulse"

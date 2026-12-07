@@ -422,7 +422,20 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
         feed["invest"] = inv.build(con, cfg, sections)
         coins = inv.build_crypto(con, cfg)
         feed["invest"]["crypto"] = [c for c in coins if c.get("tracked") or (c.get("mcap") or 0) >= 250e6][:150]
-        _extra = [*tape, *[{**q, "label": q["name"]} for s in sections for q in s["quotes"]]]
+        # Markets search: header + section quotes, plus config "app_markets" (symbol -> full searchable name, e.g. the
+        # E-mini futures); those names also replace the short header labels in the search list.
+        names = cfg.get("app_markets") or {}
+        _extra = [{**q, "label": names.get(q["symbol"]) or q.get("label")} for q in tape]
+        _extra += [{**q, "label": names.get(q["symbol"]) or q["name"]} for s in sections for q in s["quotes"]]
+        have = {q["symbol"] for q in _extra if q.get("last") is not None}
+        missing = {k: v for k, v in names.items() if k not in have}
+        if missing:
+            try:
+                _extra = [{"symbol": q["symbol"], "label": q["name"], "last": q["last"],
+                           "chg": None if q["chg_day"] is None else round(q["chg_day"] * 100, 2)}
+                          for q in fetch_live_quotes(missing)] + _extra
+            except Exception as e:  # noqa: BLE001
+                log(f"app feed: market prices failed: {e}")
         write_search(con, feed["generated"], feed["invest"].pop("search_stocks"), coins, _extra)
         APP_DATA.mkdir(parents=True, exist_ok=True)
         tmp_i = APP_DATA / "invest.json.tmp"

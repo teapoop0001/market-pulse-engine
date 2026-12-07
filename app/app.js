@@ -928,10 +928,13 @@
     polygon: ["POL"], matic: ["POL"], ether: ["ETH", "ETH-USD"], tron: ["TRX", "TRX-USD"], "usd coin": ["USDC"], google: ["GOOGL", "GOOG"],
     facebook: ["META"], instagram: ["META"], microstrategy: ["MSTR"], "s&p 500": ["SPY", "^GSPC", "ES=F"], "s&p": ["SPY", "^GSPC", "ES=F"],
     sp500: ["SPY", "^GSPC", "ES=F"], "dow jones": ["^DJI", "YM=F", "DIA"], "nasdaq 100": ["QQQ", "^NDX", "NQ=F"], bitcoin: ["BTC", "BTC-USD"],
+    "e-mini": ["NQ=F", "ES=F", "YM=F"], emini: ["NQ=F", "ES=F", "YM=F"], "e mini": ["NQ=F", "ES=F", "YM=F"], futures: ["NQ=F", "ES=F", "YM=F"],
+    "index futures": ["NQ=F", "ES=F", "YM=F"], nq: ["NQ=F"], es: ["ES=F"], ym: ["YM=F"], mnq: ["NQ=F"], mes: ["ES=F"], mym: ["YM=F"],
+    "nasdaq futures": ["NQ=F"], "nasdaq e-mini": ["NQ=F"], "s&p futures": ["ES=F"], "s&p 500 futures": ["ES=F"], "dow futures": ["YM=F"], "mini dow": ["YM=F"],
     ethereum: ["ETH", "ETH-USD"], solana: ["SOL", "SOL-USD"], dogecoin: ["DOGE", "DOGE-USD"], cardano: ["ADA", "ADA-USD"],
     avalanche: ["AVAX", "AVAX-USD"], chainlink: ["LINK", "LINK-USD"], litecoin: ["LTC", "LTC-USD"], stellar: ["XLM", "XLM-USD"],
-    "shiba inu": ["SHIB", "SHIB-USD"], shiba: ["SHIB", "SHIB-USD"], hyperliquid: ["HYPE"], toncoin: ["TON11419-USD"], gold: ["GC=F", "GLD"],
-    oil: ["CL=F", "USO"], "crude oil": ["CL=F", "USO"], silver: ["SI=F", "SLV"], "berkshire": ["BRK-B", "BRK-A"] };
+    "shiba inu": ["SHIB", "SHIB-USD"], shiba: ["SHIB", "SHIB-USD"], hyperliquid: ["HYPE"], toncoin: ["TON11419-USD"], gold: ["GC=F"], "gold futures": ["GC=F"],
+    oil: ["CL=F"], "crude oil": ["CL=F"], "oil futures": ["CL=F"], wti: ["CL=F"], silver: ["SI=F"], "silver futures": ["SI=F"], "berkshire": ["BRK-B", "BRK-A"] };
   function aliasSyms(q) {                              // tickers the query names by nickname (also while it's still being typed)
     var out = {};
     Object.keys(ALIAS).forEach(function (k) { if (k === q || (q.length >= 3 && k.indexOf(q) === 0)) ALIAS[k].forEach(function (t) { out[t] = 1; }); });
@@ -1278,7 +1281,7 @@
   // ---------- price chart for any asset: 1 day / 1 week / 1 year (TradingView's free embed; stocks ~15 min delayed)
   var TV_FUT = { "ES=F": "CME_MINI:ES1!", "NQ=F": "CME_MINI:NQ1!", "YM=F": "CBOT_MINI:YM1!", "RTY=F": "CME_MINI:RTY1!", "GC=F": "COMEX:GC1!",
     "SI=F": "COMEX:SI1!", "HG=F": "COMEX:HG1!", "CL=F": "NYMEX:CL1!", "NG=F": "NYMEX:NG1!", "PL=F": "NYMEX:PL1!", "PA=F": "NYMEX:PA1!",
-    "^GSPC": "SP:SPX", "^IXIC": "NASDAQ:IXIC", "^DJI": "DJ:DJI", "^RUT": "TVC:RUT", "^VIX": "CBOE:VIX", "^TNX": "TVC:TNX", "DX-Y.NYB": "TVC:DXY" };
+    "^GSPC": "SP:SPX", "^IXIC": "NASDAQ:IXIC", "^NDX": "NASDAQ:NDX", "^DJI": "DJ:DJI", "^RUT": "TVC:RUT", "^VIX": "CBOE:VIX", "^TNX": "TVC:TNX", "DX-Y.NYB": "TVC:DXY" };
   function tvSym(key, sym, r) {
     if (key && key[0] === "c") return "CRYPTO:" + String((r && r.tk) || sym || key.slice(2)).toUpperCase() + "USD";
     var t = key && key[0] === "s" ? key.slice(2) : sym || "";
