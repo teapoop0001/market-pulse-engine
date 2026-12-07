@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-98";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-99";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -2701,7 +2701,7 @@
   // ---------- live header prices: the Cloudflare Worker in market-pulse/worker reads Yahoo for the header symbols
   // (browsers can't), shared by every visitor for 10 s. Polled every 15 s while the app is on screen; the feed's
   // prices (every 15 min) are only the fallback when the worker can't be reached.
-  var TAPE_LIVE_URL = "https://market-pulse-tape.WORKERS_SUBDOMAIN.workers.dev/", TAPE_LIVE_MS = 15000;
+  var TAPE_LIVE_URL = "https://market-pulse-tape.bagbenders.workers.dev/", TAPE_LIVE_MS = 15000;
   var LT = { map: {}, busy: false, flash: {} };
   function tapeQ(q) {                                  // a header quote with its newest live price, if there is one
     var L = LT.map[q.symbol];
