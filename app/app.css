@@ -870,3 +870,21 @@ iframe.tv { display: block; width: 100%; height: min(58vw, 340px); min-height: 2
 .tcxrow { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--line); }
 details.tcx2 { margin: 4px 0 6px 26px; font-size: 12.5px; } details.tcx2 summary { cursor: pointer; color: var(--accent, #57c7ff); font-weight: 600; }
 .tcxrow details.tcx2 { margin: 0; } details.tcx2 p { display: block; margin: 6px 0; color: var(--ink); opacity: .9; }
+
+/* ---------------------------------------------------------------- phone held sideways: slimmer chrome, more room for content */
+@media (orientation: landscape) and (max-height: 560px) {
+  :root { --nav-h: 46px; }
+  .shell { max-width: min(1100px, 100%); padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  .top-row { padding-block: 6px 0; }
+  .brand { font-size: 18px; } .pulse-mark { width: 24px; height: 24px; }
+  .pulse-strip { height: 18px; }
+  .tape { padding-block: 2px 6px; }
+  .tabs-in { max-width: none; }
+  .tab { height: 40px; flex-direction: row; gap: 5px; font-size: 11px; }
+  .tab svg { width: 17px; height: 17px; }
+  .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .ytbox { max-width: 720px; margin-left: auto; margin-right: auto; }
+  iframe.tv { height: min(70vh, 340px); }
+  .tcal { max-width: 640px; margin: 0 auto; } .tcd { min-height: 34px; aspect-ratio: 1.6 / 1; }
+  .sheet { max-height: 92vh; }
+}

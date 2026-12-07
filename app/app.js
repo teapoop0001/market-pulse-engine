@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-88";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-90";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -1794,7 +1794,7 @@
   function hTime(t) { if (!t) return ""; var p = t.split(":"), h = +p[0]; return (h % 12 || 12) + ":" + p[1] + (h < 12 ? " am" : " pm") + " ET"; }
   function ytEmbed(id, title) {
     return '<div class="ytbox"><iframe class="yt" src="https://www.youtube-nocookie.com/embed/' + esc(id) + '?rel=0&modestbranding=1&playsinline=1" title="' + esc(title || "Video") +
-      '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
+      '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>';
   }
   // ---------- Hearings > Calendar (swipe left): the trading calendar - every high-volatility news day for this year and next
   // dots in each day's corner: two = extreme (Fed decision, CPI, jobs, quad witching), one = moderate (PCE, PPI, GDP, retail
@@ -1929,6 +1929,7 @@
     if (tab === "watch") {
       var cur = S.hvid || (d.live[0] && d.live[0].id) || (d.videos[0] && d.videos[0].id), curV = d.live.concat(d.videos).filter(function (v) { return v.id === cur; })[0];
       if (cur) out += ytEmbed(cur, curV && curV.title) + (curV ? '<p class="note ytcap"><b>' + esc(curV.title) + "</b> · " + esc(curV.ch) + (d.live.some(function (v) { return v.id === cur; }) ? ' · <span class="down">● LIVE</span>' : "") + "</p>" : "");
+      if (cur) out += '<p class="note pipnote">Keep listening after you leave the app: tap the video’s full-screen button, then picture-in-picture (on iPhone, the small two-box icon). The hearing keeps playing in a floating window over other apps and the home screen. YouTube itself pauses embedded videos when the screen locks.</p>';
       if (d.live.length) out += "<h4>Live now</h4>" + vidList(d.live, cur, true);
       else out += '<p class="note">Nothing is streaming live right now. Live hearings and Fed events show up here automatically (checked every 15 minutes) — meanwhile, the latest from official channels:</p>';
       out += "<h4>Latest from the Fed, C-SPAN and committees</h4>" + vidList(d.videos.slice(0, 24), cur, false);
@@ -2478,7 +2479,7 @@
                  ["Swing Desk", "futures swings on the daily chart"], ["Personal Account", "your own $10,000 account"], ["Lessons", "ICT, options and more, with drills"]];
     return '<section class="wkhero"><canvas class="wk-bg" aria-hidden="true"></canvas>' +
       '<h2 class="wk-name" aria-label="Moneyline">' + "Moneyline".split("").map(function (ch, i) { return '<span style="--k:' + i + ";--rot:" + rots[i] + 'deg"><i style="--k:' + i + '">' + ch + "</i></span>"; }).join("") + "</h2>" +
-      '<div class="wk-line" aria-hidden="true"></div><p class="wk-tag">Practice trading on real market data. No money at risk.</p>' +
+      '<p class="wk-tag">Practice trading on real market data. No money at risk.</p>' +
       '<a class="wk-play" href="wickline/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>Play</a>' +
       '<ul class="wk-modes">' + modes.map(function (m) { return "<li><b>" + m[0] + "</b><span>" + m[1] + "</span></li>"; }).join("") + "</ul></section>";
   }
