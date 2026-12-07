@@ -2698,13 +2698,48 @@
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
     refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>'
   };
+  // ---------- live header prices: the Cloudflare Worker in market-pulse/worker reads Yahoo for the header symbols
+  // (browsers can't), shared by every visitor for 10 s. Polled every 15 s while the app is on screen; the feed's
+  // prices (every 15 min) are only the fallback when the worker can't be reached.
+  var TAPE_LIVE_URL = "https://market-pulse-tape.WORKERS_SUBDOMAIN.workers.dev/", TAPE_LIVE_MS = 15000;
+  var LT = { map: {}, busy: false, flash: {} };
+  function tapeQ(q) {                                  // a header quote with its newest live price, if there is one
+    var L = LT.map[q.symbol];
+    return L && L.last != null ? { symbol: q.symbol, label: q.label, last: L.last, chg: L.chg != null ? L.chg : q.chg } : q;
+  }
+  function tapeLive() {
+    if (LT.busy || document.hidden || !S.feed || !S.feed.tape || /WORKERS_SUBDOMAIN/.test(TAPE_LIVE_URL)) return;
+    LT.busy = true;
+    fetch(TAPE_LIVE_URL, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (j) {
+        (j.rows || []).forEach(function (r) {
+          if (r.last == null) return;
+          var old = LT.map[r.symbol];
+          if (old && old.last !== r.last) LT.flash[r.symbol] = r.last > old.last ? "flu" : "fld";
+          LT.map[r.symbol] = r;
+        });
+        paintTape();
+      }).catch(function () {}).then(function () { LT.busy = false; });
+  }
+  function paintTape() {                               // swap the quotes in place: no page redraw, scroll position kept
+    var tp = app.querySelector(".tape");
+    if (tp && !tp.classList.contains("dragging")) {
+      var x = tp.scrollLeft; tp.innerHTML = tapeFor(); tp.scrollLeft = x;
+      setTimeout(function () { [].forEach.call(tp.querySelectorAll(".flu,.fld"), function (e) { e.classList.remove("flu", "fld"); }); }, 1100);
+    }
+    var tn = app.querySelector(".tape-news .tn-px"), q = S.tq && S.feed.tape.filter(function (x) { return x.symbol === S.tq; })[0];
+    if (tn && q) { q = tapeQ(q); tn.innerHTML = price(q.last) + " " + pct(q.chg); }
+    LT.flash = {};
+  }
+  setInterval(tapeLive, TAPE_LIVE_MS);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) tapeLive(); });
   function tapeFor() {
-    var tape = S.feed && S.feed.tape;
+    var tape = S.feed && S.feed.tape && S.feed.tape.map(tapeQ);
     if (tape && tape.some(function (q) { return q.last != null; }))
       return tape.filter(function (q) { return q.last != null; }).map(function (q) {
-        var tn = S.feed.tape_news && S.feed.tape_news[q.symbol], n = tn ? tn.news.length + tn.rumors.length : 0;
-        return '<button type="button" class="tq' + (S.tq === q.symbol ? " on" : "") + '" data-tq="' + esc(q.symbol) + '" aria-expanded="' + (S.tq === q.symbol) +
-          '" aria-label="' + esc(q.label) + ' news"><b>' + esc(q.label) + "</b>" + price(q.last) + " " + pct(q.chg) +
+        var tn = S.feed.tape_news && S.feed.tape_news[q.symbol], n = tn ? tn.news.length + tn.rumors.length : 0, fl = LT.flash[q.symbol];
+        return '<button type="button" class="tq' + (S.tq === q.symbol ? " on" : "") + (fl ? " " + fl : "") + '" data-tq="' + esc(q.symbol) + '" aria-expanded="' + (S.tq === q.symbol) +
+          '" aria-label="' + esc(q.label) + ' news"><b>' + esc(q.label) + '</b><span class="px">' + price(q.last) + "</span> " + pct(q.chg) +
           (n ? '<i class="tq-dot" aria-hidden="true"></i>' : "") + "</button>"; }).join("");
     var s = (S.view === "section" && secById(S.sec)) || (S.feed && S.feed.sections[0]);
     if (!s) return "";
@@ -2716,6 +2751,7 @@
     if (!S.tq || !S.feed || !S.feed.tape) return "";
     var q = S.feed.tape.filter(function (x) { return x.symbol === S.tq; })[0];
     if (!q) return "";
+    q = tapeQ(q);
     var tn = (S.feed.tape_news || {})[q.symbol] || { news: [], rumors: [] };
     function item(st, rumor) {
       var chips = [];
@@ -2729,7 +2765,7 @@
     if (tn.news.length) body += '<h4>Important news</h4><ol class="tn-list">' + tn.news.map(function (st) { return item(st, false); }).join("") + "</ol>";
     if (tn.rumors.length) body += '<h4 class="rumor-h">Rumors with weight</h4><ol class="tn-list">' + tn.rumors.map(function (st) { return item(st, true); }).join("") + "</ol>";
     if (!body) body = '<p class="note">Nothing important about ' + esc(q.label) + " in the last 3 days.</p>";
-    return '<section class="tape-news" aria-label="' + esc(q.label) + ' news"><div class="tn-head"><b>' + esc(q.label) + "</b> " + price(q.last) + " " + pct(q.chg) +
+    return '<section class="tape-news" aria-label="' + esc(q.label) + ' news"><div class="tn-head"><b>' + esc(q.label) + '</b> <span class="tn-px">' + price(q.last) + " " + pct(q.chg) + "</span>" +
       '<span class="tn-sub">last 3 days \u00B7 ranked by weight</span><button type="button" class="tn-x" data-tqclose="1" aria-label="Close">\u00D7</button></div>' + body + "</section>";
   }
   // heartbeat trace across the header: flat line with an ECG beat every 200 units; a bright blip travels along it
@@ -2935,7 +2971,7 @@
       return r.json();
     }).then(function (j) {
       var same = S.feed && j.generated === S.feed.generated && !S.error;
-      S.feed = j; S.error = null;
+      S.feed = j; S.error = null; setTimeout(tapeLive, 0);
       return same;
     }).catch(function (e) { S.error = e.message || "network error"; return false; })
       .then(function (same) {

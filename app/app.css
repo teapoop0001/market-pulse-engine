@@ -74,6 +74,9 @@ button { font: inherit; color: inherit; }
 .tape .tq { background: none; border: 0; padding: 4px 8px; margin: -4px -8px; border-radius: 10px; font: inherit; cursor: pointer; position: relative; }
 .tape .tq:hover, .tape .tq.on { background: var(--accent-soft); color: var(--ink); }
 .tape .tq.on { box-shadow: inset 0 0 0 1px var(--accent); }
+.tape .px { color: inherit; transition: color .9s ease-out; }
+.tape .tq.flu .px { color: var(--up); transition: none; }
+.tape .tq.fld .px { color: var(--down); transition: none; }
 .tq-dot { position: absolute; top: 2px; right: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
 .tape-news { margin: 2px 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
   max-height: 58vh; overflow-y: auto; box-shadow: 0 12px 30px var(--shadow); animation: rise .25s ease both; }

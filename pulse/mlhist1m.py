@@ -197,6 +197,8 @@ def run(days: int = 183) -> None:
                 try:
                     old = _dukas(DUKAS[sym], b0, stop)
                 except Exception as e:  # noqa: BLE001
+                    global INCOMPLETE
+                    INCOMPLETE = True
                     log(f"mlhist1m: {sym} stopped at {stop} ({str(e)[:60]})"); break
                 if not old: break
                 n = _splice(have, old); added += n
@@ -221,5 +223,8 @@ def run(days: int = 183) -> None:
         print(f"{sym:9} +{n:>7} minutes  total {len(have):>7}", flush=True)
 
 
+INCOMPLETE = False                                     # a market stopped early (Dukascopy kept refusing): exit code 1, so the startup job tries again
+
 if __name__ == "__main__":
     run(int(sys.argv[1]) if len(sys.argv) > 1 else 183)
+    sys.exit(1 if INCOMPLETE else 0)
