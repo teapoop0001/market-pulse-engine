@@ -4381,9 +4381,9 @@
     "CL=F": "Oil",
     "GC=F": "Gold",
     "SI=F": "Silver",
-    "^IXIC": "Nasdaq",
+    "NQ=F": "Nasdaq",
     "ES=F": "ES",
-    "^DJI": "Dow",
+    "YM=F": "Dow",
     "BTC-USD": "BTC",
     "ETH-USD": "ETH",
     "LINK-USD": "LINK"
