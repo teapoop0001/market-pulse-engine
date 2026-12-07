@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-105";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-106";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -2517,18 +2517,31 @@
   function wkBgStart() {
     if (WKB.raf) return;
     var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    (function frame(t) {
+    (function frame() {
       WKB.raf = 0;
       var cv = S.view === "practice" && document.querySelector(".wk-bg"); if (!cv || document.hidden) return;
-      if (!still && t - WKB.last >= 95) {
-        WKB.last = t;
+      wkWatch(cv);
+      if (WKB.off) return;                                // scrolled out of view: the observer restarts it
+      if (!WKB.bars.length) wkBgDraw(cv);                 // first time: fill the chart with history before the first tick
+      if (!still) {
         var max = Math.ceil(cv.getBoundingClientRect().width / 12) + 2;
         if (!WKB.cur || WKB.tick >= 9) wkNewBar(max);
         var p = wkStep(); WKB.cur.c = p; WKB.cur.h = Math.max(WKB.cur.h, p); WKB.cur.l = Math.min(WKB.cur.l, p); WKB.tick++;
       }
-      wkBgDraw(cv);
-      if (!still) WKB.raf = requestAnimationFrame(frame);
-    })(0);
+      requestAnimationFrame(function () { wkBgDraw(cv); });   // draw in step with the screen, once per new tick
+      if (!still) WKB.raf = setTimeout(frame, 95);
+    })();
+  }
+  function wkWatch(cv) {                                 // pause the hero's chart and title animations while it's off screen
+    if (!window.IntersectionObserver || cv === WKB.cv) return;
+    if (WKB.io) WKB.io.disconnect();
+    WKB.cv = cv; WKB.off = false;
+    var hero = cv.closest(".wkhero") || cv;
+    WKB.io = new IntersectionObserver(function (es) {
+      var vis = es[0] && es[0].isIntersecting; WKB.off = !vis; hero.classList.toggle("wk-off", !vis);
+      if (vis && !WKB.raf) wkBgStart();
+    });
+    WKB.io.observe(hero);
   }
   document.addEventListener("visibilitychange", function () { if (!document.hidden && S.view === "practice") wkBgStart(); });
   // ---------- asset sheet: tap a stock or coin anywhere in Markets or the Crypto table for its value and liquidity stats
@@ -2716,13 +2729,15 @@
     LT.busy = true;
     fetch(TAPE_LIVE_URL, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (j) {
+        var changed = false;
         (j.rows || []).forEach(function (r) {
           if (r.last == null) return;
           var old = LT.map[r.symbol];
           if (old && old.last !== r.last) LT.flash[r.symbol] = r.last > old.last ? "flu" : "fld";
+          if (!old || old.last !== r.last || old.chg !== r.chg) changed = true;
           LT.map[r.symbol] = r;
         });
-        paintTape();
+        if (changed) paintTape();                         // nothing moved: leave the screen alone
       }).catch(function () {}).then(function () { LT.busy = false; });
   }
   function paintTape() {                               // swap the quotes in place: no page redraw, scroll position kept
@@ -2787,14 +2802,13 @@
     return d + " H1200";
   })();
   function pulseStrip(delay) {
-    return '<svg class="pulse-strip" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true"><defs>' +
-      '<linearGradient id="pg" x1="0" x2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient>' +
-      '<linearGradient id="pgm" gradientUnits="userSpaceOnUse" x1="0" x2="260"><stop offset="0" stop-color="#000"/><stop offset=".55" stop-color="#666"/>' +
-      '<stop offset=".9" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>' +
-      '<mask id="pm" maskUnits="userSpaceOnUse" x="0" y="-10" width="1200" height="50"><rect class="pm-sweep" x="-260" y="-10" width="260" height="50" fill="url(#pgm)" style="animation-delay:-' + delay + 's"/></mask></defs>' +
-      '<path class="trace" d="' + PULSE_PATH + '" vector-effect="non-scaling-stroke"/>' +
-      '<g mask="url(#pm)"><path class="blip blip-glow" d="' + PULSE_PATH + '" vector-effect="non-scaling-stroke"/>' +
-      '<path class="blip" d="' + PULSE_PATH + '" vector-effect="non-scaling-stroke"/></g></svg>';
+    var d = ' style="animation-delay:-' + delay + 's"';
+    return '<div class="pulse-strip" aria-hidden="true">' +
+      '<svg class="ps-base" viewBox="0 0 1200 30" preserveAspectRatio="none"><path class="trace" d="' + PULSE_PATH + '" vector-effect="non-scaling-stroke"/></svg>' +
+      '<div class="ps-win"' + d + '><svg class="ps-hot" viewBox="0 0 1200 30" preserveAspectRatio="none"' + d + '><defs>' +
+      '<linearGradient id="pg" x1="0" x2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>' +
+      '<path class="blip blip-glow" d="' + PULSE_PATH + '" vector-effect="non-scaling-stroke"/>' +
+      '<path class="blip" d="' + PULSE_PATH + '" vector-effect="non-scaling-stroke"/></svg></div></div>';
   }
   function stampHtml() {
     var f = S.feed;

@@ -60,12 +60,19 @@ button { font: inherit; color: inherit; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* heartbeat strip: a dim trace with a bright blip that keeps travelling along it */
-.pulse-strip { display: block; width: 100%; height: 30px; margin-top: 2px; overflow: visible; }
+.pulse-strip { position: relative; display: block; width: 100%; height: 30px; margin-top: 2px; }
+.pulse-strip svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
+.pulse-strip .ps-win { position: absolute; left: 0; top: -10px; bottom: -10px; width: 21.667%; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.4) 55%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.4) 55%, #000 90%, transparent 100%);
+  animation: psWin 3.2s linear infinite; will-change: transform; }
+.pulse-strip .ps-hot { top: 10px; height: calc(100% - 20px); width: 461.54%; animation: psIn 3.2s linear infinite; will-change: transform; }
+@keyframes psWin { from { transform: translateX(-100%); } to { transform: translateX(461.54%); } }
+@keyframes psIn { from { transform: translateX(21.667%); } to { transform: translateX(-100%); } }
 .pulse-strip .trace { fill: none; stroke: var(--line); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .pulse-strip .blip { fill: none; stroke: url(#pg); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
-.pulse-strip .pm-sweep { animation: sweep 3.2s linear infinite; will-change: transform; }
 .pulse-strip .blip-glow { stroke-width: 7; opacity: .28; }
-@keyframes sweep { from { transform: translateX(0); } to { transform: translateX(1460px); } }
+
 
 /* quote strip */
 .tape { display: flex; gap: 20px; overflow-x: auto; padding-block: 4px 10px; scrollbar-width: none; font: 12px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
@@ -78,11 +85,12 @@ button { font: inherit; color: inherit; }
 .tape .tq.flu .px { color: var(--up); transition: none; }
 .tape .tq.fld .px { color: var(--down); transition: none; }
 .tq-dot { position: absolute; top: 2px; right: 1px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-.tq-dot.hot { background: var(--down); animation: tqHot 1.6s ease-out infinite; }
-@keyframes tqHot { 0% { box-shadow: 0 0 0 0 rgba(255, 107, 107, .7); } 100% { box-shadow: 0 0 0 6px rgba(255, 107, 107, 0); } }
+.tq-dot.hot { background: var(--down); }
+.tq-dot.hot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(255, 107, 107, .7); animation: tqHot 1.6s ease-out infinite; will-change: transform, opacity; }
+@keyframes tqHot { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(3.4); opacity: 0; } }
 .tape-news h4.fresh-h { color: var(--down); }
 .tn-meta .chip.new { color: #fff; background: var(--down); border-color: var(--down); font-weight: 700; }
-@media (prefers-reduced-motion: reduce) { .tq-dot.hot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tq-dot.hot::after { animation: none; display: none; } }
 .tape-news { margin: 2px 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
   max-height: 58vh; overflow-y: auto; box-shadow: 0 12px 30px var(--shadow); animation: rise .25s ease both; }
 .tn-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font: 13px var(--mono); }
@@ -583,7 +591,7 @@ tr[data-ssym]:hover, tr[data-ssym]:focus-visible { background: var(--surface-2);
 /* uniform table rows only: big cards re-created by a redraw flash blank and jump under content-visibility */
 .qtable tbody tr { content-visibility: auto; contain-intrinsic-size: auto 44px; }
 .deep-wait { min-height: 220px; }
-@media (prefers-reduced-motion: reduce) { .stamp .live-dot::after, .rcard.front::after, .pulse-strip .pm-sweep { animation: none; transform: translateX(760px); } }
+@media (prefers-reduced-motion: reduce) { .stamp .live-dot::after, .rcard.front::after, .pulse-strip .ps-win { animation: none; transform: translateX(192%); } .pulse-strip .ps-hot { animation: none; transform: translateX(-41.6%); } }
 
 /* iPhone Safari zooms into any text box under 16px: keep every input at 16px or more */
 input, select, textarea { font-size: max(16px, 1em); }
@@ -773,6 +781,7 @@ input, select, textarea { font-size: max(16px, 1em); }
 @keyframes wkSheen { 0%, 55% { background-position: 0 0, 130% 0; } 85%, 100% { background-position: 0 0, -30% 0; } }
 @keyframes wkGlow { from { filter: drop-shadow(0 0 6px rgba(255,179,71,.22)); } to { filter: drop-shadow(0 0 18px rgba(52,224,162,.32)); } }
 @media (prefers-reduced-motion: reduce) { .wk-name, .wk-name i { animation: none; } }
+.wkhero.wk-off .wk-name, .wkhero.wk-off .wk-name i, .wkhero.wk-off .wk-name span { animation-play-state: paused; }
 @keyframes wkLetter2 { 0% { opacity: 0; transform: translateY(28px) rotate(var(--rot)) scale(.55); } 55% { opacity: 1; transform: translateY(-7px) rotate(calc(var(--rot) * -.6)) scale(1.1); }
   100% { opacity: 1; transform: translateY(0) rotate(calc(var(--rot) * .35)) scale(1); } }
 @keyframes wkBob { from { transform: translateY(0); } to { transform: translateY(-4px); } }

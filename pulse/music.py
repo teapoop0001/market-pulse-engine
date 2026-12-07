@@ -129,6 +129,11 @@ def _sync(cfg, src, ff, max_new, budget_s, push) -> int:
         if e.is_file() and Path(e.name).suffix.lower() in AUDIO:
             s = e.stat()
             listing[e.name] = f"{s.st_size}-{int(s.st_mtime)}"
+    # config "music_exclude": song titles kept out of the game even though the file stays in the Drive folder
+    # (matched on the file name without its extension, ignoring case); treated exactly like a file removed from the folder
+    skip = {x.strip().lower() for x in (cfg.get("music_exclude") or [])}
+    for n in [n for n in listing if Path(n).stem.strip().lower() in skip]:
+        listing.pop(n)
     changed, t_end, done = 0, time.time() + budget_s, 0
     for name in [n for n in files if n not in listing]:                       # removed from the folder
         files.pop(name)

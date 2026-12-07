@@ -4427,6 +4427,10 @@
       "chainlink OR \"LINK token\""
     ]
   ],
+  "_music_exclude_note": "Moneyline soundtrack: songs kept out of the game even though the file stays in the Drive folder (file name without extension).",
+  "music_exclude": [
+    "1st Down - A Day Wit The Homiez"
+  ],
   "_app_markets_note": "Markets search: full names for these symbols (header labels are short), and any not already in the app get their own row.",
   "app_markets": {
     "NQ=F": "Nasdaq 100 E-mini futures (NQ)",
