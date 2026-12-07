@@ -100,6 +100,7 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: write
+  actions: write
 jobs:
   live:
     runs-on: ubuntu-latest
@@ -179,6 +180,13 @@ jobs:
             git -c user.name="Market Pulse" -c user.email="actions@users.noreply.github.com" commit -q -m "keepalive $m"
             git push -q || true
           fi
+      - name: Start the next run
+        # GitHub's schedule can leave hours between runs; each run hands over to the next itself, so the 15-minute
+        # updates never stop (the schedule stays as a backup starter). Only one run at a time (concurrency above).
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run live.yml --ref "${{ github.ref_name }}" -R "${{ github.repository }}" || echo "could not start the next run"
 """
 
 README = """# Market Pulse engine
