@@ -2777,20 +2777,24 @@
     return '<section class="tape-news" aria-label="' + esc(q.label) + ' news"><div class="tn-head"><b>' + esc(q.label) + '</b> <span class="tn-px">' + price(q.last) + " " + pct(q.chg) + "</span>" +
       '<span class="tn-sub">breaking first \u00B7 then last 3 days by weight \u00B7 updates every 15 min</span><button type="button" class="tn-x" data-tqclose="1" aria-label="Close">\u00D7</button></div>' + body + "</section>";
   }
-  // heartbeat trace across the header: flat line with an ECG beat every 200 units; a bright blip travels along it
+  // heartbeat trace across the header: flat line with an ECG beat every 200 units (rounded P and T waves). A soft glow
+  // sweeps across at a steady sideways speed (a moving gradient mask, so it never stalls or jumps on the spikes).
   var PULSE_PATH = (function () {
     var d = "M0 18";
     for (var x = 0; x < 1200; x += 200) {
-      d += " H" + (x + 70) + " l7 -4 l7 4 h10 l5 7 l8 -24 l8 20 l5 -3 h12 l9 -5 l9 5";
+      d += " H" + (x + 64) + " q5 -6 10 0 h8 l3 4 l5 -26 l5 30 l3 -8 h12 q8 -9 16 0";
     }
     return d + " H1200";
   })();
   function pulseStrip(delay) {
     return '<svg class="pulse-strip" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true"><defs>' +
-      '<linearGradient id="pg" x1="0" x2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient></defs>' +
+      '<linearGradient id="pg" x1="0" x2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/></linearGradient>' +
+      '<linearGradient id="pgm" gradientUnits="userSpaceOnUse" x1="0" x2="260"><stop offset="0" stop-color="#000"/><stop offset=".55" stop-color="#666"/>' +
+      '<stop offset=".9" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>' +
+      '<mask id="pm" maskUnits="userSpaceOnUse" x="0" y="-10" width="1200" height="50"><rect class="pm-sweep" x="-260" y="-10" width="260" height="50" fill="url(#pgm)" style="animation-delay:-' + delay + 's"/></mask></defs>' +
       '<path class="trace" d="' + PULSE_PATH + '" vector-effect="non-scaling-stroke"/>' +
-      '<path class="blip blip-glow" d="' + PULSE_PATH + '" pathLength="1200" vector-effect="non-scaling-stroke" style="animation-delay:-' + delay + 's"/>' +
-      '<path class="blip" d="' + PULSE_PATH + '" pathLength="1200" vector-effect="non-scaling-stroke" style="animation-delay:-' + delay + 's"/></svg>';
+      '<g mask="url(#pm)"><path class="blip blip-glow" d="' + PULSE_PATH + '" vector-effect="non-scaling-stroke"/>' +
+      '<path class="blip" d="' + PULSE_PATH + '" vector-effect="non-scaling-stroke"/></g></svg>';
   }
   function stampHtml() {
     var f = S.feed;

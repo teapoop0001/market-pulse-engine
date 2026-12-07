@@ -62,10 +62,10 @@ button { font: inherit; color: inherit; }
 /* heartbeat strip: a dim trace with a bright blip that keeps travelling along it */
 .pulse-strip { display: block; width: 100%; height: 30px; margin-top: 2px; overflow: visible; }
 .pulse-strip .trace { fill: none; stroke: var(--line); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.pulse-strip .blip { fill: none; stroke: url(#pg); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 90 1110;
-  animation: travel 3.2s linear infinite; }
+.pulse-strip .blip { fill: none; stroke: url(#pg); stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+.pulse-strip .pm-sweep { animation: sweep 3.2s linear infinite; will-change: transform; }
 .pulse-strip .blip-glow { stroke-width: 7; opacity: .28; }
-@keyframes travel { from { stroke-dashoffset: 1200; } to { stroke-dashoffset: 0; } }
+@keyframes sweep { from { transform: translateX(0); } to { transform: translateX(1460px); } }
 
 /* quote strip */
 .tape { display: flex; gap: 20px; overflow-x: auto; padding-block: 4px 10px; scrollbar-width: none; font: 12px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
@@ -583,7 +583,7 @@ tr[data-ssym]:hover, tr[data-ssym]:focus-visible { background: var(--surface-2);
 /* uniform table rows only: big cards re-created by a redraw flash blank and jump under content-visibility */
 .qtable tbody tr { content-visibility: auto; contain-intrinsic-size: auto 44px; }
 .deep-wait { min-height: 220px; }
-@media (prefers-reduced-motion: reduce) { .stamp .live-dot::after, .rcard.front::after, .pulse-strip .blip { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .stamp .live-dot::after, .rcard.front::after, .pulse-strip .pm-sweep { animation: none; transform: translateX(760px); } }
 
 /* iPhone Safari zooms into any text box under 16px: keep every input at 16px or more */
 input, select, textarea { font-size: max(16px, 1em); }
@@ -761,8 +761,18 @@ input, select, textarea { font-size: max(16px, 1em); }
 .wk-name { margin: 44px 0 0; font: 600 clamp(38px, 12.5vw, 60px)/1 "Fredoka", "Chakra Petch", "Segoe UI", system-ui, sans-serif; letter-spacing: .015em; }
 .wk-name span { display: inline-block; opacity: 0; transform: translateY(28px) rotate(var(--rot)) scale(.55);
   animation: wkLetter2 .62s cubic-bezier(.3,1.5,.5,1) forwards; animation-delay: calc(250ms + var(--k) * 80ms); }
-.wk-name i { display: inline-block; font-style: normal; background: linear-gradient(180deg, #ffe2a3, #ffb347 52%, #34e0a2); -webkit-background-clip: text; background-clip: text;
-  color: transparent; filter: drop-shadow(0 2px 0 rgba(0,0,0,.35)); animation: wkBob 1.9s ease-in-out infinite alternate; animation-delay: calc(1.2s + var(--k) * 120ms); }
+.wk-name { animation: wkGlow 3.4s ease-in-out infinite alternate; animation-delay: 1.4s; }
+.wk-name i { display: inline-block; font-style: normal; color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(180deg, #ffe2a3, #ffb347 52%, #34e0a2), linear-gradient(105deg, transparent 40%, rgba(255,250,235,.95) 50%, transparent 60%);
+  background-size: 100% 100%, 320% 100%; background-position: 0 0, 130% 0; background-repeat: no-repeat; background-blend-mode: screen;
+  filter: drop-shadow(0 2px 0 rgba(0,0,0,.35));
+  animation: wkHop 3.6s cubic-bezier(.3,1.6,.5,1) infinite, wkSheen 4.2s ease-in-out infinite;
+  animation-delay: calc(1.3s + var(--k) * 90ms), calc(1.6s + var(--k) * 70ms); }
+@keyframes wkHop { 0%, 64%, 100% { transform: translateY(0) rotate(0) scale(1); } 72% { transform: translateY(-10px) rotate(calc(var(--rot) * -.8)) scale(1.08); }
+  80% { transform: translateY(1px) rotate(0) scale(.98, 1.02); } 88% { transform: translateY(0) scale(1); } }
+@keyframes wkSheen { 0%, 55% { background-position: 0 0, 130% 0; } 85%, 100% { background-position: 0 0, -30% 0; } }
+@keyframes wkGlow { from { filter: drop-shadow(0 0 6px rgba(255,179,71,.22)); } to { filter: drop-shadow(0 0 18px rgba(52,224,162,.32)); } }
+@media (prefers-reduced-motion: reduce) { .wk-name, .wk-name i { animation: none; } }
 @keyframes wkLetter2 { 0% { opacity: 0; transform: translateY(28px) rotate(var(--rot)) scale(.55); } 55% { opacity: 1; transform: translateY(-7px) rotate(calc(var(--rot) * -.6)) scale(1.1); }
   100% { opacity: 1; transform: translateY(0) rotate(calc(var(--rot) * .35)) scale(1); } }
 @keyframes wkBob { from { transform: translateY(0); } to { transform: translateY(-4px); } }
