@@ -48,6 +48,72 @@ AGORA_RVT = {"central_banks": ["Bank of England", "Bank of France (for the Euros
              "url": "https://www.bis.org/project/agora", "as_of": "2026-05-27 (page), RVT July 2026"}
 
 
+def _fix(t: str) -> str:
+    """Undo double-encoded text ("AgorÃ¡" -> "Agorá")."""
+    if t and ("Ã" in t or "â€" in t):
+        try:
+            return t.encode("cp1252").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            try:
+                return t.encode("latin-1").decode("utf-8")
+            except (UnicodeEncodeError, UnicodeDecodeError):
+                pass
+    return t
+
+
+def _dec(raw: bytes) -> str:
+    """BIS pages are mostly UTF-8 but some are Windows-1252."""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", "replace")
+
+
+# Plain-English notes on tokenisation (shown above the BIS tokenisation work; written from the BIS's own descriptions)
+EXPLAIN = [
+    ["Tokenisation", "Putting money or an asset (a deposit, a bond, a fund share) on a programmable ledger as a digital token. The token can move, settle and carry rules (who may hold it, when it pays) in one step instead of passing through several back-office systems."],
+    ["Tokenised deposits", "Ordinary bank deposits issued as tokens by a regulated bank. Still a claim on that bank, still covered by its regulation: the BIS's preferred way to bring commercial bank money onto new ledgers (Project Agorá tests exactly this)."],
+    ["Wholesale CBDC", "Central bank money in token form for banks only (not the public). It lets tokenised payments between banks settle in the safest money there is, the same role central bank reserves play today."],
+    ["Unified ledger", "The BIS idea of one shared, programmable platform holding central bank money, tokenised deposits and tokenised assets together, so a payment and the asset it buys can settle at the same moment (no settlement risk, far faster cross-border payments)."],
+    ["Stablecoins", "Tokens issued by private firms that promise one dollar (or euro) each, backed by reserves such as Treasury bills. The BIS's view: useful for crypto markets but weak as money (not always worth par, not regulated like banks), which is why it pushes tokenised deposits instead."],
+    ["Tokenised Treasuries and funds", "Money-market and Treasury funds whose shares are tokens (BlackRock BUIDL, Franklin BENJI, Ondo...). Large holders of stablecoin reserves and the fastest-growing piece of tokenised real-world assets."],
+    ["Why it matters for markets", "Faster, cheaper settlement shifts how banks hold liquidity and collateral; stablecoin issuers are now big buyers of short-term Treasuries; and the banks in these pilots (JPMorgan, Citi, BNY, HSBC, UBS...) are positioning for fee and custody business on the new rails."],
+]
+
+
+def tokenised(prev: dict | None) -> dict:
+    """Live size of tokenised money and assets (DefiLlama's free data): stablecoin supply and the largest tokenised
+    real-world-asset funds."""
+    out = {}
+    try:
+        j = json.loads(http_get("https://stablecoins.llama.fi/stablecoins?includePrices=false", timeout=60, ua=UA))
+        rows = []
+        for c in j.get("peggedAssets", []):
+            amt = (c.get("circulating") or {}).get("peggedUSD") or 0
+            prev_amt = (c.get("circulatingPrevMonth") or {}).get("peggedUSD") or 0
+            if amt > 0:
+                rows.append({"n": c.get("name"), "sym": c.get("symbol"), "usd": amt, "m1": round((amt / prev_amt - 1) * 100, 1) if prev_amt else None})
+        rows.sort(key=lambda r: -r["usd"])
+        tot = sum(r["usd"] for r in rows); tot_prev = sum((r["usd"] / (1 + r["m1"] / 100)) if r["m1"] is not None else r["usd"] for r in rows)
+        out["stable"] = {"total": tot, "m1": round((tot / tot_prev - 1) * 100, 1) if tot_prev else None, "top": rows[:6], "n": len(rows)}
+    except Exception as e:  # noqa: BLE001
+        log(f"bis: stablecoins failed: {e}")
+        if prev and prev.get("stable"):
+            out["stable"] = prev["stable"]
+    try:
+        pl = json.loads(http_get("https://api.llama.fi/protocols", timeout=90, ua=UA))
+        rwa = [p for p in pl if (p.get("category") or "") == "RWA" and (p.get("tvl") or 0) > 0]
+        rwa.sort(key=lambda p: -(p.get("tvl") or 0))
+        out["rwa"] = {"total": sum(p.get("tvl") or 0 for p in rwa), "n": len(rwa),
+                      "top": [{"n": p.get("name"), "usd": p.get("tvl"), "m1": p.get("change_7d"), "u": p.get("url") or "", "d": (p.get("description") or "")[:160]} for p in rwa[:10]]}
+    except Exception as e:  # noqa: BLE001
+        log(f"bis: tokenised assets failed: {e}")
+        if prev and prev.get("rwa"):
+            out["rwa"] = prev["rwa"]
+    out["at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes")
+    return out
+
+
 def _t(x: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", x or ""))).strip()
 
@@ -140,7 +206,7 @@ def projects(prev: list | None) -> list[dict]:
     out = []
     for u in urls:
         try:
-            s = http_get(u, timeout=40, ua=UA).decode("utf-8", "replace")
+            s = _dec(http_get(u, timeout=40, ua=UA))
         except Exception:  # noqa: BLE001
             continue
         time.sleep(0.3)
@@ -155,8 +221,11 @@ def projects(prev: list | None) -> list[dict]:
         title = _t((re.search(r"<h1[^>]*>(.*?)</h1>", s, re.S) or [None, ""])[1])
         tag = (re.search(r'<meta name="description" content="([^"]*)"', s) or [None, ""])[1]
         body = _t(" ".join(re.findall(r"<p>(.*?)</p>", s, re.S)[:6]))
-        out.append({"u": u, "n": title or u.rsplit("/", 1)[-1], "tag": html.unescape(tag)[:160], "status": field("Status"), "centre": field("Centre"),
-                    "updated": field("Last updated"), "sum": body[:420], "chain": bool(CHAIN.search(title + " " + tag + " " + body))})
+        ci = s.find(">Centre<")                   # a project can run in several Innovation Hub centres
+        centres = re.findall(r"([A-Z][A-Za-z ]{2,30} Centre)", _t(s[ci:ci + 900])) if ci >= 0 else []
+        centres = list(dict.fromkeys(c.strip() for c in centres))[:6]
+        out.append({"u": u, "n": _fix(title) or u.rsplit("/", 1)[-1], "tag": _fix(html.unescape(tag))[:160], "status": field("Status"), "centre": field("Centre"),
+                    "centres": centres, "updated": field("Last updated"), "sum": _fix(body)[:600], "chain": bool(CHAIN.search(title + " " + tag + " " + body))})
     return out
 
 
@@ -169,15 +238,20 @@ def get(force: bool = False) -> dict:
             st = stats()
             if st:
                 cached.update(stats=st, stats_at=now)
-        if force or now - cached.get("proj_at", 0) > 7 * 86400:
+        if force or now - cached.get("tok_at", 0) > 6 * 3600:       # tokenised money / assets: four times a day
+            tk = tokenised(cached.get("tok"))
+            if tk.get("stable") or tk.get("rwa"):
+                cached.update(tok=tk, tok_at=now)
+        if force or now - cached.get("proj_at", 0) > 7 * 86400 or any("centres" not in p for p in cached.get("projects") or []):
             pr = projects(cached.get("projects"))
             if pr:
                 cached.update(projects=pr, proj_at=now)
         CACHE.write_text(json.dumps(cached), encoding="utf-8")
     except Exception as e:  # noqa: BLE001
         log(f"bis: update failed: {e}")
-    pr = cached.get("projects") or []
+    pr = [dict(p, n=_fix(p.get("n", "")), tag=_fix(p.get("tag", "")), sum=_fix(p.get("sum", ""))) for p in cached.get("projects") or []]
     order = {"Ongoing": 0, "Concluded": 1, "Closed": 2}
     pr = sorted(pr, key=lambda p: (not p.get("chain"), order.get(p.get("status"), 3), p.get("n")))
     return {"stats": cached.get("stats", {}), "feeds": (cached.get("feeds") or [])[:60], "projects": pr, "agora": AGORA_RVT,
+            "tok": cached.get("tok") or {}, "explain": EXPLAIN,
             "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes")}

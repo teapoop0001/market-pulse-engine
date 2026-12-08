@@ -392,6 +392,14 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
             try:                                   # BIS + central banks + tokenisation projects (pulse/bis.py)
                 from . import bis
                 entry["bis"] = bis.get()
+                try:                               # tokenisation in the news: every source the app follows, last 14 days
+                    tokrx = re.compile(r"tokeni[sz]|\btokenized\b|\bCBDC|central bank digital|stablecoin|deposit token|unified ledger|real[- ]world asset|\bRWA\b|"
+                                       r"digital (?:euro|pound|dollar)|e-CNY|wholesale settlement|agor[aá]|mbridge|tokenised (?:fund|deposit|bond)|on-?chain (?:fund|treasur)", re.I)
+                    arts = [dict(x) for x in db.articles_since(con, iso(utcnow() - dt.timedelta(days=14)))]
+                    hits = [x for x in arts if tokrx.search(x.get("title") or "")]
+                    entry["bis"]["news"] = [_story(x, sec_of) for x in rank_stories(hits, {**cfg, "rumor_share": 1.0}, 14.0)[:18]] if hits else []
+                except Exception as e:  # noqa: BLE001
+                    log(f"app feed: tokenisation news failed: {e}")
             except Exception as e:  # noqa: BLE001
                 log(f"app feed: BIS tracker failed: {e}")
                 if p.get("bis"):
