@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-108";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-109";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -2743,7 +2743,17 @@
   function paintTape() {                               // swap the quotes in place: no page redraw, scroll position kept
     var tp = app.querySelector(".tape");
     if (tp && !tp.classList.contains("dragging")) {
-      var x = tp.scrollLeft; tp.innerHTML = tapeFor(); tp.scrollLeft = x;
+      // update each ticker's price and change inside its own button: the buttons stay put, so a tap that's under way
+      // never loses its target or lands on a different ticker
+      var btns = tp.querySelectorAll(".tq[data-tq]"), inPlace = btns.length > 0;
+      [].forEach.call(btns, function (b) {
+        var q0 = S.feed.tape.filter(function (x) { return x.symbol === b.dataset.tq; })[0]; if (!q0) { inPlace = false; return; }
+        var q = tapeQ(q0), px = b.querySelector(".px"), ch = px && px.nextElementSibling, fl = LT.flash[q.symbol];
+        if (!px || !ch) { inPlace = false; return; }
+        px.textContent = price(q.last); ch.outerHTML = pct(q.chg);
+        if (fl) { b.classList.remove("flu", "fld"); b.classList.add(fl); }
+      });
+      if (!inPlace) { var x = tp.scrollLeft; tp.innerHTML = tapeFor(); tp.scrollLeft = x; }
       setTimeout(function () { [].forEach.call(tp.querySelectorAll(".flu,.fld"), function (e) { e.classList.remove("flu", "fld"); }); }, 1100);
     }
     var tn = app.querySelector(".tape-news .tn-px"), q = S.tq && S.feed.tape.filter(function (x) { return x.symbol === S.tq; })[0];
