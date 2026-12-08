@@ -31,6 +31,8 @@ button { font: inherit; color: inherit; }
 
 .shell { max-width: 760px; margin: 0 auto; padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 30px); }
 .gutter { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main.gutter { overflow-x: clip; }                     /* nothing inside can make the page wider than the screen (tables keep their own scroll) */
+@media (max-width: 360px) { .ipager .ihint { white-space: normal; text-align: right; line-height: 1.2; } }
 
 /* header */
 .top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--glass);
@@ -60,7 +62,7 @@ button { font: inherit; color: inherit; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* heartbeat strip: a dim trace with a bright blip that keeps travelling along it */
-.pulse-strip { position: relative; display: block; width: 100%; height: 30px; margin-top: 2px; }
+.pulse-strip { position: relative; display: block; width: 100%; height: 30px; margin-top: 2px; overflow-x: clip; overflow-y: visible; }   /* the sliding glow never widens the page */
 .pulse-strip svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; }
 .pulse-strip .ps-win { position: absolute; left: 0; top: -10px; bottom: -10px; width: 21.667%; overflow: hidden; pointer-events: none;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,.4) 55%, #000 90%, transparent 100%);
@@ -202,7 +204,8 @@ h3.k { font: 700 11.5px/1.2 var(--body); text-transform: uppercase; letter-spaci
 /* glass tab bar with a glowing bubble behind the active tab */
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom, 0px);
-  padding-left: max(4px, env(safe-area-inset-left, 0px)); padding-right: max(4px, env(safe-area-inset-right, 0px)); }
+  padding-left: max(4px, env(safe-area-inset-left, 0px)); padding-right: max(4px, env(safe-area-inset-right, 0px));
+  transform: translate3d(0, 0, 0); -webkit-transform: translate3d(0, 0, 0); will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }   /* own layer: stays pinned while iPhone Safari scrolls */
 /* all eight tabs fit across the screen: no sideways swiping */
 .tabs-in { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); height: var(--nav-h); align-items: center; }
 .tabs-in::-webkit-scrollbar { display: none; }
@@ -840,6 +843,12 @@ iframe.tv { display: block; width: 100%; height: min(58vw, 340px); min-height: 2
 .ytbox { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #000; margin: 8px 0 4px; }
 .ytbox iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .ytcap { margin: 2px 2px 10px; }
+.ytlisten { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 2px; }
+.ytl-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+  color: var(--ink); font: 600 12.5px var(--body); text-decoration: none; }
+.ytl-btn svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
+.ytl-btn:active { transform: scale(.97); }
+.ytl-note { margin: 4px 2px 10px; font-size: 11.5px; }
 .vids { list-style: none; margin: 6px 0 12px; padding: 0; display: grid; gap: 8px; }
 .vids button { width: 100%; display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line);
   background: var(--surface); color: var(--ink); border-radius: 12px; padding: 6px; cursor: pointer; }
@@ -919,3 +928,27 @@ details.tcx2 { margin: 4px 0 6px 26px; font-size: 12.5px; } details.tcx2 summary
 /* Bag Benders HQ: the longer name stays on one line on phones */
 .brand { white-space: nowrap; font-size: clamp(17px, 5.6vw, 22px); min-width: 0; }
 .brand .tm { font-size: .42em; vertical-align: super; margin-left: .06em; line-height: 0; }
+
+/* ---------- computer screens (1100 px and wider): a desktop layout, not a stretched phone.
+   Navigation becomes a left sidebar, the content fills the rest of the screen, and lists and cards flow into columns. */
+@media (min-width: 1100px) {
+  :root { --side: 228px; }
+  body { padding-left: var(--side); }
+  .tabs { top: 0; bottom: 0; left: 0; right: auto; width: var(--side); border-top: 0; border-right: 1px solid var(--line);
+    padding: max(18px, env(safe-area-inset-top, 0px)) 12px 18px; transform: none !important; will-change: auto; overflow-y: auto; }
+  .tabs-in { display: flex; flex-direction: column; gap: 4px; height: auto; max-width: none; margin: 0; grid-template-columns: none; }
+  .tab { flex-direction: row; justify-content: flex-start; gap: 12px; height: 46px; padding: 0 16px; font-size: 14.5px; letter-spacing: 0; }
+  .tab svg { width: 21px; height: 21px; }
+  .tab[aria-current="page"] svg { transform: none; }
+  .shell { max-width: none; padding-bottom: 40px; }
+  .gutter { padding-left: 32px; padding-right: 32px; }
+  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); align-items: start; gap: 12px; }
+  .cards { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .fab { bottom: 28px; right: 28px; }
+  .fpop { bottom: 96px; }
+  .ytbox { max-width: 1000px; }
+  .tcal { max-width: 960px; }
+  .brief p, .brief li { max-width: 90ch; }
+  .wkhero { max-width: 980px; margin-left: auto; margin-right: auto; }
+}
+@media (min-width: 1600px) { .gutter { padding-left: 48px; padding-right: 48px; } }

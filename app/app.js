@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-114";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-115";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -1801,7 +1801,14 @@
   function hTime(t) { if (!t) return ""; var p = t.split(":"), h = +p[0]; return (h % 12 || 12) + ":" + p[1] + (h < 12 ? " am" : " pm") + " ET"; }
   function ytEmbed(id, title) {
     return '<div class="ytbox"><iframe class="yt" src="https://www.youtube-nocookie.com/embed/' + esc(id) + '?rel=0&modestbranding=1&playsinline=1" title="' + esc(title || "Video") +
-      '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>';
+      '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe></div>' +
+      // keep listening with the phone locked or the app closed: the same video in the YouTube app (background play with
+      // YouTube Premium), or C-SPAN's own free live audio (their app / page keeps playing locked). Official routes only.
+      '<div class="ytlisten"><a class="ytl-btn" href="https://www.youtube.com/watch?v=' + encodeURIComponent(id) + '" target="_blank" rel="noopener">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.6 7.2a2.7 2.7 0 0 0-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5a2.7 2.7 0 0 0-1.9 1.9C2 8.9 2 12 2 12s0 3.1.4 4.8a2.7 2.7 0 0 0 1.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 0 0 1.9-1.9c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8zM10 15.1V8.9l5.2 3.1z" fill="currentColor"/></svg>Open in YouTube</a>' +
+      '<a class="ytl-btn" href="https://www.c-span.org/c-span-radio/" target="_blank" rel="noopener">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-1a8 8 0 0 1 16 0v1M4 13a2 2 0 0 1 2-2h1v7H6a2 2 0 0 1-2-2zm16 0a2 2 0 0 0-2-2h-1v7h1a2 2 0 0 0 2-2z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>Listen on C-SPAN (free audio)</a></div>' +
+      '<p class="note ytl-note">Phone locked or app closed? The YouTube app keeps playing with YouTube Premium; C-SPAN\u2019s free live audio (C-SPAN Radio, C-SPAN 1\u20133) keeps playing in its app or page.</p>';
   }
   // ---------- Hearings > Calendar (swipe left): the trading calendar - every high-volatility news day for this year and next
   // dots in each day's corner: two = extreme (Fed decision, CPI, jobs, quad witching), one = moderate (PCE, PPI, GDP, retail
@@ -2924,15 +2931,19 @@
       var vv = window.visualViewport, pinQ = 0;
       var pin = function () {
         pinQ = 0; if (!vv) return;
-        var zoomed = vv.scale > 1.01, gap = window.innerHeight - (vv.height + vv.offsetTop);
-        if (!zoomed && gap > 120) { nav.style.transform = "translateY(115%)"; nav.style.transformOrigin = ""; return; }   // keyboard open
-        if (zoomed || Math.abs(gap) > 1) {
+        // Only a real zoom moves the bar, and only real typing hides it. While scrolling, iPhone Safari's toolbar slides and
+        // the page bounces at its ends: the visible area shifts for a moment, and following that made the bar float up.
+        var zoomed = vv.scale > 1.01, gap = window.innerHeight - (vv.height + vv.offsetTop), ae = document.activeElement;
+        var typing = ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable);
+        if (!zoomed && typing && gap > 120) { nav.style.transform = "translateY(115%)"; nav.style.transformOrigin = ""; return; }   // keyboard open
+        if (zoomed) {
           nav.style.transformOrigin = "0 100%";
           nav.style.transform = "translate(" + vv.offsetLeft + "px," + (-gap) + "px) scale(" + (1 / vv.scale) + ")";
         } else { nav.style.transform = ""; nav.style.transformOrigin = ""; }
       };
       var pinSoon = function () { if (!pinQ) pinQ = requestAnimationFrame(pin); };
       if (vv) { vv.addEventListener("resize", pinSoon); vv.addEventListener("scroll", pinSoon); }
+      document.addEventListener("focusin", pinSoon); document.addEventListener("focusout", function () { setTimeout(pinSoon, 300); });   // keyboard opens / closes
       window.addEventListener("resize", pinSoon); window.addEventListener("orientationchange", function () { setTimeout(pin, 250); });
       pin();
       nav.addEventListener("click", function (e) {
