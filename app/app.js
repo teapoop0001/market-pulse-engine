@@ -1789,12 +1789,13 @@
   // Same site, so the frame grows to the calculator's full height and the page scrolls as one.
   // ---------- Hearings (Congress & Macro): economic calendar, hearings, live + recent video played in the app, news (pulse/hearings.py)
   var HR = { d: null, loading: false, err: false };
-  function loadHearings(force) {
-    if ((HR.d && !force) || HR.loading) return; HR.loading = true;
+  function loadHearings(force) {                         // a copy older than 5 minutes is re-read whenever the tab is opened
+    if (HR.loading || (!force && HR.at && Date.now() - HR.at < 5 * 60 * 1000)) return; HR.loading = true;   // (a failed load retries after a minute)
     fetch("data/hearings.json?t=" + Math.floor(Date.now() / 300000), { cache: "no-store" }).then(function (x) { return x.json(); })
-      .then(function (j) { HR.d = j; HR.err = false; }).catch(function () { HR.err = true; }).then(function () { HR.loading = false; if (S.view === "hearings" || S.view === "sections") render(); });
+      .then(function (j) { HR.d = j; HR.at = Date.now(); HR.err = false; }).catch(function () { HR.err = true; HR.at = Date.now() - 4 * 60 * 1000; }).then(function () { HR.loading = false; if (S.view === "hearings" || S.view === "sections") render(); });
   }
   setInterval(function () { if (!document.hidden && S.view === "hearings") loadHearings(true); }, 5 * 60 * 1000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && (S.view === "hearings" || S.view === "sections")) loadHearings(); });   // back in the app: fresh calendar
   var HKIND = { jolts: "JOLTS", cpi: "CPI", ppi: "PPI", jobs: "Jobs", gdp: "GDP", pce: "PCE", retail: "Retail", fomc: "Fed", hearing: "Hearing" };
   function hDate(d) { var x = new Date(d + "T12:00:00"); return isNaN(x) ? d : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][x.getDay()] + " " + MON[x.getMonth()] + " " + x.getDate(); }
   function hTime(t) { if (!t) return ""; var p = t.split(":"), h = +p[0]; return (h % 12 || 12) + ":" + p[1] + (h < 12 ? " am" : " pm") + " ET"; }
@@ -1884,6 +1885,7 @@
     return lv === 2 ? '<i class="dot2"></i><i class="dot2"></i>' : lv === 1 ? '<i class="dot2"></i>' : lv === 0 ? '<i class="doto"></i>' : "";
   }
   function viewTradeCal() {
+    loadHearings();                                       // newer copy if this one is over 5 minutes old
     var d = HR.d;
     if (!d || !d.cal) { loadHearings(); return '<div><h2 class="v">Trading calendar</h2></div><p class="empty">Loading the calendar…</p>'; }
     var cal = d.cal, days = cal.days, today = new Date().toISOString().slice(0, 10);
@@ -1923,6 +1925,7 @@
     return hearPager() + '<div class="ipage' + (anim ? " from-" + anim : "") + '">' + (S.hpage === "cal" ? viewTradeCal() : viewHearingsMain()) + "</div>";
   }
   function viewHearingsMain() {
+    loadHearings();                                       // newer copy if this one is over 5 minutes old
     var d = HR.d;
     if (!d) { loadHearings(); return '<div><h2 class="v">Hearings</h2></div><p class="empty">' + (HR.err ? "Couldn’t load the calendar. Try again in a moment." : "Loading the calendar…") + "</p>"; }
     var tab = S.htab2 || "watch", today = new Date().toISOString().slice(0, 10);
