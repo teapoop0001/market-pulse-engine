@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-109";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-110";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -1974,10 +1974,20 @@
     f.addEventListener("load", function () {
       show();
       try {
-        var d = f.contentDocument, fit = function () { f.style.height = Math.max(600, d.documentElement.scrollHeight) + "px"; };
+        // size the frame to its content: only when the height really changed, a frame later (no resize feedback loop),
+        // and the watcher stops once the frame is gone (leaving the Taxes tab)
+        var d = f.contentDocument, pend = 0, ro = null, fit = function () {
+          if (pend) return;
+          pend = requestAnimationFrame(function () {
+            pend = 0;
+            if (!document.contains(f)) { if (ro) ro.disconnect(); return; }
+            var h = Math.max(600, d.documentElement.scrollHeight);
+            if (Math.abs(h - (f._h || 0)) > 2) { f._h = h; f.style.height = h + "px"; }
+          });
+        };
         fit();
-        if (window.ResizeObserver) new ResizeObserver(fit).observe(d.body);
-        else setInterval(fit, 1000);
+        if (window.ResizeObserver) { ro = new ResizeObserver(fit); ro.observe(d.body); f._ro = ro; }
+        else { var iv = setInterval(function () { if (!document.contains(f)) clearInterval(iv); else fit(); }, 1000); }
       } catch (e) { f.style.height = "80vh"; }          // not same-site (e.g. opened from a file): scroll inside the frame
     });
   }
@@ -2726,6 +2736,7 @@
   }
   function tapeLive() {
     if (LT.busy || document.hidden || !S.feed || !S.feed.tape || /WORKERS_SUBDOMAIN/.test(TAPE_LIVE_URL)) return;
+    if (LT.wait && Date.now() < LT.wait) return;          // backing off after failures (e.g. the free plan's daily limit): feed prices meanwhile
     LT.busy = true;
     fetch(TAPE_LIVE_URL, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then(function (j) {
@@ -2738,7 +2749,9 @@
           LT.map[r.symbol] = r;
         });
         if (changed) paintTape();                         // nothing moved: leave the screen alone
-      }).catch(function () {}).then(function () { LT.busy = false; });
+        LT.fails = 0; LT.wait = 0;
+      }).catch(function () { LT.fails = (LT.fails || 0) + 1; LT.wait = Date.now() + Math.min(300000, 30000 * Math.pow(2, LT.fails - 1)); })   // 30 s, 1, 2, 4, then 5 min
+      .then(function () { LT.busy = false; });
   }
   function paintTape() {                               // swap the quotes in place: no page redraw, scroll position kept
     var tp = app.querySelector(".tape");
@@ -2958,6 +2971,7 @@
       tapeRestore();
       return;
     }
+    var oldTax = document.getElementById("taxframe"); if (oldTax && oldTax._ro) { oldTax._ro.disconnect(); oldTax._ro = null; }   // leaving Taxes: stop watching the calculator first
     app.innerHTML =
       '<div class="shell">' + headerHtml(t) +
       '<main class="gutter' + (enter ? " enter" : "") + '">' + body + "</main>" +
