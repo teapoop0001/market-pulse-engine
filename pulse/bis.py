@@ -81,6 +81,19 @@ EXPLAIN = [
 ]
 
 
+# the best-known tokenised funds and tokenised gold (CoinGecko ids): Treasury / money-market funds issued as tokens
+TOKEN_FUNDS = [("blackrock-usd-institutional-digital-liquidity-fund", "BlackRock BUIDL", "Treasury fund"),
+               ("ondo-us-dollar-yield", "Ondo US Dollar Yield", "Treasury note"),
+               ("ousg", "Ondo Short-Term US Treasuries", "Treasury fund"),
+               ("hashnote-usyc", "Circle / Hashnote USYC", "Treasury fund"),
+               ("superstate-short-duration-us-government-securities-fund-ustb", "Superstate USTB", "Treasury fund"),
+               ("spiko-us-t-bills-money-market-fund", "Spiko US T-Bills", "Money-market fund"),
+               ("franklin-onchain-u-s-government-money-fund", "Franklin BENJI", "Money-market fund"),
+               ("tether-gold", "Tether Gold", "Tokenised gold"),
+               ("pax-gold", "Paxos Gold", "Tokenised gold"),
+               ("matrixdock-gold", "Matrixdock Gold", "Tokenised gold")]
+
+
 def tokenised(prev: dict | None) -> dict:
     """Live size of tokenised money and assets (DefiLlama's free data): stablecoin supply and the largest tokenised
     real-world-asset funds."""
@@ -100,16 +113,22 @@ def tokenised(prev: dict | None) -> dict:
         log(f"bis: stablecoins failed: {e}")
         if prev and prev.get("stable"):
             out["stable"] = prev["stable"]
-    try:
-        pl = json.loads(http_get("https://api.llama.fi/protocols", timeout=90, ua=UA))
-        rwa = [p for p in pl if (p.get("category") or "") == "RWA" and (p.get("tvl") or 0) > 0]
-        rwa.sort(key=lambda p: -(p.get("tvl") or 0))
-        out["rwa"] = {"total": sum(p.get("tvl") or 0 for p in rwa), "n": len(rwa),
-                      "top": [{"n": p.get("name"), "usd": p.get("tvl"), "m1": p.get("change_7d"), "u": p.get("url") or "", "d": (p.get("description") or "")[:160]} for p in rwa[:10]]}
+    try:                                       # tokenised funds and gold: market value of each token (CoinGecko, one request)
+        ids = ",".join(k for k, _, _ in TOKEN_FUNDS)
+        j = json.loads(http_get("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&price_change_percentage=30d&ids=" + ids, timeout=40, ua=UA))
+        by = {c["id"]: c for c in j if isinstance(c, dict)}
+        rows = []
+        for k, name, kind in TOKEN_FUNDS:
+            c = by.get(k)
+            if c and (c.get("market_cap") or 0) > 1e6:
+                rows.append({"n": name, "sym": (c.get("symbol") or "").upper(), "kind": kind, "usd": c["market_cap"]})
+        rows.sort(key=lambda r: -r["usd"])
+        if rows:
+            out["rwa"] = {"total": sum(r["usd"] for r in rows), "n": len(rows), "top": rows}
     except Exception as e:  # noqa: BLE001
-        log(f"bis: tokenised assets failed: {e}")
-        if prev and prev.get("rwa"):
-            out["rwa"] = prev["rwa"]
+        log(f"bis: tokenised funds failed: {e}")
+    if not out.get("rwa") and prev and prev.get("rwa"):
+        out["rwa"] = prev["rwa"]
     out["at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes")
     return out
 
@@ -222,8 +241,14 @@ def projects(prev: list | None) -> list[dict]:
         tag = (re.search(r'<meta name="description" content="([^"]*)"', s) or [None, ""])[1]
         body = _t(" ".join(re.findall(r"<p>(.*?)</p>", s, re.S)[:6]))
         ci = s.find(">Centre<")                   # a project can run in several Innovation Hub centres
-        centres = re.findall(r"([A-Z][A-Za-z ]{2,30} Centre)", _t(s[ci:ci + 900])) if ci >= 0 else []
-        centres = list(dict.fromkeys(c.strip() for c in centres))[:6]
+        centres = []
+        if ci >= 0:                            # "Centre Eurosystem Centre London Centre Swiss Centre ..." -> each name
+            for part in _t(s[ci:ci + 900]).split("Centre")[1:]:
+                part = part.strip()
+                if not part or len(part) > 26 or not re.fullmatch(r"[A-Z][A-Za-z ]+", part):
+                    break
+                centres.append(part + " Centre")
+        centres = list(dict.fromkeys(centres))[:6]
         out.append({"u": u, "n": _fix(title) or u.rsplit("/", 1)[-1], "tag": _fix(html.unescape(tag))[:160], "status": field("Status"), "centre": field("Centre"),
                     "centres": centres, "updated": field("Last updated"), "sum": _fix(body)[:600], "chain": bool(CHAIN.search(title + " " + tag + " " + body))})
     return out
@@ -242,7 +267,7 @@ def get(force: bool = False) -> dict:
             tk = tokenised(cached.get("tok"))
             if tk.get("stable") or tk.get("rwa"):
                 cached.update(tok=tk, tok_at=now)
-        if force or now - cached.get("proj_at", 0) > 7 * 86400 or any("centres" not in p for p in cached.get("projects") or []):
+        if force or now - cached.get("proj_at", 0) > 7 * 86400 or any("centres" not in p or any(" Centre " in c for c in p.get("centres") or []) for p in cached.get("projects") or []):
             pr = projects(cached.get("projects"))
             if pr:
                 cached.update(projects=pr, proj_at=now)

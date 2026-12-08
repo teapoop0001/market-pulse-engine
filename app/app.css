@@ -952,3 +952,10 @@ details.tcx2 { margin: 4px 0 6px 26px; font-size: 12.5px; } details.tcx2 summary
   .wkhero { max-width: 980px; margin-left: auto; margin-right: auto; }
 }
 @media (min-width: 1600px) { .gutter { padding-left: 48px; padding-right: 48px; } }
+
+/* BIS & tokenisation: explainers and project summaries */
+.tokx { display: grid; gap: 8px; }
+.tokx details, .psum { border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); padding: 8px 12px; }
+.tokx summary, .psum summary { cursor: pointer; font-weight: 700; color: var(--ink); }
+.tokx p, .psum p { margin: 6px 0 2px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.psum { margin-top: 6px; padding: 6px 10px; } .psum summary { font-size: 12.5px; font-weight: 600; color: var(--accent); }

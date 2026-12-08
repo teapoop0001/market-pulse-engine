@@ -396,7 +396,8 @@ def build(cfg: dict, con, carry: dict | None = None, invest: bool = True) -> Non
                     tokrx = re.compile(r"tokeni[sz]|\btokenized\b|\bCBDC|central bank digital|stablecoin|deposit token|unified ledger|real[- ]world asset|\bRWA\b|"
                                        r"digital (?:euro|pound|dollar)|e-CNY|wholesale settlement|agor[aá]|mbridge|tokenised (?:fund|deposit|bond)|on-?chain (?:fund|treasur)", re.I)
                     arts = [dict(x) for x in db.articles_since(con, iso(utcnow() - dt.timedelta(days=14)))]
-                    hits = [x for x in arts if tokrx.search(x.get("title") or "")]
+                    junk = re.compile(r"price today|price prediction|price analysis|live price|price chart|\bto (?:USD|USDT)\b|market cap", re.I)   # token price pages, not news
+                    hits = [x for x in arts if tokrx.search(x.get("title") or "") and not junk.search(x.get("title") or "")]
                     entry["bis"]["news"] = [_story(x, sec_of) for x in rank_stories(hits, {**cfg, "rumor_share": 1.0}, 14.0)[:18]] if hits else []
                 except Exception as e:  # noqa: BLE001
                     log(f"app feed: tokenisation news failed: {e}")

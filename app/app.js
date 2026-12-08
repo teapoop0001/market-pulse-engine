@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-118";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-119";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -362,6 +362,24 @@
       return '<li class="story"><a href="' + esc(f.u) + '" target="_blank" rel="noopener"><span class="t">' + esc(f.t) + '</span></a><span class="meta">' +
         (f.chain ? '<span class="lbadge found">TOKENISATION / CRYPTO</span> ' : "") + esc(f.kind) + " · " + dt(f.d) + "</span></li>";
     }
+    // ---- tokenisation in depth: what it is, how big it is right now, and what's in the news
+    if (b.explain && b.explain.length) out += '<section><h3 class="k">Tokenisation explained</h3><div class="tokx">' + b.explain.map(function (x, i) {
+      return '<details' + (i === 0 ? " open" : "") + '><summary>' + esc(x[0]) + "</summary><p>" + esc(x[1]) + "</p></details>"; }).join("") + "</div></section>";
+    var tk = b.tok || {}, bn = function (v) { return v >= 1e12 ? "$" + (v / 1e12).toFixed(2) + " tn" : "$" + (v / 1e9).toFixed(v >= 1e10 ? 0 : 1) + " bn"; };
+    if (tk.stable || tk.rwa) {
+      out += '<section><h3 class="k">Tokenised money right now</h3><div class="dstats">';
+      if (tk.stable) out += "<div><b>" + bn(tk.stable.total) + "</b><small>stablecoins in circulation" + (tk.stable.m1 != null ? ' \u00b7 <span class="' + (tk.stable.m1 >= 0 ? "up" : "down") + '">' + (tk.stable.m1 >= 0 ? "+" : "") + tk.stable.m1 + "% in a month</span>" : "") + "</small></div>";
+      if (tk.rwa) out += "<div><b>" + bn(tk.rwa.total) + "</b><small>in the best-known tokenised Treasury funds and tokenised gold</small></div>";
+      out += "</div>";
+      if (tk.stable && tk.stable.top) out += '<p class="note" style="margin:10px 0 6px">Biggest stablecoins</p><ol class="ptrs">' + tk.stable.top.slice(0, 5).map(function (r) {
+        return '<li class="ptr"><div class="pt1"><b>' + esc(r.n) + ' <small class="lbl">' + esc(r.sym) + '</small></b><span class="pamt">' + bn(r.usd) + '</span></div>' +
+          (r.m1 != null ? '<div class="pt2"><span class="' + (r.m1 >= 0 ? "up" : "down") + '">' + (r.m1 >= 0 ? "+" : "") + r.m1 + "% in a month</span></div>" : "") + "</li>"; }).join("") + "</ol>";
+      if (tk.rwa && tk.rwa.top) out += '<p class="note" style="margin:10px 0 6px">Tokenised funds and gold</p><ol class="ptrs">' + tk.rwa.top.map(function (r) {
+        return '<li class="ptr"><div class="pt1"><b>' + esc(r.n) + ' <small class="lbl">' + esc(r.sym) + '</small></b><span class="pamt">' + bn(r.usd) + '</span></div><div class="pt2"><span>' + esc(r.kind) + "</span></div></li>"; }).join("") + "</ol>";
+      out += '<p class="note">Stablecoin supply: DefiLlama; tokenised funds and gold: market value from CoinGecko. Updated four times a day' + (tk.at ? " \u00b7 last " + esc(String(tk.at).slice(0, 16).replace("T", " ")) + " UTC" : "") + ".</p></section>";
+    }
+    if (b.news && b.news.length) out += '<section><h3 class="k">Tokenisation in the news \u00b7 last 14 days</h3><p class="note" style="margin:-6px 0 10px">Tokenised deposits and funds, CBDCs, stablecoins and real-world assets, from every news source the app follows, most important first.</p><ol class="list">' +
+      b.news.slice(0, 12).map(function (st) { return storyLi(st, true); }).join("") + "</ol></section>";
     var chain = (b.feeds || []).filter(function (f) { return f.chain; });
     out += '<section><h3 class="k">Blockchain watch · BIS and central bankers</h3>' + (chain.length ? '<ol class="list">' + chain.slice(0, 12).map(feedLi).join("") + "</ol>"
       : '<p class="empty">No tokenisation, CBDC, stablecoin or crypto items in the latest BIS releases and speeches.</p>') + "</section>";
@@ -377,7 +395,9 @@
         var cls = p.status === "Ongoing" ? "good" : p.status === "Closed" ? "bad" : "found";
         return '<li class="ptr"><div class="pt1"><b><a href="' + esc(p.u) + '" target="_blank" rel="noopener">' + esc(p.n) + "</a></b>" + (p.status ? '<span class="lbadge ' + cls + '">' + esc(p.status.toUpperCase()) + "</span>" : "") +
           (p.chain ? '<span class="lbadge found">TOKENISATION / CBDC</span>' : "") + '</div><div class="pt2"><span>' + esc(p.tag) + "</span>" + (p.centre ? "<span>" + esc(p.centre) + " centre</span>" : "") +
-          (p.updated ? "<span>updated " + esc(p.updated) + "</span>" : "") + "</div></li>"; }).join("") + "</ol>" +
+          (p.updated ? "<span>updated " + esc(p.updated) + "</span>" : "") + "</div>" +
+          (p.centres && p.centres.length > 1 ? '<div class="pt3">' + p.centres.map(function (c) { return '<span class="ptk">' + esc(c) + "</span>"; }).join("") + "</div>" : "") +
+          (p.sum ? '<details class="psum"><summary>What it is</summary><p>' + esc(p.sum) + "</p></details>" : "") + "</li>"; }).join("") + "</ol>" +
         (showAll ? "" : '<button type="button" class="more" data-open="bisproj">Show all ' + pr.length + " projects</button>") + "</section>";
     }
     if (st.rates && st.rates.length) out += '<section><h3 class="k">Central bank policy rates</h3><ol class="ptrs">' + st.rates.map(function (r) {
