@@ -35,13 +35,18 @@ FF_DEFAULT = r"D:\Tools\media-venv\Lib\site-packages\imageio_ffmpeg\binaries\ffm
 
 
 def source_dir(cfg: dict) -> Path | None:
+    # Google Drive for desktop can be slow to show the shared folder (it streams on demand): try a few times, and say
+    # so in the log instead of skipping silently
     p = (cfg or {}).get("wickline_music_src")
-    if p and Path(p).is_dir():
-        return Path(p)
-    for root in ("G:\\.shortcut-targets-by-id\\*\\*", "G:\\My Drive\\*"):
-        for d in glob.glob(root):
-            if re.fullmatch(r"wickline\s*soundtrack", os.path.basename(d).strip(), re.I) and os.path.isdir(d):
-                return Path(d)
+    for _ in range(4):
+        if p and Path(p).is_dir():
+            return Path(p)
+        for root in ("G:\\.shortcut-targets-by-id\\*\\*", "G:\\My Drive\\*"):
+            for d in glob.glob(root):
+                if re.fullmatch(r"wickline\s*soundtrack", os.path.basename(d).strip(), re.I) and os.path.isdir(d):
+                    return Path(d)
+        time.sleep(5)
+    log("music: the Drive folder 'Wickline soundtrack' isn't reachable (is Google Drive running?); new songs wait for the next run")
     return None
 
 
