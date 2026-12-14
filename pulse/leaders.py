@@ -67,7 +67,7 @@ def _sec(url: str, ua: str) -> bytes:
     return http_get(url, timeout=60, ua=ua)
 
 
-CRED = {"phd", "mba", "jd", "cfa", "cpa", "cmt", "peng", "ba", "bs", "ms", "bsc", "msc", "beng", "meng", "emba", "gaicd",
+CRED = {"phd", "mba", "jd", "cfa", "cpa", "lca", "cga", "cma", "fca", "aca", "llb", "llm", "md", "cmt", "peng", "ba", "bs", "ms", "bsc", "msc", "beng", "meng", "emba", "gaicd",
         "graddipfin", "fca", "aca", "ca", "llb", "llm", "md", "dba", "hon", "preng", "obe", "cbe", "kbe", "frs", "freng", "esq",
         "cfp", "frm", "ceng", "mphil", "dphil", "ma", "bcom", "mcom", "bba", "facc", "cma", "cia", "cisa", "pe"}
 
@@ -284,24 +284,40 @@ def wiki(name: str, company: str) -> dict | None:
     key = norm(company).split(" ")[0] if company else ""
     if not key:
         return None
-    try:
-        s = json.loads(http_get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" +
-                                urllib.parse.quote(f'{q} {company} chief executive'), timeout=20, tries=1, ua=WIKI_UA))
-        titles = [x["title"] for x in s.get("query", {}).get("search", [])]
-    except Exception:  # noqa: BLE001
-        return None
-    sur = norm(q).split(" ")[-1]
-    for ti in titles:
-        if sur not in norm(ti):
-            continue                                                     # the page must be about a person with this surname
+    # the person's own page by name first (search ranks "Microsoft Corp chief executive" articles above the CEO's page),
+    # then searches; every candidate must still name the company, so a namesake is never used
+    short = re.sub(r"\b(Corp(oration)?|Inc|Co|Company|Ltd|plc|Holdings?|Group|N\.?V|S\.?A|AG|SE|LLC|L\.?P)\b\.?,?", "", company or "", flags=re.I).strip(" ,.")
+    acro = "".join(w[0] for w in re.findall(r"[A-Za-z]+", short) if w[0].isupper()).lower()   # "Advanced Micro Devices" -> "amd"
+    sur, tried = norm(q).split(" ")[-1], set()
+
+    def page(ti):                                  # the page, if it's about this person at this company
+        if ti in tried or sur not in norm(ti):     # must be about a person with this surname
+            return None
+        tried.add(ti)
         try:
             j = json.loads(http_get("https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(ti.replace(" ", "_")), timeout=20, tries=1, ua=WIKI_UA))
         except Exception:  # noqa: BLE001
-            continue
+            return None
         ext, desc = j.get("extract") or "", j.get("description") or ""
-        if j.get("type") == "standard" and key in norm(ext + " " + desc):
+        blob = norm(ext + " " + desc)
+        if j.get("type") == "standard" and (key in blob or (len(acro) >= 3 and re.search(r"\b" + acro + r"\b", blob))):
             return {"text": ext[:900], "full": wiki_career(ti), "url": (j.get("content_urls") or {}).get("desktop", {}).get("page", "")}
-    return None
+        return None
+
+    hit = page(q)                                  # one request for most people
+    for query in (() if hit else (f"{q} {short}", f"{q} {company} chief executive")):
+        try:
+            s = json.loads(http_get("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" +
+                                    urllib.parse.quote(query), timeout=20, tries=1, ua=WIKI_UA))
+        except Exception:  # noqa: BLE001
+            continue
+        for x in s.get("query", {}).get("search", []):
+            hit = page(x["title"])
+            if hit:
+                break
+        if hit:
+            break
+    return hit
 
 
 KEEP_SEC = re.compile(r"career|business|early|life|education|tenure|leadership|professional|executive|founding|ceo|chief|"
@@ -356,6 +372,10 @@ Return a JSON array, one object per person in the same order, each exactly:
  "summary": "one or two plain sentences about who they are and their track record"}
 "prior" = roles at OTHER organisations before this company, most recent first, at most 8. "inside" = roles at this company before becoming CEO, oldest first, at most 4.
 "highlights" = at most 5, each under 25 words, concrete, from the text. "ceo_since" = when they became CEO here ("YYYY-MM" if the month is stated).
+Some people also have a MANAGEMENT block: the company's other top executives, each with their own TEXT. For those, add
+ "team": [{"name": "<as given>", "joined": year they joined this company or null, "prior": [{"company": "...", "role": "...", "from": year or null, "to": year or null}],
+           "education": ["degree, school", ...], "inside": [{"role": "...", "from": year or null}], "summary": "one plain sentence on their background"}]
+using ONLY that executive's own TEXT (same rules: nothing from your own knowledge; skip an executive whose text says nothing). "prior" at most 6, most recent first.
 """
 
 
@@ -371,7 +391,10 @@ def ai_extract_batch2(items: list[dict]) -> tuple[dict, bool]:
     import os
     if not items or not find_claude() or os.environ.get("MP_LEADERS_NO_AI"):   # backfill without AI: basics now, AI later
         return {}, False
-    body = PROMPT2 + "".join(f"\n===== PERSON {k + 1}: ticker {x['t']} | {x['name']} | current company: {x['company']}\nTEXT:\n{x['text'][:8500]}\n"
+    def team_block(x):                            # the other top executives, each with the passage about them
+        tm = [m for m in (x.get("team_src") or []) if m.get("bio")]
+        return ("MANAGEMENT:\n" + "".join(f"- {m['name']} | {m.get('title') or ''}\n  TEXT: {m['bio'][:1400]}\n" for m in tm)) if tm else ""
+    body = PROMPT2 + "".join(f"\n===== PERSON {k + 1}: ticker {x['t']} | {x['name']} | current company: {x['company']}\nTEXT:\n{x['text'][:8500]}\n" + team_block(x)
                              for k, x in enumerate(items))
     out = None
     for attempt in range(2):
@@ -381,10 +404,16 @@ def ai_extract_batch2(items: list[dict]) -> tuple[dict, bool]:
         time.sleep(15)
     if not out:
         return {}, False
-    m = re.search(r"\[.*\]", out, re.S)
-    try:
-        arr = json.loads(m.group(0)) if m else []
-    except ValueError:
+    arr = None                                    # the JSON array only: Claude sometimes adds notes (with brackets) after it
+    for m in re.finditer(r"\[", out):
+        try:
+            arr, _end = json.JSONDecoder().raw_decode(out[m.start():])
+        except ValueError:
+            continue
+        if isinstance(arr, list) and (not arr or isinstance(arr[0], dict)):
+            break
+        arr = None
+    if arr is None:
         return {}, True
     res = {}
     by_t = {x["t"]: x for x in items}
@@ -396,6 +425,17 @@ def ai_extract_batch2(items: list[dict]) -> tuple[dict, bool]:
         j["prior"] = [p for p in (j.get("prior") or []) if isinstance(p, dict) and p.get("company")
                       and norm(p["company"]).split(" ")[0] in low][:8]          # keep only companies the text names
         j["highlights"] = [str(h)[:220] for h in (j.get("highlights") or []) if h][:5]
+        bios = {norm(m["name"]): norm(m.get("bio") or "") for m in (x.get("team_src") or [])}
+        team = []
+        for m in j.get("team") or []:
+            if not isinstance(m, dict) or not m.get("name"):
+                continue
+            tb = bios.get(norm(m["name"])) or ""
+            if not tb:
+                continue
+            m["prior"] = [p for p in (m.get("prior") or []) if isinstance(p, dict) and p.get("company") and norm(p["company"]).split(" ")[0] in tb][:6]
+            team.append(m)
+        j["team"] = team
         res[x["t"]] = j
     return res, True
 
@@ -471,7 +511,7 @@ def gather(t: str, company: str, ua: str, op, crumb) -> dict:
     """Everything from the network for one company: officers, the CEO's name, biography texts. No AI yet."""
     offs = officers(op, crumb, t) if op else []
     ceo = pick_ceo(offs)
-    name, bio, src_doc, first_txt = (ceo or {}).get("name"), "", None, None
+    name, bio, src_doc, first_txt, bio_txt = (ceo or {}).get("name"), "", None, None, None
     for txt, url, date, form in sec_docs(t, ua):
         if first_txt is None:
             first_txt = txt
@@ -480,7 +520,7 @@ def gather(t: str, company: str, ua: str, op, crumb) -> dict:
         if name:
             bio = bio_from_proxy(txt, clean_name(name))
             if bio:
-                src_doc = (url, date, form)
+                src_doc, bio_txt = (url, date, form), txt
                 break
             if src_doc is None:
                 src_doc = (url, date, form)
@@ -489,7 +529,59 @@ def gather(t: str, company: str, ua: str, op, crumb) -> dict:
     cn = clean_name(name)
     wk = wiki(cn, company)
     text = (bio + ("\n\nWikipedia: " + (wk.get("full") or wk["text"]) if wk else "")).strip()
-    return {"t": t, "company": company, "name": cn, "ceo": ceo, "offs": offs, "bio": bio, "wk": wk, "text": text, "doc": src_doc}
+    return {"t": t, "company": company, "name": cn, "ceo": ceo, "offs": offs, "bio": bio, "wk": wk, "text": text, "doc": src_doc,
+            "team_src": team_src(offs, ceo, t, ua, [x for x in (bio_txt, first_txt) if x], (src_doc or (None, None, None))[2])}
+
+
+def _person_re(name: str):
+    """'Amy E. Hood' -> a pattern for 'Amy Hood' / 'Amy E. Hood' / 'Ms. Hood' at the start of a career sentence."""
+    w = [x for x in re.split(r"\s+", clean_name(name)) if x]
+    if len(w) < 2:
+        return None
+    first, last = re.escape(w[0]), re.escape(w[-1])
+    return re.compile(r"(?:" + first + r"(?:\s+[A-Z][\w.]*){0,2}\s+" + last + r"|(?:Mr|Ms|Mrs|Dr)\.?\s+" + last + r")\b[^.]{0,90}?\b"
+                      r"(?:has served|has been|serves|served|joined|was appointed|was named|was elected|became|is (?:our|the))\b")
+
+
+def team_bio(texts: list, name: str, others: list) -> str:
+    """The passage that starts with this executive's own career sentence (the "Executive Officers" part of a 10-K or
+    proxy), cut where the next executive's starts. Empty when there is no such passage: better nothing than someone else's."""
+    pr = _person_re(name)
+    if not pr:
+        return ""
+    stops = [p for p in (_person_re(o) for o in others if o != name) if p]
+    for txt in texts:
+        for m in pr.finditer(txt):
+            seg = txt[m.start(): m.start() + 1800]
+            cut = len(seg)
+            for sp in stops:
+                k = sp.search(seg, 40)
+                if k:
+                    cut = min(cut, k.start())
+            k = re.search(r" Age:? \d{2}\b| Director Since|\bItem \d+[A-Z]?\.", seg[40:])
+            if k:
+                cut = min(cut, 40 + k.start())
+            seg = seg[:cut].strip()
+            if len(seg) >= 120 and (CAREER.search(seg) or re.search(r"\b(?:19|20)\d{2}\b", seg)):   # it already opens with their own career sentence
+                return seg[:1600]
+    return ""
+
+
+def team_src(offs: list, ceo, t: str, ua: str, texts: list, form) -> list[dict]:
+    """The rest of the top team (up to 4, Yahoo's officer order) with the filing passage about each one. Executive
+    biographies are usually in the 10-K ("Information about our Executive Officers"), so that's read too."""
+    team = [o for o in offs if o is not ceo and o.get("name")][:4]
+    if not team:
+        return []
+    if form != "10-K":
+        try:
+            for txt, _u, _d, _f in sec_docs(t, ua, ("10-K", "20-F", "40-F")):
+                texts = texts + [txt]
+                break
+        except Exception:  # noqa: BLE001
+            pass
+    names = [clean_name(o["name"]) for o in offs if o.get("name")]
+    return [{"name": clean_name(o["name"]), "title": o.get("title"), "age": o.get("age"), "bio": team_bio(texts, clean_name(o["name"]), names)} for o in team]
 
 
 def finish(g: dict, facts: dict | None, ua: str, how: str) -> dict:
@@ -514,7 +606,31 @@ def finish(g: dict, facts: dict | None, ua: str, how: str) -> dict:
             "wiki": ({"text": g["wk"]["text"], "url": g["wk"]["url"]} if g.get("wk") else None),
             "origin": facts.get("origin"), "highlights": facts.get("highlights") or [],
             "proxy": doc[0], "proxy_date": doc[1], "doc_form": doc[2], "how": how, "fetched": dt.date.today().isoformat(),
-            "others": [[clean_name(o.get("name", "")), o.get("title"), o.get("age")] for o in offs if o is not ceo][:4]}
+            "others": [[clean_name(o.get("name", "")), o.get("title"), o.get("age")] for o in offs if o is not ceo][:4],
+            "team": team_rec(g.get("team_src") or [], facts.get("team") or [], ua, t)}
+
+
+def team_rec(src: list, ai: list, ua: str, t: str) -> list[dict]:
+    """Each top executive: title, age, and their career (AI-read from their own filing passage; else a pattern read)."""
+    by = {norm(m.get("name") or ""): m for m in ai if isinstance(m, dict)}
+    out = []
+    for m in src:
+        f = by.get(norm(m["name"]))
+        if not f and m.get("bio"):
+            rx = regex_extract(m["name"], "", m["bio"])
+            f = {"prior": rx.get("prior") or [], "education": rx.get("education") or []}
+        f = f or {}
+        prior = []
+        for p in (f.get("prior") or [])[:6]:
+            p = {k: p.get(k) for k in ("company", "role", "from", "to")}
+            tk = listed_ticker(p["company"], ua) if p.get("company") else None
+            if tk and tk != t:
+                p["t"] = tk
+            prior.append(p)
+        out.append({"name": m["name"], "title": m.get("title"), "age": m.get("age"), "joined": f.get("joined"),
+                    "summary": f.get("summary"), "prior": prior, "edu": f.get("education") or [], "inside": f.get("inside") or [],
+                    "bio": (m.get("bio") or "")[:700] if not f.get("summary") else ""})
+    return out
 
 
 def build_one(t: str, company: str, ua: str, op, crumb) -> dict:
@@ -557,7 +673,7 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
             try:
                 rec0 = json.loads(f.read_text(encoding="utf-8"))
                 # weak = still basic; but one the AI already tried (and couldn't read) waits 14 days, so it can't block the queue
-                weak = rec0.get("how") in ("pattern", "ai") and have_ai and now - (rec0.get("ai_try") or 0) > 14 * 86400
+                weak = (rec0.get("how") in ("pattern", "ai") or (rec0.get("how") == "ai2" and "team" not in rec0)) and have_ai and now - (rec0.get("ai_try") or 0) > 14 * 86400
             except ValueError:
                 weak = True
             if not weak:

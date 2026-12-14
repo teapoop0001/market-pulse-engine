@@ -959,3 +959,10 @@ details.tcx2 { margin: 4px 0 6px 26px; font-size: 12.5px; } details.tcx2 summary
 .tokx summary, .psum summary { cursor: pointer; font-weight: 700; color: var(--ink); }
 .tokx p, .psum p { margin: 6px 0 2px; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 .psum { margin-top: 6px; padding: 6px 10px; } .psum summary { font-size: 12.5px; font-weight: 600; color: var(--accent); }
+/* leadership: the management team, each with their own background */
+.lteam { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 10px; }
+.lteam > li { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.lteam .lhead { margin-bottom: 2px; }
+.lteam .lsum { margin: 6px 0 4px; }
+.lteam .note { margin: 4px 0; }
+.lteam .ledu { margin: 2px 0 4px; }

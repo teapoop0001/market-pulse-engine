@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-127";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-128";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -691,7 +691,20 @@
     } else out += '<p class="note">' + (d.founder ? "Founded the company; no earlier employers are named in the sources." : "No earlier employers are named in the sources (often a long career inside this company).") + "</p>";
     if (d.edu && d.edu.length) out += '<h4>Education</h4><ul class="ledu">' + d.edu.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul>";
     if (d.boards && d.boards.length) out += '<h4>Other public boards</h4><ul class="ledu">' + d.boards.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul>";
-    if (d.others && d.others.length) out += '<h4>Rest of the top team</h4><ol class="lpath">' + d.others.map(function (o) { return "<li><span>" + esc(o[0]) + "</span><small>" + esc(o[1] || "") + (o[2] ? " · " + o[2] : "") + "</small></li>"; }).join("") + "</ol>";
+    if (d.team && d.team.length) {                       // the rest of management, each with their own background
+      out += '<h4>Management team</h4><ol class="lteam">' + d.team.map(function (m) {
+        var prior = (m.prior || []).map(function (p) { var y = yrs(p.from, p.to);
+          return "<li><b>" + esc(p.company) + "</b>" + (p.t ? ' <button type="button" class="tick" data-pick="s:' + esc(p.t) + '">' + esc(p.t) + " ›</button>" : "") +
+            (p.role ? " · " + esc(p.role) : "") + (y ? " <small>" + y + "</small>" : "") + "</li>"; }).join("");
+        var inside = (m.inside || []).map(function (x) { return esc(x.role) + (x.from ? " (from " + esc(x.from) + ")" : ""); }).join(" → ");
+        return '<li><div class="lhead"><div><b class="lname">' + esc(m.name) + "</b><small>" + esc(m.title || "") + (m.age ? " · age " + m.age : "") +
+          (m.joined ? " · joined " + esc(m.joined) : "") + "</small></div></div>" +
+          (m.summary ? '<p class="lsum">' + esc(m.summary) + "</p>" : m.bio ? '<p class="note">' + esc(m.bio) + (m.bio.length >= 700 ? "…" : "") + "</p>" : "") +
+          (inside ? '<p class="note"><b>Path here:</b> ' + inside + "</p>" : "") +
+          (prior ? '<p class="note"><b>Before:</b></p><ul class="ledu">' + prior + "</ul>" : "") +
+          (m.edu && m.edu.length ? '<p class="note"><b>Education:</b> ' + m.edu.map(esc).join("; ") + "</p>" : "") +
+          (!m.summary && !m.bio && !prior ? '<p class="note">No biography found in the company’s filings yet.</p>' : "") + "</li>"; }).join("") + "</ol>";
+    } else if (d.others && d.others.length) out += '<h4>Rest of the top team</h4><ol class="lpath">' + d.others.map(function (o) { return "<li><span>" + esc(o[0]) + "</span><small>" + esc(o[1] || "") + (o[2] ? " · " + o[2] : "") + "</small></li>"; }).join("") + "</ol>";
     var docName = d.doc_form === "20-F" || d.doc_form === "40-F" ? "annual report (" + d.doc_form + ", SEC, " : d.doc_form === "10-K" ? "annual report (10-K, SEC, " : "proxy statement (SEC, ";
     out += '<p class="note">Biography from the company’s ' + (d.proxy ? '<a href="' + esc(d.proxy) + '" target="_blank" rel="noopener">' + docName + esc(d.proxy_date || "") + ")</a>" : "filings") +
       (d.wiki && d.wiki.url ? ' and <a href="' + esc(d.wiki.url) + '" target="_blank" rel="noopener">Wikipedia</a>' : "") +
