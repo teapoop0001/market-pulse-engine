@@ -663,7 +663,7 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
     fund = re.compile(r"\b(ETF|Fund|Trust|ETN|Index|Acquisition Corp|SPAC|Notes?|Warrants?|Units?|Preferred|Depositary Shares? Series)\b", re.I)
     fresh = [(t, c) for t, c in priority if not fund.search(c or "") and not (CACHE / f"{t}.json").exists()]
     seen_p = set()
-    priority = [x for x in fresh[:max(4, max_new // 2)] + list(priority) if not (x[0] in seen_p or seen_p.add(x[0]))]
+    priority = [x for x in fresh[:max(4, (max_new * 2) // 3)] + list(priority) if not (x[0] in seen_p or seen_p.add(x[0]))]
     gathered = []
     for t, company in priority:
         if len(gathered) + done >= max_new or time.time() > t_end:
@@ -688,8 +688,9 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
             f.write_text(json.dumps(rec), encoding="utf-8"); done += 1
         else:
             gathered.append(g)
-    for i in range(0, len(gathered), 6):           # several biographies per Claude call: light on the usage limit
-        part = gathered[i:i + 6]
+    bsz = max(6, min(9, max_new))                  # several biographies per Claude call: light on the usage limit
+    for i in range(0, len(gathered), bsz):
+        part = gathered[i:i + bsz]
         facts, answered = ai_extract_batch2(part) if have_ai else ({}, False)   # answered = Claude replied (not a usage-limit / network failure)
         for g in part:
             try:

@@ -533,7 +533,7 @@ def run(cfg: dict, budget_s: int = 300) -> None:
     run_sources(stocks, coins, per_run=int(cfg.get("about_per_run", 300)), coins_per_run=int(cfg.get("about_coins_per_run", 150)), budget_s=int(budget_s * 0.5))
     order = _priority(si)
     try:
-        run_ai(order, cfg, per_run=int(cfg.get("about_ai_per_run", 8)), budget_s=int(budget_s * 0.5))
+        run_ai(order, cfg, per_run=int(cfg.get("about_ai_per_run", 8)), batch=int(cfg.get("about_ai_per_run", 8)), budget_s=int(budget_s * 0.5))   # one Claude call per run
     except Exception as e:  # noqa: BLE001
         log(f"about: AI step failed: {e}")
     write_shards()

@@ -4458,8 +4458,9 @@
     "MSTR": "Strategy",
     "IBIT": "Bitcoin ETF"
   },
-  "leaders_per_run": 6,
-  "_leaders_per_run_note": "Companies whose leadership is (re)researched with AI per 15-minute run: one Claude call of 6 biographies. Kept low so it never eats the user's Claude usage limit.",
+  "leaders_per_run": 9,
+  "about_ai_per_run": 12,
+  "_leaders_per_run_note": "Companies whose leadership is (re)researched with AI per 15-minute run: one Claude call of up to 9 biographies (raised from 6 on 2026-12-13 to finish the backfill sooner). Kept modest so it never eats the user's Claude usage limit.",
   "global_snapshot": {
     "^GSPC": "S&P 500",
     "^DJI": "Dow",
