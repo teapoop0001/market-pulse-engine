@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-134";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-135";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -2966,15 +2966,31 @@
     var stale = (Date.now() - new Date(f.generated).getTime()) > 90 * 60000;
     return '<span class="live-dot"' + (stale ? ' style="background:var(--warn);animation:none"' : "") + "></span><b>Updated " + clock(f.generated) + "</b><br>" + ago(f.generated);
   }
-  // opening screen: keep it up long enough for the line to draw and "Pulse" to appear, then dissolve it
-  var SPLASH_MIN = 3100, splashGone = false;
+  // opening screen: the whole show plays to its end (the line, every letter, the tagline and the trademark), then it
+  // dissolves once the news is ready too. It listens for the real end of those animations (they start late when the
+  // font is slow), with a 7 s safety net; with "reduce motion" on there's no show to wait for.
+  var splashGone = false, SPLASH = { done: false, want: false };
+  (function () {
+    var el = document.getElementById("splash"); if (!el) { SPLASH.done = true; return; }
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) { SPLASH.done = true; return; }
+    var need = { letter: 1, tag: 1, tm: 1 }, finish = function () { if (SPLASH.done) return; SPLASH.done = true; if (SPLASH.want) hideSplash(); };
+    el.addEventListener("animationend", function (e) {
+      var t = e.target;
+      if (e.animationName === "sp-letter" && t === el.querySelector(".sp-word i:last-of-type")) delete need.letter;
+      else if (t.classList && t.classList.contains("sp-tag")) delete need.tag;
+      else if (e.animationName === "sp-tm") delete need.tm;
+      if (!Object.keys(need).length) finish();
+    });
+    setTimeout(finish, 7000);
+  })();
   function hideSplash() {
     if (splashGone) return;
-    splashGone = true;
     var el = document.getElementById("splash");
-    if (!el) return;
+    if (!el) { splashGone = true; return; }
     var back = /\/wickline\//.test(document.referrer || "");     // coming back from Wickline: no opening show, straight to Practice
-    var wait = back ? 0 : Math.max(0, SPLASH_MIN - (window.performance ? performance.now() : SPLASH_MIN));
+    if (!back && !SPLASH.done) { SPLASH.want = true; return; }     // the news is ready: dissolve the moment the show ends
+    splashGone = true;
+    var wait = back ? 0 : 350;                                      // a beat on the finished logo before it fades
     setTimeout(function () {
       el.className = "done";
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 700);
