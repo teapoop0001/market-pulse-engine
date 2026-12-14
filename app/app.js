@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-126";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-127";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -874,7 +874,7 @@
       ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""],
       ["Dividend yield", r.yield == null ? "–" : r.yield.toFixed(2) + "%", ""], ["Expense ratio", r.er == null ? "–" : r.er.toFixed(2) + "%", "per year"],
       ["Assets", money(r.aum), ""], ["YTD return", colored(r.ytd, sgn(r.ytd, 1)), ""], ["3-year avg", colored(r.r3, sgn(r.r3, 1)), "per year"],
-      ["5-year avg", colored(r.r5, sgn(r.r5, 1)), "per year"]];
+      ["5-year avg", colored(r.r5, sgn(r.r5, 1)), "per year"]].concat(rangeRows(r.t, r.price));
     var mx = Math.max.apply(null, (r.top || []).map(function (x) { return x[2] || 0; }).concat([1]));
     return '<li class="idea"><div class="idea-h"><span class="rank">ETF</span><div class="idea-t"><b class="sym">' + esc(r.t) + "</b> " + esc(r.name) +
       '<div class="meta"><span>' + esc(r.family || "") + "</span>" + (r.category ? "<span>" + esc(r.category) + "</span>" : "") + "</div></div></div>" + aboutHtml("s:" + r.t, r.name) +
@@ -909,6 +909,7 @@
     if (r.light) { stats[0][0] = "EPS growth next FY"; stats[0][2] = ""; stats = [stats[8], stats[9], stats[10], stats[3], stats[0], stats[1], stats[5]]; }   // basic data: what we have
     if (r.otc) stats = [["Price", r.price != null ? price(r.price) : "–", r.as_of ? "last trade " + esc(r.as_of) : ""], ["Market", esc(r.otc_tier || "OTC"), "over the counter"],
       ["1-year change", colored(r.chg52, sgn(r.chg52)), r.lo52 != null && r.hi52 != null ? "52-wk " + price(r.lo52) + "–" + price(r.hi52) : ""]];
+    if (!(r.cur && r.cur !== "USD")) stats = stats.concat(rangeRows(r.t, r.price));   // 7-day and 30-day high / low
     return '<li class="idea"><div class="idea-h"><span class="rank">' + (i + 1) + '</span><div class="idea-t"><b class="sym">' + esc(r.t) +
       "</b> " + esc(r.name) + '<div class="meta">' + ((r.secs && r.secs.length) ? r.secs.map(secTag).join("") :
         '<span class="sec-tag"><span class="dot" style="--sec:var(--sec-sp500)"></span>' + (r.sec === "sp500" ? "S&amp;P index" : r.otc ? "OTC stock" : "US stock") + "</span>") +
@@ -1439,7 +1440,7 @@
       ["Turnover", r.turnover == null ? "–" : r.turnover.toFixed(1) + "%", "24h volume / market cap"],
       ["News, 30 days", String(r.news30 || 0), "headlines"],
       ["Type", r.gaming ? "Gaming token" : r.tracked ? "Major coin" : "Altcoin", ""]
-    ];
+    ].concat(rangeRows(coinYsym(r.tk || r.sym), r.price, true));
     return '<li class="idea"><div class="idea-h"><span class="rank">' + (i + 1) + '</span><div class="idea-t"><b class="sym">' + esc(r.tk) +
       "</b> " + esc(r.name) + '<div class="meta">' + (r.gaming ? secTag("crypto_gaming") : '<span class="sec-tag"><span class="dot" style="--sec:var(--sec-crypto)"></span>Crypto</span>') +
       "</div></div>" + '<span class="score ' + r.tier + '" title="Signal score out of 100">' + Math.round(r.score) + "</span></div>" +
@@ -1781,6 +1782,35 @@
       ". Change is on the day (coins: last 24 hours).</p>";
   }
   // the newest price the app has for a ticker (prices.json: refreshed by the cloud every 15 minutes) -> [sym, name, price, day %, kind]
+  // 7-day and 30-day high / low for any ticker, from the tape worker's /range (Yahoo daily candles, cached 30 min).
+  // Asked for in batches as cards render; shown only when Yahoo's price agrees with the card's (within 15%), so a coin
+  // never shows another coin's range that shares its ticker.
+  var RANGE_URL = "https://market-pulse-tape.bagbenders.workers.dev/range", RG = {}, RGQ = [], RGT = null, RGR = null;
+  function rangeFlush() {
+    RGT = null; var q = RGQ.splice(0, 40); if (!q.length) return; if (RGQ.length) RGT = setTimeout(rangeFlush, 80);
+    fetch(RANGE_URL + "?s=" + q.map(encodeURIComponent).join(","), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (j) { (j.rows || []).forEach(function (x) { RG[x.s] = x; }); q.forEach(function (x) { if (RG[x] === 0) RG[x] = null; }); })
+      .catch(function () { q.forEach(function (x) { RG[x] = null; }); })
+      .then(function () { if (!RGR) RGR = setTimeout(function () { RGR = null; render(); }, 150); });
+  }
+  function rangeOf(sym, ref) {
+    if (!sym) return null; sym = String(sym).toUpperCase();
+    if (!/^[A-Z0-9.\-=^]{1,20}$/.test(sym)) return null;
+    var v = RG[sym];
+    if (v === undefined) { RG[sym] = 0; RGQ.push(sym); if (!RGT) RGT = setTimeout(rangeFlush, 80); return null; }
+    if (!v || v.last == null || !v.w || !v.m || (v.cur && v.cur !== "USD")) return null;
+    if (ref && Math.abs(v.last / ref - 1) > 0.15) return null;
+    return v;
+  }
+  function rangeRows(sym, ref, dollar) {          // [[label, value, note], ...] for a card's stats grid
+    var v = rangeOf(sym, ref); if (!v) return [];
+    var f = function (x) { return (dollar ? "$" : "") + price(x); };
+    var note = function (a) { var lo = a[0], hi = a[1], pc = hi > 0 ? (1 - v.last / hi) * 100 : 0;
+      return v.last >= hi * 0.999 ? "now at the high" : v.last <= lo * 1.001 ? "now at the low" : "now " + (pc < 10 ? pc.toFixed(1) : Math.round(pc)) + "% below the high"; };
+    return [["7-day range", f(v.w[0]) + " – " + f(v.w[1]), note(v.w)], ["30-day range", f(v.m[0]) + " – " + f(v.m[1]), note(v.m)]];
+  }
+  function rangeDl(rows) { return rows.map(function (s) { return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join(""); }
+  function coinYsym(t) { t = String(t || "").toUpperCase(); return t ? (/-USD$/.test(t) ? t : t + "-USD") : ""; }
   function livePx(t, kind) {
     if (!t) return null;
     if (!PX.rows) { loadPrices(); return null; }
@@ -2641,11 +2671,13 @@
       var hc = histFor(key);
       if (hc && hc.r5 != null) row("Avg. yearly gain, 5 yrs", colored(hc.r5, sgn(hc.r5, 1)), "real prices");
       else if (hc && hc.all != null) row("Avg. yearly gain", colored(hc.all, sgn(hc.all, 1)), "since " + hc.s);
+      rangeRows(coinYsym(r.tk || sh.sym), last, true).forEach(function (x) { row(x[0], x[1], x[2]); });
     } else if (r && r.etf) {
       row("Assets", money(r.aum)); row("Expense ratio", r.er == null ? null : r.er.toFixed(2) + "%", "a year");
       row("Dividend yield", r.yield == null ? null : r.yield.toFixed(2) + "%"); row("Year to date", colored(r.ytd, sgn(r.ytd, 1)));
       row("3 years", colored(r.r3, sgn(r.r3, 1)), "per year"); row("5 years", colored(r.r5, sgn(r.r5, 1)), "per year");
       row("52-week range", r.lo52 != null && r.hi52 != null ? "$" + price(r.lo52) + " – $" + price(r.hi52) : null);
+      rangeRows(r.t || sh.sym, last, true).forEach(function (x) { row(x[0], x[1], x[2]); });
     } else if (r) {
       var dvol = r.avgvol && last ? r.avgvol * last : null;
       row("Market cap", money(r.mcap));
@@ -2657,6 +2689,7 @@
       row("Price / book", r.pb != null ? r.pb.toFixed(1) + "×" : null);
       row("Dividend yield", r.dy != null ? r.dy.toFixed(2) + "%" : null);
       row("52-week range", r.lo52 != null && r.hi52 != null ? "$" + price(r.lo52) + " – $" + price(r.hi52) : null);
+      rangeRows(r.t || sh.sym, last, true).forEach(function (x) { row(x[0], x[1], x[2]); });
       row("Analyst target", r.t_mean ? "$" + price(r.t_mean) : null, r.analysts ? r.analysts + " analysts · " + esc(r.rating || "") : "");
       var hs5 = histFor(key), fy = function (e) { return e ? "FY ending " + esc(String(e).slice(0, 7)) : ""; };
       row("Revenue this year", r.y0_rev ? money(r.y0_rev) : null, fy(r.y0_end));
@@ -2670,7 +2703,7 @@
     }
     var body = r === undefined || (!SX.idx && !SX.error) ? '<p class="note">Loading the numbers…</p>'
       : !r ? chartBlock(tvSym(null, sh.sym, null)) + '<p class="note">' + (/=F$|^\^/.test(sh.sym || "") ? "A futures contract or index: there's no company or coin behind it, so the price and news are shown."
-                                  : "No detailed numbers for this one yet.") + "</p>" + '<div class="pnews" id="snews">' + newsHtml(qKey(sh), qRec(sh)) + "</div>"
+                                  : "No detailed numbers for this one yet.") + "</p>" + (function () { var rr = rangeRows(sh.sym, sh.last, true); return rr.length ? '<dl class="stats sheet-stats">' + rangeDl(rr) + "</dl>" : ""; })() + '<div class="pnews" id="snews">' + newsHtml(qKey(sh), qRec(sh)) + "</div>"
       : chartBlock(tvSym(key, sh.sym, r)) + '<dl class="stats sheet-stats">' + rows.join("") + "</dl>" + histBlock(key) +
         '<div class="pnews" id="snews">' + newsHtml(key, r) + "</div>";
     var nk = r ? key : r === null && (SX.idx || SX.error) ? qKey(sh) : null, nr = r ? r : nk ? qRec(sh) : null;
