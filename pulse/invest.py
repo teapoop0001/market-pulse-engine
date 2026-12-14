@@ -328,6 +328,7 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
     ranks = {k: _rank({t: r[k] for t, r in raw.items()}) for k in WEIGHTS}
     for t, r in raw.items():
         r["score"] = round(100 * sum(w * ranks[k][t] for k, w in WEIGHTS.items()), 1)
+        r["sb"] = [round(100 * ranks[k][t]) for k in WEIGHTS]          # each signal's rank among all stocks (0-100), for the app's "how it's rated"
         r["tier"] = "strong" if r["score"] >= 70 else "moderate" if r["score"] >= 55 else "weak"
 
     def pct(v):
@@ -388,7 +389,7 @@ def build(con, cfg: dict, sections: list[dict]) -> dict:
                                      "tier", "deals_90d", "cur", "avgvol", "shares", "pe", "fpe", "pb", "dy")},
                 "fwd": pct(r["fwd_growth"]), "up": pct(r["upside"]), "revs": pct(r["revisions"]), "ttm": pct(r["ttm"]),
                 "steady": not r["flags"] and r["analysts"] >= 10, "holders": hold, **({"deep": 1} if r["t"] in deep_set else {}),
-                "verdict": stock_verdict(r["rating"], r["score"], r["analysts"])}
+                "sb": r.get("sb"), "verdict": stock_verdict(r["rating"], r["score"], r["analysts"])}
 
     everything = sorted(raw.values(), key=lambda r: r["score"], reverse=True)    # search: every US stock
     # dividends for every search card: one cheap quote pass for all, payment histories for payers (biggest first, weekly)
@@ -520,6 +521,7 @@ def build_crypto(con, cfg: dict, max_age_min: int = 120) -> list[dict]:
     for r in coins:
         r["news30"] = r.pop("news") or 0
         r["score"] = round(100 * sum(w * ranks[k][r["t"]] for k, w in CRYPTO_WEIGHTS.items()), 1)
+        r["sb"] = [round(100 * ranks[k][r["t"]]) for k in CRYPTO_WEIGHTS]
         r["tier"] = "strong" if r["score"] >= 70 else "moderate" if r["score"] >= 55 else "weak"
         flags = []
         if (r["mcap"] or 0) < 50e6:

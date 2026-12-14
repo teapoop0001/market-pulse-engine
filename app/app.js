@@ -5,7 +5,7 @@
   "use strict";
   var FEED_URL = "data/feed.json";
   var REFRESH_MS = 5 * 60 * 1000;
-  var APP_VERSION = "mp-shell-132";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
+  var APP_VERSION = "mp-shell-133";                  // kept equal to sw.js VERSION (publish_app.py syncs it)
   var TYPE_LABEL = { ma: "Mergers & acquisitions", partner: "Partnerships & collaborations", contract: "Contracts & awards",
                      funding: "Funding & listings", other: "Other deals" };
   var TYPE_SHORT = { ma: "M&A", partner: "Partnerships", contract: "Contracts", funding: "Funding", other: "Other" };
@@ -927,9 +927,9 @@
       "</b> " + esc(r.name) + '<div class="meta">' + ((r.secs && r.secs.length) ? r.secs.map(secTag).join("") :
         '<span class="sec-tag"><span class="dot" style="--sec:var(--sec-sp500)"></span>' + (r.sec === "sp500" ? "S&amp;P index" : r.otc ? "OTC stock" : "US stock") + "</span>") +
         (r.industry ? "<span>" + esc(r.industry) + "</span>" : r.sector ? "<span>" + esc(r.sector) + "</span>" : "") + "</div></div>" +
-      (r.otc ? "" : '<span class="score ' + r.tier + '" title="Signal score out of 100">' + Math.round(r.score) + "</span>") + "</div>" +
+      (r.otc ? "" : '<span class="score tappable ' + r.tier + '" role="button" tabindex="0" data-rate="s:' + esc(r.t) + '" title="Signal score out of 100: tap to see how it is worked out">' + Math.round(r.score) + "</span>") + "</div>" +
       (r.former && r.former.length ? '<p class="note formerly">Formerly ' + r.former.slice(0, 3).map(function (f) { return esc(f[0]) + (f[1] ? " (until " + esc(f[1].slice(0, 4)) + ")" : ""); }).join(", ") + "</p>" : "") +
-      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">' + (r.otc ? "Over-the-counter stock: no analyst coverage or Bag Benders HQ rating. Prices can be stale and trading thin." :
+      '<div class="vrow">' + verdictPill(r.verdict, r.otc ? null : "s:" + r.t) + '<span class="note">' + (r.otc ? "Over-the-counter stock: no analyst coverage or Bag Benders HQ rating. Prices can be stale and trading thin." :
         "Analysts: " + esc(r.rating || "no consensus") + (r.light ? "" : " (" + (r.analysts || 0) + ")") + " · Signals " + Math.round(r.score) + "/100" +
       (r.light ? " · full report fills in within a few hours" : "")) + "</span></div>" + aboutHtml("s:" + r.t, r.name) +
       '<dl class="stats">' + stats.map(function (s) {
@@ -942,12 +942,63 @@
   // Google News (via rss2json, which lets a web page read the feed) the moment a result opens.
   var SX = { idx: null, loading: false, error: null, shards: {}, news: {} };
   function shardOf(key) { var h = 0; for (var i = 0; i < key.length; i++) h = (h + (i + 1) * key.charCodeAt(i)) % 100003; return h % 40; }
-  function verdictPill(v) {
+  function verdictPill(v, key) {
     if (!v) return "";
     var label = typeof v === "string" ? v : v.label, strong = typeof v === "string" ? /^Strong Buy/.test(v) : v.strong;
     var cls = strong ? "strong" : /^(Buy|Positive)/.test(label) ? "good" : /^Hold/.test(label) ? "hold" : /^Not rated/.test(label) ? "hold" : "no";
-    return '<span class="verdict ' + cls + '" title="Bag Benders HQ rating: a screen, not advice">' + (strong ? "★ " : "") + esc(label) + "</span>";
+    return '<span class="verdict ' + cls + (key ? " tappable" : "") + '"' + (key ? ' role="button" tabindex="0" data-rate="' + esc(key) + '"' : "") + ' title="Bag Benders HQ rating: a screen, not advice' + (key ? " (tap to see how it is worked out)" : "") + '">' + (strong ? "★ " : "") + esc(label) + (key ? ' <small aria-hidden="true">ⓘ</small>' : "") + "</span>";
   }
+  // "How it's rated": tap a rating or score on an Invest card to see the signal score worked out and the rating rules
+  function rateRec(key) {
+    var v = investData() || {}, t = key.slice(2);
+    if (key[0] === "c") return (v.crypto || []).filter(function (r) { return r.t === t; })[0] || null;
+    return (v.all || []).concat(v.growth || [], v.rising || []).filter(function (r) { return r && r.t === t; })[0] || null;
+  }
+  function rateHtml(key) {
+    var r = rateRec(key); if (!r) return '<p class="note">The numbers for this one are not loaded yet.</p>';
+    var coin = key[0] === "c", sb = r.sb || null, ok = function (b) { return '<b class="' + (b ? "up" : "down") + '">' + (b ? "✓" : "✗") + "</b> "; };
+    var F = coin ? [["30-day price change", 30, colored(r.r30, sgn(r.r30, 1))], ["7-day price change", 15, colored(r.r7, sgn(r.r7, 1))], ["200-day price change", 15, colored(r.r200, sgn(r.r200))],
+                    ["News, last 30 days", 20, String(r.news30 || 0) + " headlines"], ["Trading activity (24h volume / market cap)", 20, r.turnover == null ? "–" : r.turnover.toFixed(1) + "%"]]
+      : [["Forward revenue growth", 30, colored(r.fwd, sgn(r.fwd))], ["Upside to analysts’ average target", 25, colored(r.up, sgn(r.up))], ["Analysts’ estimate changes, 90 days", 20, colored(r.revs, sgn(r.revs, 1))],
+         ["Analyst consensus", 15, esc(r.rating || "none") + (r.analysts ? " (" + r.analysts + ")" : "")], ["Deal news, 90 days", 10, String(r.deals_90d || 0) + " headlines"]];
+    var rows = F.map(function (f, i) { var rk = sb ? sb[i] : null, pts = rk == null ? null : f[1] * rk / 100;
+      return "<tr><td>" + f[0] + "<small>" + f[2] + "</small></td><td>" + f[1] + "%</td><td>" + (rk == null ? "–" : "beats " + rk + "%") + "</td><td><b>" + (pts == null ? "–" : pts.toFixed(1)) + "</b></td></tr>"; }).join("");
+    var out = '<h3 class="rt-h">Signal score <b class="score ' + esc(r.tier || "") + '">' + Math.round(r.score) + "</b> / 100</h3>" +
+      '<p class="note">' + (coin ? "Crypto has no analysts, so the score is momentum, news and trading activity." : "Five signals, each ranked against every stock in the screen.") +
+      " Each signal’s rank (0 = lowest of all, 100 = highest) times its weight gives its points; the points add up to the score.</p>" +
+      '<table class="rt-t"><thead><tr><th>Signal</th><th>Weight</th><th>Rank</th><th>Points</th></tr></thead><tbody>' + rows + "</tbody></table>" +
+      (sb ? "" : '<p class="note">Each signal’s rank shows here from the next update.</p>');
+    var sc = r.score || 0, L = (r.verdict && r.verdict.label) || "";
+    var li = function (on, html) { return "<li" + (on ? ' class="on"' : "") + ">" + html + "</li>"; };
+    if (coin) {
+      var big = (r.mcap || 0) >= 1e8, clean = !(r.flags || []).some(function (f) { return /check price data|thin trading/.test(f); });
+      out += '<h3 class="rt-h">The rating: ' + verdictPill(r.verdict) + '</h3><ul class="rt-rules">' +
+        li(L === "Strong Buy signal", "<b>Strong Buy signal</b> needs all three: " + ok(sc >= 70) + "score 70+ " + ok(big) + "market cap $100M+ (" + money(r.mcap) + ") " + ok(clean) + "clean price and trading data") +
+        li(L === "Positive signal", "<b>Positive signal</b>: " + ok(sc >= 55) + "score 55+") +
+        li(L === "Not a strong buy", "<b>Not a strong buy</b>: anything below") + "</ul>";
+    } else {
+      var n = r.analysts || 0, rt = (r.rating || "").toLowerCase();
+      out += '<h3 class="rt-h">The rating: ' + verdictPill(r.verdict) + '</h3><ul class="rt-rules">' +
+        li(L === "Strong Buy", "<b>Strong Buy</b> needs all three: " + ok(n >= 3) + "3+ analysts (" + n + ") " + ok(rt === "strong buy") + "consensus Strong Buy " + ok(sc >= 70) + "score 70+") +
+        li(L === "Buy", "<b>Buy</b>: " + ok(n >= 3) + "3+ analysts " + ok(rt === "strong buy" || rt === "buy") + "consensus Buy or better " + ok(sc >= 55) + "score 55+") +
+        li(L === "Not a buy", "<b>Not a buy</b>: analysts’ consensus is Underperform or Sell") +
+        li(L === "Not rated", "<b>Not rated</b>: fewer than 3 analysts cover it") +
+        li(L === "Hold", "<b>Hold</b>: everything else") + "</ul>";
+    }
+    return out + '<p class="note">Bag Benders HQ’s screen, not advice. The score compares this ' + (coin ? "coin with the others in the crypto screen" : "stock with the others in the screen") + ", so it moves as they do." + (r.as_of ? " Data as of " + esc(r.as_of) + "." : "") + "</p>";
+  }
+  function rateOpen(key) {
+    var r = rateRec(key), old = document.getElementById("ratePop"); if (old) old.remove();
+    var el = document.createElement("div"); el.id = "ratePop"; el.className = "ratepop";
+    el.innerHTML = '<div class="ratebg" data-rateclose="1"></div><section class="ratecard" role="dialog" aria-label="How the rating is worked out"><div class="ratehd"><b>How ' + esc(r ? (r.tk || r.t) : "it") + " is rated</b>" +
+      '<button type="button" class="fpop-x" data-rateclose="1" aria-label="Close">✕</button></div>' + rateHtml(key) + "</section>";
+    document.body.appendChild(el);
+  }
+  document.addEventListener("click", function (e) {
+    var c = e.target.closest && e.target.closest("[data-rateclose]"); if (c) { var p_ = document.getElementById("ratePop"); if (p_) p_.remove(); return; }
+    var b = e.target.closest && e.target.closest("[data-rate]"); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); rateOpen(b.getAttribute("data-rate"));
+  }, true);
   function loadSearch() {
     if (SX.idx || SX.loading) return;
     SX.loading = true;
@@ -1456,8 +1507,8 @@
     ].concat(rangeRows(coinYsym(r.tk || r.sym), r.price, true));
     return '<li class="idea"><div class="idea-h"><span class="rank">' + (i + 1) + '</span><div class="idea-t"><b class="sym">' + esc(r.tk) +
       "</b> " + esc(r.name) + '<div class="meta">' + (r.gaming ? secTag("crypto_gaming") : '<span class="sec-tag"><span class="dot" style="--sec:var(--sec-crypto)"></span>Crypto</span>') +
-      "</div></div>" + '<span class="score ' + r.tier + '" title="Signal score out of 100">' + Math.round(r.score) + "</span></div>" +
-      '<div class="vrow">' + verdictPill(r.verdict) + '<span class="note">Momentum and news based: crypto has no analysts.</span></div>' + aboutHtml("c:" + r.t, r.name) + coinHoldHtml(r) +
+      "</div></div>" + '<span class="score tappable ' + r.tier + '" role="button" tabindex="0" data-rate="c:' + esc(r.t) + '" title="Signal score out of 100: tap to see how it is worked out">' + Math.round(r.score) + "</span></div>" +
+      '<div class="vrow">' + verdictPill(r.verdict, "c:" + r.t) + '<span class="note">Momentum and news based: crypto has no analysts.</span></div>' + aboutHtml("c:" + r.t, r.name) + coinHoldHtml(r) +
       '<dl class="stats">' + stats.map(function (s) {
         return "<div><dt>" + s[0] + "</dt><dd>" + s[1] + (s[2] ? "<small>" + s[2] + "</small>" : "") + "</dd></div>"; }).join("") + "</dl>" +
       (r.flags.length ? '<div class="meta">' + r.flags.map(function (f) { return '<span class="badge rumor">' + esc(f) + "</span>"; }).join("") + "</div>" : "") +

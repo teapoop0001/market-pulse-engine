@@ -966,3 +966,20 @@ details.tcx2 { margin: 4px 0 6px 26px; font-size: 12.5px; } details.tcx2 summary
 .lteam .lsum { margin: 6px 0 4px; }
 .lteam .note { margin: 4px 0; }
 .lteam .ledu { margin: 2px 0 4px; }
+
+/* Invest: how it's rated (tap a rating or score) */
+.tappable { cursor: pointer; } .verdict.tappable small { opacity: .7; font-size: .85em; }
+.ratepop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: end center; }
+.ratebg { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
+.ratecard { position: relative; width: min(560px, 100%); max-height: 88vh; overflow: auto; background: var(--panel, #11161d); border: 1px solid var(--line, #263040); border-radius: 18px 18px 0 0; padding: 14px 16px 22px; }
+@media (min-width: 700px) { .ratepop { place-items: center; } .ratecard { border-radius: 18px; } }
+.ratehd { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-size: 17px; }
+.rt-h { font-size: 15px; margin: 14px 0 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rt-t { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rt-t th { text-align: left; font-weight: 600; color: var(--muted, #8a94a6); font-size: 11px; padding: 4px; border-bottom: 1px solid var(--line, #263040); }
+.rt-t td { padding: 7px 4px; border-bottom: 1px solid var(--line, #263040); vertical-align: top; }
+.rt-t td small { display: block; color: var(--muted, #8a94a6); margin-top: 2px; }
+.rt-t td:nth-child(n+2), .rt-t th:nth-child(n+2) { text-align: right; white-space: nowrap; }
+.rt-rules { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: 13px; }
+.rt-rules li { padding: 8px 10px; border: 1px solid var(--line, #263040); border-radius: 10px; opacity: .7; }
+.rt-rules li.on { opacity: 1; border-color: var(--accent, #3ee0c8); }
