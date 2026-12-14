@@ -24,7 +24,8 @@ Career facts are pulled out of the biography text by Claude when the claude CLI 
 only what the text says; otherwise a simpler pattern reader is used. Nothing is invented: every company and year shown
 comes from the proxy or Wikipedia text, which the card links to.
 
-A proxy statement comes once a year, so each ticker is refreshed every 30 days and ~20 new tickers are done per run.
+A proxy statement comes once a year, so each ticker is refreshed every 30 days; each run researches up to leaders_per_run
+companies, half of them ones never researched before (biggest first).
 Output: app/data/ceo/<0-39>.json shards, loaded by the app only when a card's Leadership section is opened."""
 import datetime as dt
 import html
@@ -541,6 +542,12 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
         priority = list(priority) + [(r[0], r[1]) for r in si.get("stocks") or [] if r[2] != "ETF"]
     except Exception:  # noqa: BLE001
         pass
+    # half of every run goes to companies that have never been researched (biggest first), so the whole list fills in
+    # on the schedule instead of waiting behind upgrades of the ones that already have a basic record
+    fund = re.compile(r"\b(ETF|Fund|Trust|ETN|Index|Acquisition Corp|SPAC|Notes?|Warrants?|Units?|Preferred|Depositary Shares? Series)\b", re.I)
+    fresh = [(t, c) for t, c in priority if not fund.search(c or "") and not (CACHE / f"{t}.json").exists()]
+    seen_p = set()
+    priority = [x for x in fresh[:max(4, max_new // 2)] + list(priority) if not (x[0] in seen_p or seen_p.add(x[0]))]
     gathered = []
     for t, company in priority:
         if len(gathered) + done >= max_new or time.time() > t_end:
@@ -582,7 +589,7 @@ def build_all(priority: list[tuple[str, str]], cfg: dict, max_new: int = 20, max
     except Exception as e:  # noqa: BLE001
         log(f"leaders: CEO dates failed: {e}")
     n = write_shards()
-    log(f"leaders: {done} refreshed, {n} companies with leadership data")
+    log(f"leaders: {done} refreshed, {n} companies with leadership data, {max(0, len(fresh) - done)} not researched yet")
     return n
 
 
