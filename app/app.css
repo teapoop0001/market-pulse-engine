@@ -16,7 +16,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; }
+html, body { margin: 0; overscroll-behavior-y: none; }   /* no rubber-band bounce: on iPhone (home-screen app and Safari) the bounce dragged the fixed bottom bar along */
 body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); -webkit-text-size-adjust: 100%; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
 /* backdrop: a faint candlestick chart behind everything. Cards keep their solid surfaces, so it only shows in the gaps
