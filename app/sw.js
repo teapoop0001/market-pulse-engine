@@ -1,13 +1,18 @@
 // Market Pulse offline support. The app's own files load fresh from the network whenever it answers within a few seconds
 // (so a new version shows on the very next open, with no reload mid-animation); the saved copy is used when offline or
 // slow. The news feed works the same way. Bump VERSION when app files change.
-const VERSION = "mp-shell-125";
+const VERSION = "mp-shell-126";
 const GAMES = "mp-games";            // Wickline and the tax calculator: kept so they open instantly and offline
 const SHELL = ["./", "index.html", "app.css", "app.js", "manifest.webmanifest", "icon.svg", "bg-candles.svg"];
 const WAIT_MS = 3500;
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
+  // the games are big (Moneyline is about 1.5 MB): download the new copy now, with the update, so the next time the game
+  // opens it is already the new version (before, a slow phone kept opening the old saved copy)
+  const games = caches.open(GAMES).then((c) => Promise.all(["wickline/", "taxes/index.html"].map((u) =>
+    fetch(new Request(u, { cache: "reload" })).then((r) => r && r.ok && c.put(new URL(u, self.registration.scope).href, r)).catch(() => null))));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))
+    .then(() => games).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => {
