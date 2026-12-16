@@ -329,6 +329,22 @@ def _ampm(t: str) -> str:
         return ""
 
 
+def with_official(ev: list[dict]) -> list[dict]:
+    """FRED's dates plus every official date FRED didn't give us (release_dates.OFFICIAL), so CPI, the jobs report and the rest
+    are always on the calendar - in the cloud (which can't reach FRED) and for next year (published by the agencies first)."""
+    from .release_dates import OFFICIAL
+    names = {kind: name for _, name, kind in RELEASES}
+    have = {(e["date"], e["kind"]) for e in ev}
+    out = list(ev)
+    for kind, dates in OFFICIAL.items():
+        for s in dates:
+            d, t = s.split()
+            if (d, kind) not in have:
+                out.append({"date": d, "time": t, "title": names[kind], "kind": kind, "src": "official schedule",
+                            "url": f"https://fred.stlouisfed.org/releases/calendar?rid={next(r for r, _, k in RELEASES if k == kind)}"})
+    return sorted(out, key=lambda e: (e["date"], e.get("time") or ""))
+
+
 def run() -> int:
     cache = {}
     if CACHE.exists():
@@ -343,13 +359,14 @@ def run() -> int:
         got = [e for e in releases(dt.date(y, 1, 1), dt.date(y + 1, 12, 31)) if e["kind"] != "fomc"] + fomc()
         if got:
             rel = cache["rel"] = {"at": dt.datetime.now().isoformat(), "ev": got, "v": 2}
-    cal = [e for e in rel.get("ev") or [] if e["date"] >= today]
+    rel_ev = with_official(rel.get("ev") or [])
+    cal = [e for e in rel_ev if e["date"] >= today]
     hear = [e for e in senate() + house(cache) if e["date"] >= today]
     live, recent = videos()
     nws = news()
     CACHE.write_text(json.dumps(cache), encoding="utf-8")
     events = sorted(cal + hear, key=lambda e: (e["date"], e.get("time") or "99:99"))
-    yc = yearcal(rel.get("ev") or [], hear)
+    yc = yearcal(rel_ev, hear)
     OUT.write_text(json.dumps({"generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "events": events, "cal": yc,
                                "live": live, "videos": recent, "news": nws}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"hearings: {len(cal)} economic releases, {len(hear)} hearings, {len(live)} live streams, {len(recent)} videos, {len(nws)} news")
