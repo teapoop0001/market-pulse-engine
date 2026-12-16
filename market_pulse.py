@@ -139,6 +139,8 @@ def build_app_feed(cfg: dict, con) -> None:
         h = cloud.code_hash()
         if db.get_state(con, "engine_code_hash") != h and cloud.sync_engine(cfg):
             db.set_state(con, "engine_code_hash", h)
+    from pulse import publish_moneyline          # Moneyline's own app (teapoop0001/moneyline): pushed when the game changed
+    publish_moneyline.publish()
 
 
 def refresh_documents(cfg: dict, con, force_pdf: bool = False) -> None:
