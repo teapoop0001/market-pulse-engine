@@ -3,7 +3,9 @@
 The game ships with a snapshot (Practice Game/market-data.json: 2,400 five-minute and 2,000 hourly candles per market).
 Here every market's 5-minute (Yahoo keeps 60 days) and 1-hour (2 years) candles are merged into an archive on the PC
 once a week - new candles added, old ones never dropped - and published in pieces that don't change once complete:
-5-minute candles by month, hourly candles by half-year. They go to the game's asset site (the same repo as the
+5-minute candles by month, hourly candles by half-year. Also "5mx": 5-minute candles by month added up from the
+1-minute archive (back to 2024; compact form with "s": 300), so 5-minute rounds and their 1h / 4h / daily views reach far
+beyond Yahoo's 60 days. They go to the game's asset site (the same repo as the
 soundtrack, pulse/music.py: normal commits, so only new pieces upload). The game loads a few random pieces in the
 background and merges them into its chart pool; together with its "charts you've played" memory, rounds don't repeat.
 Output: <music site>/charts/index.json + charts/<SYM>/<tf>/<piece>.json ({"t0", "dt", "c"} like market-data.json)."""
@@ -94,7 +96,22 @@ def update(min_age_days: float = 5) -> int:
     return added
 
 
-def _compact(ts: list, have: dict) -> dict:
+def _five(have1: dict) -> dict:
+    """5-minute candles added up from the 1-minute archive (it reaches back to 2024; Yahoo only keeps 60 days of 5-minute)."""
+    out: dict = {}
+    for t in sorted(have1, key=int):
+        k = have1[t]; b = str(int(t) // 300 * 300)
+        x = out.get(b)
+        if x is None:
+            out[b] = [k[0], k[1], k[2], k[3], k[4] if len(k) > 4 else 0]
+        else:
+            x[1] = max(x[1], k[1]); x[2] = min(x[2], k[2]); x[3] = k[3]; x[4] += k[4] if len(k) > 4 else 0
+    for x in out.values():
+        x[4] = int(float(f"{x[4]:.3g}"))
+    return out
+
+
+def _compact(ts: list, have: dict, step: int = 60) -> dict:
     """1-minute pieces in a small form (two years of them would be ~600 MB as plain candles):
     u = the price step (6 significant digits of the first price), p0 = the first open in steps,
     k = per candle [open - previous close, high - open, low - open, close - open, volume (2 significant digits)] in steps,
@@ -107,28 +124,34 @@ def _compact(ts: list, have: dict) -> dict:
     for i, t in enumerate(ts):
         o, h, l, c = (q(x) for x in have[str(t)][:4]); v = have[str(t)][4] if len(have[str(t)]) > 4 else 0
         k += [o - (prev if prev is not None else o), h - o, l - o, c - o, int(float(f"{(v or 0):.2g}"))]
-        if i and t - ts[i - 1] != 60: g.append([i, t - ts[i - 1]])
+        if i and t - ts[i - 1] != step: g.append([i, t - ts[i - 1]])
         if prev is None: p0 = o
         prev = c
-    return {"t0": ts[0], "u": u, "p0": p0, "g": g, "k": k}
+    rec = {"t0": ts[0], "u": u, "p0": p0, "g": g, "k": k}
+    if step != 60:
+        rec["s"] = step                                    # the game's unpack uses it as the normal gap
+    return rec
 
 
 def write_site(site: Path) -> int:
     """Write the pieces into the game's asset site; unchanged pieces are left alone (no new commit for them)."""
     out = site / "charts"
     index, n = {}, 0
-    for f in sorted(STORE.glob("*_*.json")):
-        stem = f.stem
-        sym_s, tf = stem.rsplit("_", 1)
+    jobs = [(f, f.stem.rsplit("_", 1)[1]) for f in sorted(STORE.glob("*_*.json"))]
+    jobs += [(f, "5mx") for f in sorted(STORE.glob("*_1m.json"))]      # "5mx": two years of 5-minute candles from the 1-minute archive
+    for f, tf in jobs:
+        sym_s = f.stem.rsplit("_", 1)[0]
         sym = sym_s.replace("_", "=") if sym_s.endswith("_F") else sym_s
         have = json.loads(f.read_text(encoding="utf-8"))
+        if tf == "5mx":
+            have = _five(have)
         pieces: dict = {}
         for t in sorted(have, key=int):
-            pieces.setdefault(_piece(int(t), tf), []).append(int(t))
+            pieces.setdefault(_piece(int(t), "5m" if tf == "5mx" else tf), []).append(int(t))
         for name, ts in pieces.items():
             if len(ts) < 150:                              # too short to deal a round from
                 continue
-            rec = _compact(ts, have) if tf == "1m" else {"t0": ts[0], "dt": [ts[i] - ts[i - 1] for i in range(1, len(ts))], "c": [have[str(t)] for t in ts]}
+            rec = _compact(ts, have) if tf == "1m" else _compact(ts, have, 300) if tf == "5mx" else {"t0": ts[0], "dt": [ts[i] - ts[i - 1] for i in range(1, len(ts))], "c": [have[str(t)] for t in ts]}
             p = out / sym.replace("=", "_") / tf / f"{name}.json"
             body = json.dumps(rec, separators=(",", ":"))
             if not p.exists() or p.read_text(encoding="utf-8") != body:
