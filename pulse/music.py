@@ -25,7 +25,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import DATA
+from . import DATA, ROOT
 from .util import log
 
 SITE = DATA / "wickline-music"
@@ -136,7 +136,13 @@ def _sync(cfg, src, ff, max_new, budget_s, push) -> int:
             listing[e.name] = f"{s.st_size}-{int(s.st_mtime)}"
     # config "music_exclude": song titles kept out of the game even though the file stays in the Drive folder
     # (matched on the file name without its extension, ignoring case); treated exactly like a file removed from the folder
-    skip = {x.strip().lower() for x in (cfg.get("music_exclude") or [])}
+    # read fresh from config.json: a long run loads its config when it starts, and an edit made since then (songs taken
+    # out or brought back) would otherwise be undone by that run
+    try:
+        excl = json.loads((ROOT / "config.json").read_text(encoding="utf-8")).get("music_exclude")
+    except (OSError, ValueError):
+        excl = None
+    skip = {x.strip().lower() for x in ((excl if excl is not None else cfg.get("music_exclude")) or [])}
     for n in [n for n in listing if Path(n).stem.strip().lower() in skip]:
         listing.pop(n)
     changed, t_end, done = 0, time.time() + budget_s, 0
